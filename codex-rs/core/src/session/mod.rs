@@ -1979,7 +1979,10 @@ impl Session {
         &self,
         updates: SessionSettingsUpdate,
     ) -> ConstraintResult<SessionSettingsCommit> {
-        let Some(commit) = self.update_settings_if(updates, |_, _| true).await? else {
+        let Some(commit) = self
+            .update_settings_if(updates, /*publish_live_reviewer*/ true, |_, _| true)
+            .await?
+        else {
             unreachable!("unconditional settings updates must commit");
         };
         Ok(commit)
@@ -1992,9 +1995,14 @@ impl Session {
     ///
     /// The predicate must be fast and side-effect-free. It must not block, acquire
     /// other locks, or call back into `Session`.
+    #[expect(
+        clippy::await_holding_invalid_type,
+        reason = "reviewer validation and publication must be atomic with thread settings"
+    )]
     async fn update_settings_if(
         &self,
         updates: SessionSettingsUpdate,
+        publish_live_reviewer: bool,
         should_commit: impl FnOnce(&SessionConfiguration, &SessionConfiguration) -> bool + Send,
     ) -> ConstraintResult<Option<SessionSettingsCommit>> {
         let notify_config_contributors = !self.services.extensions.config_contributors().is_empty();
@@ -2007,6 +2015,14 @@ impl Session {
             mcp_inputs_changed,
             credential_masking_warning,
         ) = {
+            // Use the same lock order as active step activation. Do not acquire the
+            // active-turn lock for unrelated settings changes or new-turn admission.
+            let active =
+                if publish_live_reviewer && updates.step_settings.approvals_reviewer.is_some() {
+                    Some(self.active_turn.lock().await)
+                } else {
+                    None
+                };
             let mut state = self.state.lock().await;
             let updated = match self.apply_session_settings(&state.session_configuration, &updates)
             {
@@ -2020,6 +2036,26 @@ impl Session {
             if !should_commit(&state.session_configuration, &updated) {
                 return Ok(None);
             }
+
+            let live_reviewer_update = if let Some(task) = active
+                .as_ref()
+                .and_then(|active| active.as_ref())
+                .and_then(|active| active.task.as_ref())
+                .filter(|task| !task.cancellation_token.is_cancelled())
+            {
+                let settings = task.turn_context.next_step_settings.load_full();
+                let settings =
+                    settings.with_approvals_reviewer(updated.step_settings.approvals_reviewer);
+                self.validate_active_step_settings(
+                    &task.turn_context,
+                    &settings,
+                    &updated,
+                    &self.services.turn_environments.selections(),
+                )?;
+                Some((&task.turn_context, settings))
+            } else {
+                None
+            };
 
             let credential_masking_warning = updated
                 .original_config_do_not_use
@@ -2050,6 +2086,9 @@ impl Session {
             windows_sandbox_changed =
                 state.session_configuration.windows_sandbox_level != updated.windows_sandbox_level;
             state.session_configuration = updated;
+            if let Some((turn, settings)) = live_reviewer_update {
+                turn.next_step_settings.store(Arc::new(settings));
+            }
             if root_service_tier_changed {
                 self.services.agent_control.propagate_config_update(
                     AgentConfigUpdate::ServiceTier(
@@ -3146,6 +3185,10 @@ impl Session {
         let requested_permissions = args.permissions;
         let sandbox_context = environment.sandbox_context(/*additional_permissions*/ None);
         let context = sandbox_context.policy_context();
+        let approvals_reviewer = self
+            .current_approvals_reviewer(turn_context, step_context.settings.approvals_reviewer())
+            .await;
+        if crate::guardian::routes_approval_policy_to_guardian(approval_policy, approvals_reviewer)
         {
             let action = ApprovalAction::RequestPermissions {
                 id: call_id.clone(),
@@ -3154,8 +3197,10 @@ impl Session {
                 reason: args.reason.clone(),
                 permissions: requested_permissions.clone(),
             };
+            let mut review_context = crate::guardian::GuardianReviewContext::from(step_context);
+            review_context.approvals_reviewer = approvals_reviewer;
             let approval_context = ApprovalContext {
-                review_context: crate::guardian::GuardianReviewContext::from(step_context),
+                review_context,
                 cancellation_token: Some(cancellation_token.clone()),
                 call_id: call_id.clone(),
                 tool_name: ToolName::plain("request_permissions"),

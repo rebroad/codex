@@ -102,6 +102,14 @@ impl ResolvedStepSettings {
         self.selected.approvals_reviewer
     }
 
+    /// Changes only the reviewer, retaining the active step's pinned model and other choices.
+    pub(super) fn with_approvals_reviewer(&self, reviewer: ApprovalsReviewer) -> Self {
+        let mut next = self.clone();
+        Arc::make_mut(&mut next.selected).approvals_reviewer = reviewer;
+        next.mcp_approvals_reviewer_override = Some(reviewer);
+        next
+    }
+
     /// Retained inputs for constructing a snapshot against different model metadata.
     pub(super) fn selected(&self) -> &StepSettings {
         &self.selected
