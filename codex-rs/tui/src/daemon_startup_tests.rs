@@ -34,7 +34,10 @@ fn audited_overrides_allow_daemon_without_allowing_arbitrary_config() {
         ("tui={fullscreen_transcript='true'}", false),
         ("tui={fullscreen_transcript=true,animations=false}", false),
         ("features={}", false),
-        ("model='test'", false),
+        ("model='test'", true),
+        ("model_provider='test-provider'", true),
+        ("model_provider=true", false),
+        ("model_provider={name='Example Provider'}", false),
     ] {
         let overrides = codex_utils_cli::CliConfigOverrides {
             raw_overrides: vec![raw.to_string()],
@@ -117,6 +120,38 @@ fn daemon_features_follow_cli_table_replacement_and_last_value() {
         daemon_startup::server_features(&overrides),
         std::collections::BTreeMap::from([("code_mode_host".to_string(), true),])
     );
+}
+
+#[test]
+fn existing_daemon_is_attached_without_running_daemon_startup() {
+    let endpoint = RemoteAppServerEndpoint::UnixSocket {
+        socket_path: AbsolutePathBuf::relative_to_current_dir("existing.sock").unwrap(),
+    };
+    let existing_daemon = AppServerTarget::LocalDaemon {
+        endpoint,
+        allow_embedded_fallback: false,
+    };
+
+    assert!(!daemon_startup::should_start_daemon(
+        true,
+        None,
+        &existing_daemon
+    ));
+    assert!(daemon_startup::should_start_daemon(
+        true,
+        None,
+        &AppServerTarget::Embedded
+    ));
+    assert!(!daemon_startup::should_start_daemon(
+        false,
+        None,
+        &AppServerTarget::Embedded
+    ));
+    assert!(!daemon_startup::should_start_daemon(
+        true,
+        Some("--no-daemon"),
+        &AppServerTarget::Embedded
+    ));
 }
 
 #[test]
@@ -256,23 +291,14 @@ async fn daemon_feature_compatibility_respects_required_and_optional_attachment(
             };
             if allow_embedded_fallback {
                 assert_eq!(
-                    result?,
+                    result.unwrap(),
                     Some(format!(
-                        "Running without the shared background server: {reason}."
+                        "The existing background server has different feature settings: {reason}."
                     ))
                 );
             } else {
-                let error = result.unwrap_err().to_string();
-                assert_eq!(
-                    error,
-                    format!(
-                        "Cannot use the shared background server: {reason}.\n{}",
-                        daemon_startup::FAILURE_HINT
-                    )
-                );
-                if scenario == "explicit enable" {
-                    insta::assert_snapshot!("daemon_feature_mismatch_error", error);
-                }
+                let error = result.unwrap_err();
+                assert_eq!(error.reason, reason);
             }
         }
     }
