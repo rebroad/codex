@@ -9,7 +9,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from codex_android_ballast import MIB, chunk_action
+from codex_android_ballast import MIB, atomic_status, chunk_action
 
 
 class BallastTest(unittest.TestCase):
@@ -59,10 +59,27 @@ class BallastTest(unittest.TestCase):
             0,
         )
 
+    def test_atomic_telemetry_snapshot(self):
+        with tempfile.TemporaryDirectory() as d:
+            status = Path(d, "status")
+            telemetry = Path(d, "telemetry")
+            atomic_status(
+                status,
+                [None, None],
+                8 * MIB,
+                telemetry,
+                max_mb=256,
+                released_chunks=12,
+                refilled_chunks=3,
+            )
+            self.assertEqual(status.read_text(), "16\n")
+            self.assertEqual(telemetry.read_text(), "16 256 96 24\n")
+
     def test_signal_and_shutdown(self):
         with tempfile.TemporaryDirectory() as d:
             ready = Path(d, "ready")
             status = Path(d, "status")
+            telemetry = Path(d, "telemetry")
             proc = subprocess.Popen(
                 [
                     sys.executable,
@@ -73,6 +90,8 @@ class BallastTest(unittest.TestCase):
                     str(ready),
                     "--status-file",
                     str(status),
+                    "--telemetry-file",
+                    str(telemetry),
                     "--max-mb",
                     "16",
                     "--chunk-mb",
@@ -97,12 +116,21 @@ class BallastTest(unittest.TestCase):
                 if int(status.read_text()) == 0:
                     self.skipTest("Insufficient test host memory for a ballast")
                 self.assertEqual(int(status.read_text()), 16)
+                self.assertEqual(telemetry.read_text(), "16 16 0 0\n")
                 proc.send_signal(signal.SIGUSR1)
                 for _ in range(150):
-                    if status.exists() and int(status.read_text()) < 16:
+                    # The two files are individually atomic, but not updated
+                    # as a transaction. Wait for the complete new snapshot.
+                    if (
+                        status.exists()
+                        and telemetry.exists()
+                        and status.read_text() == "8\n"
+                        and telemetry.read_text() == "8 16 8 0\n"
+                    ):
                         break
                     time.sleep(0.02)
-                self.assertEqual(int(status.read_text()), 8)
+                self.assertEqual(status.read_text(), "8\n")
+                self.assertEqual(telemetry.read_text(), "8 16 8 0\n")
                 proc.send_signal(signal.SIGUSR1)
                 time.sleep(0.1)
                 self.assertEqual(int(status.read_text()), 8)
@@ -111,6 +139,7 @@ class BallastTest(unittest.TestCase):
                 proc.communicate(timeout=5)
             self.assertFalse(ready.exists())
             self.assertFalse(status.exists())
+            self.assertFalse(telemetry.exists())
 
 
 if __name__ == "__main__":
