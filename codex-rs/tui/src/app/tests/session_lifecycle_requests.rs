@@ -2855,6 +2855,10 @@ async fn transcript_alt_beginning_loads_every_older_history_page() -> Result<()>
 
 #[tokio::test]
 async fn remote_legacy_history_start_negotiates_once_for_resume_and_fork() -> Result<()> {
+    Box::pin(remote_legacy_history_start_negotiates_once_for_resume_and_fork_inner()).await
+}
+
+async fn remote_legacy_history_start_negotiates_once_for_resume_and_fork_inner() -> Result<()> {
     let (app, _codex_home) = make_history_test_app().await?;
     let legacy_thread_id =
         create_history_rollout(&app.config, ThreadHistoryMode::Legacy, "legacy history")?;
@@ -3753,6 +3757,11 @@ async fn cold_paginated_subagent_transcript_excludes_inherited_parent_history() 
 
 #[tokio::test]
 async fn managed_worktree_transitions_bind_owner_and_preserve_only_fork_history() -> Result<()> {
+    Box::pin(managed_worktree_transitions_bind_owner_and_preserve_only_fork_history_inner()).await
+}
+
+async fn managed_worktree_transitions_bind_owner_and_preserve_only_fork_history_inner() -> Result<()>
+{
     use crate::app_event::ManagedWorktreeMode;
     use std::fs;
     use std::process::Command;
@@ -4322,6 +4331,11 @@ terminal_visualization_instructions = true
 
 #[tokio::test]
 async fn changing_directory_preserves_project_trust_permissions_history_and_hooks() -> Result<()> {
+    Box::pin(changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()).await
+}
+
+async fn changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()
+-> Result<()> {
     use codex_protocol::config_types::TrustLevel as T;
     use serde_json::json;
     use std::fs;
