@@ -2,10 +2,14 @@
 
 ## Local build and validation workflow
 
-- Use sccache for local Rust builds and tests; `scripts/codex_cargo_env.sh`
-  configures the repository wrapper. Do not change the normal sccache
-  installation or global `PATH` without a
-  specific request.
+- Use sccache for local Rust builds and tests through the repository tooling.
+  Prefer `scripts/build_codex.sh` for end-to-end builds or the repository
+  `just` recipes for tests. `scripts/codex_cargo_env.sh` configures the
+  repository wrapper and enables `SCCACHE_IN_PROCESS=1` when the selected
+  sccache binary supports that mode. Do not invoke Cargo with a bare sccache
+  wrapper or bypass this environment setup; do not manage a separate sccache
+  server manually. Do not change the normal sccache installation or global
+  `PATH` without a specific request.
 - Edit source files only in the source checkout. Build in the `../codex.build`
   sibling by default; it may be a symlink to storage elsewhere. Synchronize
   source with `scripts/sync_build_tree.sh`, which uses `cpto --no-lngit`,
