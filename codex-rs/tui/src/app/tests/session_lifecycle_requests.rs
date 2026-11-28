@@ -796,6 +796,10 @@ pub(super) async fn start_recording_app_server_with_realtime_speech(
                             ClientRequest::ThreadFork { params, .. }
                                 if params.cwd.as_deref().is_some_and(|cwd| cwd.ends_with("failure"))
                                     && { reject_detach = true; true }
+                        ) || matches!(
+                            &request,
+                            ClientRequest::ThreadResume { params, .. }
+                                if params.reload_configuration && params.cwd.as_deref().is_some_and(|cwd| cwd.ends_with("failure"))
                         ) || (detach && std::mem::take(&mut reject_detach));
                         if force_failure {
                             JSONRPCMessage::Error(JSONRPCError {
@@ -4576,7 +4580,7 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
         );
         let output = history().join("");
         insta::allow_duplicates! {
-            assert_snapshot!(output, @"■ [00:00:00] Failed to change: thread/fork failed during TUI bootstrap: thread/fork failed: forced thread/name/set failure (code -32603)");
+            assert_snapshot!(output, @"■ [00:00:00] Failed to change: thread/resume failed during TUI bootstrap: thread/resume failed: forced thread/name/set failure (code -32603)");
         }
     }
     app.agent_navigation.upsert(
@@ -4586,19 +4590,14 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
     app.runtime_approvals_reviewer_override = Some(ApprovalsReviewer::AutoReview);
     app.runtime_permission_profile_override =
         Some(RuntimePermissionProfileOverride::from_config(&app.config));
-    for (path, expected) in [(&failed, 0), (&trusted, 2)] {
-        requests.lock().expect("request recorder lock").clear();
-        app.change_working_directory(&mut tui, &mut server, path.clone().abs())
-            .await;
-        assert_eq!(app.chat_widget.thread_id(), Some(original));
-        assert_eq!(app.config.cwd, current.clone().abs());
-        assert_eq!(rec(&requests, "thread/unsubscribe").len(), expected);
-        assert!(history().join("").contains("change"));
-    }
-    let removed = recorded_params(&requests, "thread/unsubscribe");
-    let archived = recorded_params(&requests, "thread/archive");
-    assert_eq!(removed[0]["threadId"], original.to_string());
-    assert_eq!(archived[0]["threadId"], removed[1]["threadId"]);
+    requests.lock().expect("request recorder lock").clear();
+    app.change_working_directory(&mut tui, &mut server, failed.clone().abs())
+        .await;
+    assert_eq!(app.chat_widget.thread_id(), Some(original));
+    assert_eq!(app.config.cwd, current.clone().abs());
+    assert!(rec(&requests, "thread/unsubscribe").is_empty());
+    assert!(rec(&requests, "thread/archive").is_empty());
+    assert!(history().join("").contains("Failed to change"));
     requests.lock().expect("request recorder lock").clear();
     app.handle_event(&mut tui, &mut server, change(original, "../trusted"))
         .await?;
@@ -4609,14 +4608,13 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
         .take()
         .expect("valid /cd queued");
     Box::pin(app.finish_working_directory_change(&mut tui, &mut server, pending)).await;
-    let forked = app.chat_widget.thread_id().expect("forked thread");
-    assert_ne!(forked, original);
-    let forked_rollout = app.chat_widget.rollout_path().expect("forked rollout");
+    assert_eq!(app.chat_widget.thread_id(), Some(original));
+    let expected_rollout = rollout.canonicalize()?;
+    assert_eq!(
+        app.chat_widget.rollout_path().as_deref(),
+        Some(expected_rollout.as_path())
+    );
     assert!(fs::read_to_string(&rollout)?.contains("saved history"));
-    let copied = fs::read_to_string(&forked_rollout)?;
-    let meta = codex_rollout::read_session_meta_line(&forked_rollout).await?;
-    let base = meta.meta.history_base;
-    assert!(copied.contains("saved history") || base.is_some_and(|h| h.thread_id == original));
     assert_eq!(app.config.cwd, trusted.clone().abs());
     let configured = app.primary_session_configured.as_ref().expect("session");
     let source = codex_utils_path_uri::PathUri::from_abs_path(&agents.abs());
@@ -4648,26 +4646,27 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
     assert_eq!(effort, Some(ReasoningEffortConfig::High));
     let approval = app.config.permissions.approval_policy.value();
     assert_eq!(approval, AskForApproval::OnRequest.to_core());
-    let forks = recorded_params(&requests, "thread/fork");
-    assert_eq!(forks.len(), 1);
-    let params = &forks[0];
+    let resumes = recorded_params(&requests, "thread/resume");
+    assert_eq!(resumes.len(), 1);
+    let params = &resumes[0];
     assert_eq!(params["threadId"], serde_json::json!(original.to_string()));
     assert_eq!(params["cwd"], serde_json::json!(trusted));
     assert_eq!(params["approvalsReviewer"].as_str(), Some("auto_review"));
     assert_eq!(params["developerInstructions"], "destination policy");
-    assert_eq!(params["deferGoalContinuation"], serde_json::json!(true));
+    assert_eq!(params["reloadConfiguration"], serde_json::json!(true));
     assert_eq!(&params["runtimeWorkspaceRoots"], &json!([trusted]));
     assert_eq!(rec(&requests, "hooks/list")[0]["cwds"], json!([trusted]));
-    for suffix in "start resume settings/update archive".split(' ') {
+    for suffix in "start fork settings/update archive".split(' ') {
         assert!(recorded_params(&requests, &format!("thread/{suffix}")).is_empty());
     }
     assert!(rec(req, "thread/metadata/update")[0]["threadId"] == params["threadId"]);
     let removed = recorded_params(&requests, "thread/unsubscribe");
-    assert_eq!(removed.len(), 2);
+    assert_eq!(removed.len(), 1);
     let found = |id: ThreadId| removed.iter().any(|p| p["threadId"] == id.to_string());
-    assert!([original, child].into_iter().all(found));
+    assert!(found(child));
+    assert!(!found(original));
     let retained = server.thread_read(original, /*include_turns*/ false);
-    assert_eq!(retained.await?.cwd, current.abs().canonicalize()?);
+    assert_eq!(retained.await?.cwd, trusted.clone().abs().canonicalize()?);
     assert_eq!(app.chat_widget.config_ref().cwd, trusted.clone().abs());
     assert!(render_bottom_popup(&app.chat_widget, /*width*/ 80).contains("SessionStart"));
     app.chat_widget
@@ -4692,22 +4691,36 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
     assert_eq!(app.config.active_project.trust_level, Some(T::Untrusted));
     let approval = app.config.permissions.approval_policy.value();
     assert_eq!(approval, AskForApproval::UnlessTrusted.to_core());
-    assert_eq!(rec(req, "thread/fork")[0]["approvalPolicy"], "untrusted");
+    assert_eq!(rec(req, "thread/resume")[0]["approvalPolicy"], "untrusted");
     let warning = "Project-local config, hooks, and exec policies are disabled";
     assert!(history().iter().any(|line| line.contains(warning)));
-    let untrusted_permissions = app.config.permissions.permission_profile().clone();
+    let untrusted_permission_profile = app.config.permissions.active_permission_profile();
+    let untrusted_network = app.config.permissions.network.clone();
+    let untrusted_sandbox_kind = app
+        .config
+        .permissions
+        .permission_profile()
+        .file_system_sandbox_policy()
+        .kind;
     app.change_working_directory(&mut tui, &mut server, trusted.clone().abs())
         .await;
     assert_eq!(app.config.cwd, trusted.abs());
     assert_eq!(
-        (
-            app.config.permissions.approval_policy.value(),
-            app.config.permissions.permission_profile()
-        ),
-        (
-            AskForApproval::UnlessTrusted.to_core(),
-            &untrusted_permissions
-        )
+        app.config.permissions.approval_policy.value(),
+        AskForApproval::UnlessTrusted.to_core()
+    );
+    assert_eq!(
+        app.config.permissions.active_permission_profile(),
+        untrusted_permission_profile
+    );
+    assert_eq!(app.config.permissions.network, untrusted_network);
+    assert_eq!(
+        app.config
+            .permissions
+            .permission_profile()
+            .file_system_sandbox_policy()
+            .kind,
+        untrusted_sandbox_kind
     );
     server.shutdown().await?;
     proxy.await??;

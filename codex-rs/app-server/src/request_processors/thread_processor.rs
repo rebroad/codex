@@ -4003,6 +4003,7 @@ impl ThreadRequestProcessor {
 
         let ThreadResumeParams {
             thread_id,
+            reload_configuration: _,
             history,
             path,
             model,
@@ -4807,6 +4808,16 @@ impl ThreadRequestProcessor {
         } else if let Ok(existing_thread_id) = ThreadId::from_string(&params.thread_id)
             && let Ok(existing_thread) = self.thread_manager.get_thread(existing_thread_id).await
         {
+            if params.reload_configuration {
+                let snapshot = existing_thread.config_snapshot().await;
+                if snapshot.ephemeral {
+                    return Err(invalid_request("cannot reload an ephemeral thread"));
+                }
+                self.thread_store
+                    .persist_thread(existing_thread_id, PersistContext::Standard)
+                    .await
+                    .map_err(thread_store_resume_read_error)?;
+            }
             let source_thread = self
                 .read_stored_thread_for_resume(
                     &params.thread_id,
@@ -4852,12 +4863,14 @@ impl ThreadRequestProcessor {
             }
             let config_snapshot = existing_thread.config_snapshot().await;
             let mismatch_details = collect_resume_override_mismatches(params, &config_snapshot);
-            if !mismatch_details.is_empty() {
-                let has_subscribers = !self
+            if params.reload_configuration || !mismatch_details.is_empty() {
+                let subscribers = self
                     .thread_state_manager
                     .subscribed_connection_ids(existing_thread_id)
-                    .await
-                    .is_empty();
+                    .await;
+                let can_replace_subscriptions = subscribers.is_empty()
+                    || (params.reload_configuration
+                        && subscribers.iter().all(|id| *id == request_id.connection_id));
                 let loaded_status = self
                     .thread_watch_manager
                     .loaded_status_for_thread(&existing_thread_id.to_string())
@@ -4869,7 +4882,7 @@ impl ThreadRequestProcessor {
                 if can_accept_direct_input(
                     existing_thread.multi_agent_version(),
                     &config_snapshot.session_source,
-                ) && !has_subscribers
+                ) && can_replace_subscriptions
                     && matches!(loaded_status, ThreadStatus::Idle)
                     && !is_running
                 {
@@ -4891,6 +4904,12 @@ impl ThreadRequestProcessor {
                             warn!("thread {existing_thread_id} shutdown timed out");
                         }
                     }
+                }
+
+                if params.reload_configuration {
+                    return Err(invalid_request(format!(
+                        "cannot reload configuration for thread {existing_thread_id}: thread must be idle and exclusively subscribed by the requesting connection"
+                    )));
                 }
 
                 // Preserve rejoin semantics when another client can still observe

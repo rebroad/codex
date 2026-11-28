@@ -445,7 +445,12 @@ impl App {
         }
         has_rollout |= rollout.as_deref().is_some_and(rollout_path_is_resumable);
         let preserve_history = has_rollout && !is_new_worktree;
-        let transitioned = if preserve_history {
+        let reload = managed_worktree.is_none();
+        let transitioned = if reload {
+            app_server
+                .reload_thread_for_cwd(&local_settings, config.clone(), thread_id)
+                .await
+        } else if preserve_history {
             app_server
                 .fork_thread_at(
                     &local_settings,
@@ -491,7 +496,7 @@ impl App {
                 && session.active_permission_profile
                     == config.permissions.active_permission_profile()
         };
-        if session.thread_id == thread_id
+        if (session.thread_id == thread_id) != reload
             || crate::session_resume::cwds_differ(session.cwd.as_path(), cwd.as_path())
             || session.runtime_workspace_roots != config.workspace_roots
             || !permissions_match
@@ -534,7 +539,7 @@ impl App {
         } else {
             None
         };
-        if let Err(error) = app_server.thread_unsubscribe(thread_id).await {
+        if !reload && let Err(error) = app_server.thread_unsubscribe(thread_id).await {
             let replacement_id = transitioned.session.thread_id;
             let _ = app_server.thread_unsubscribe(replacement_id).await;
             if preserve_history {

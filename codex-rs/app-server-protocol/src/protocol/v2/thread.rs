@@ -354,6 +354,12 @@ pub struct ThreadSettingsUpdatedNotification {
 pub struct ThreadResumeParams {
     pub thread_id: String,
 
+    /// Reload an idle thread with the requested configuration, retaining its identity and history.
+    /// The requesting connection must be the only subscriber.
+    #[experimental("thread/resume.reloadConfiguration")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reload_configuration: bool,
+
     /// [UNSTABLE] FOR CODEX CLOUD - DO NOT USE.
     /// If specified, the thread will be resumed with the provided history
     /// instead of loaded from disk.

@@ -228,6 +228,48 @@ impl AppServerSession {
         model_settings: ResumeModelSettings,
         permission_overrides: crate::resume_permissions::ResumePermissions,
     ) -> Result<AppServerStartedThread> {
+        self.resume_thread_with_options(
+            local_settings,
+            config,
+            thread_id,
+            model_settings,
+            permission_overrides,
+            false,
+        )
+        .await
+    }
+
+    pub(crate) async fn reload_thread_for_cwd(
+        &mut self,
+        local_settings: &crate::local_settings::LocalSettings,
+        config: Config,
+        thread_id: ThreadId,
+    ) -> Result<AppServerStartedThread> {
+        self.resume_thread_with_options(
+            local_settings,
+            config,
+            thread_id,
+            ResumeModelSettings::OverrideFromCurrentConfig,
+            crate::resume_permissions::ResumePermissions {
+                approval_policy: true,
+                approvals_reviewer: true,
+                profile: true,
+                workspace_roots: true,
+            },
+            true,
+        )
+        .await
+    }
+
+    async fn resume_thread_with_options(
+        &mut self,
+        local_settings: &crate::local_settings::LocalSettings,
+        config: Config,
+        thread_id: ThreadId,
+        model_settings: ResumeModelSettings,
+        permission_overrides: crate::resume_permissions::ResumePermissions,
+        reload_configuration: bool,
+    ) -> Result<AppServerStartedThread> {
         self.thread_tool_transport().validate_config(&config)?;
         let session_config = if matches!(
             model_settings,
@@ -247,6 +289,10 @@ impl AppServerSession {
         );
         if model_settings == ResumeModelSettings::OverrideFromCurrentConfig {
             params.model_provider = self.explicit_model_provider(&config);
+        }
+        params.reload_configuration = reload_configuration;
+        if reload_configuration {
+            params.developer_instructions = crate::terminal_visualization_instructions::with_terminal_visualization_instructions(&config, config.developer_instructions.clone());
         }
         self.thread_tool_transport()
             .configure_mcp(&mut params.config);
