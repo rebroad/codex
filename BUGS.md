@@ -5,3 +5,9 @@
 In `scripts/build_codex.sh`, `cleanup_build_process` is registered as an `EXIT` trap. When restoring `${SOURCE_REPO}/codex-rs/Cargo.lock` from `${SOURCE_LOCK_BACKUP}`, a failed `cp -p` only emits a warning. Cleanup then continues without explicitly failing an otherwise successful build. Consequently, a source-tree build may report success while leaving its original lockfile unrestored. The backup is retained on this failure path.
 
 This failure path was established by source inspection and is also described in `POTENTIAL-ISSUES.md`. It has not been reproduced through execution. A subsequent fix should propagate restoration failure without losing the original build failure status or recovery backup. No source changes, tests, or builds were performed during the rearrangement.
+
+## ChatGPT login status can imply validation of unverified stored credentials
+
+In `codex-rs/cli/src/login.rs`, `run_login_status` prints `Logged in using ChatGPT as {email}` (or an email-unavailable variant) and exits successfully when `auth_config.load_auth` returns ChatGPT credentials. In `codex-rs/login/src/auth/manager.rs`, the ChatGPT branches of `from_auth_dot_json` construct local authentication state from stored credentials without validating token usability against the service. `get_account_email` extracts the email from existing token data rather than verifying the current session. Consequently, locally stored credentials that are no longer accepted by the service may still produce a successful login-status message.
+
+The historical clarification that token validity was not checked was superseded by the email-display change. Consider retaining the email while explicitly distinguishing credential presence from verified authentication. This is a source-inspection finding about misleading status wording, not a reproduced runtime failure; no tests or builds were run.
