@@ -1446,6 +1446,18 @@
       ],
       "type": "string"
     },
+    "FileChangeOrigin": {
+      "description": "Describes how Codex obtained a file-change diff.",
+      "oneOf": [
+        {
+          "description": "A bounded before/after snapshot around a completed command.",
+          "enum": [
+            "command_observation"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "FileChangeOutputDeltaNotification": {
       "description": "Deprecated legacy notification for `apply_patch` textual output.\n\nThe server no longer emits this notification.",
       "properties": {
@@ -4963,6 +4975,16 @@
             },
             "id": {
               "type": "string"
+            },
+            "origin": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/FileChangeOrigin"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "status": {
               "$ref": "#/definitions/PatchApplyStatus"
