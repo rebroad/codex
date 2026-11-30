@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use codex_file_system::ExecutorFileSystem;
 use codex_file_system::FileSystemSandboxContext;
@@ -20,6 +21,7 @@ use codex_utils_path_uri::PathUri;
 
 const MAX_SNAPSHOT_FILE_BYTES: usize = 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
+const POST_EXIT_STABILITY_WINDOW: Duration = Duration::from_millis(150);
 const PROTECTED_METADATA_DIRECTORIES: &[&str] = &[".git", ".agents", ".codex", ".aws"];
 
 pub(crate) type FileSnapshot = BTreeMap<PathBuf, Option<Vec<u8>>>;
@@ -59,10 +61,27 @@ impl CommandDiffCapture {
     }
 
     pub(crate) async fn changes_after_exit(self) -> Option<HashMap<PathBuf, FileChange>> {
-        let after =
+        let observed =
             snapshot_command_files(self.file_system.as_ref(), &self.sandbox, &self.cwd).await?;
-        Some(file_changes_between(&self.before, &after))
+        tokio::time::sleep(POST_EXIT_STABILITY_WINDOW).await;
+        let stable =
+            snapshot_command_files(self.file_system.as_ref(), &self.sandbox, &self.cwd).await?;
+        Some(file_changes_between_stable(
+            &self.before,
+            &observed,
+            &stable,
+        ))
     }
+}
+
+fn file_changes_between_stable(
+    before: &FileSnapshot,
+    observed: &FileSnapshot,
+    stable: &FileSnapshot,
+) -> HashMap<PathBuf, FileChange> {
+    let mut changes = file_changes_between(before, observed);
+    changes.retain(|path, _| observed.get(path) == stable.get(path));
+    changes
 }
 
 /// Capture bounded text-file state in the command's working directory and writable roots.

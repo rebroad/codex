@@ -6,6 +6,7 @@ use crate::history_cell;
 use crate::history_cell::HistoryCell;
 use crate::test_support::PathBufExt;
 use crate::test_support::test_path_buf;
+use codex_app_server_protocol::FileChangeOrigin;
 use codex_app_server_protocol::FileUpdateChange;
 use codex_app_server_protocol::ImageGenerationItem;
 use codex_app_server_protocol::PatchApplyStatus;
@@ -71,6 +72,7 @@ fn completed_patch_restores_rich_diff_and_styles() {
             id: "patch-1".to_string(),
             changes,
             status: PatchApplyStatus::Completed,
+            origin: None,
         },
         &cwd,
     );
@@ -101,6 +103,7 @@ fn unfinished_and_rejected_patches_keep_their_outcome() {
                     diff: "fn main() {}\n".to_string(),
                 }],
                 status,
+                origin: None,
             },
             &cwd,
         )
@@ -115,6 +118,31 @@ fn unfinished_and_rejected_patches_keep_their_outcome() {
     • Patch application declined
     ✘ Failed to apply patch
     ");
+}
+
+#[test]
+fn command_observation_labels_snapshot_provenance_before_the_diff() {
+    let cwd = test_path_buf("/workspace").abs();
+    let rendered = cells(
+        ThreadItem::FileChange {
+            id: "command-1".to_string(),
+            changes: vec![FileUpdateChange {
+                path: "main.rs".to_string(),
+                kind: PatchChangeKind::Update { move_path: None },
+                diff: "@@ -1 +1 @@\n-old\n+new\n".to_string(),
+            }],
+            status: PatchApplyStatus::Completed,
+            origin: Some(FileChangeOrigin::CommandObservation),
+        },
+        &cwd,
+    )
+    .into_iter()
+    .flat_map(|cell| cell.display_lines(/*width*/ 80))
+    .map(|line| line.to_string())
+    .collect::<Vec<_>>()
+    .join("\n");
+
+    insta::assert_snapshot!(rendered);
 }
 
 #[test]

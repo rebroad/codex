@@ -5,6 +5,7 @@ use codex_protocol::protocol::FileChange;
 use pretty_assertions::assert_eq;
 
 use super::file_changes_between;
+use super::file_changes_between_stable;
 
 #[test]
 fn file_changes_between_reports_added_updated_and_deleted_text_files() {
@@ -71,4 +72,29 @@ fn file_changes_between_does_not_infer_changes_for_unknown_file_contents() {
     let after = BTreeMap::from([(PathBuf::from("large.txt"), Some(b"now small\n".to_vec()))]);
 
     assert!(file_changes_between(&before, &after).is_empty());
+}
+
+#[test]
+fn reports_only_files_stable_across_post_exit_observations() {
+    let path = PathBuf::from("/workspace/src/main.rs");
+    let before = BTreeMap::from([(path.clone(), Some(b"old\n".to_vec()))]);
+    let observed = BTreeMap::from([(path.clone(), Some(b"new\n".to_vec()))]);
+    let still_changing = BTreeMap::from([(path.clone(), Some(b"newer\n".to_vec()))]);
+
+    assert!(file_changes_between_stable(&before, &observed, &still_changing).is_empty());
+
+    let expected = BTreeMap::from([(
+        path,
+        FileChange::Update {
+            unified_diff: similar::TextDiff::from_lines("old\n", "new\n")
+                .unified_diff()
+                .header("a//workspace/src/main.rs", "b//workspace/src/main.rs")
+                .to_string(),
+            move_path: None,
+        },
+    )]);
+    assert_eq!(
+        file_changes_between_stable(&before, &observed, &observed),
+        expected
+    );
 }
