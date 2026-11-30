@@ -3551,6 +3551,7 @@ fn core_turn_item_into_thread_item_converts_supported_variants() {
         )]
         .into_iter()
         .collect(),
+        origin: None,
         status: Some(codex_protocol::protocol::PatchApplyStatus::Completed),
         auto_approved: None,
         stdout: Some("Done!".to_string()),
@@ -3567,6 +3568,7 @@ fn core_turn_item_into_thread_item_converts_supported_variants() {
                 diff: "hello\n".to_string(),
             }],
             status: PatchApplyStatus::Completed,
+            origin: None,
         }
     );
 

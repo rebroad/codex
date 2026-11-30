@@ -269,6 +269,7 @@ pub(crate) async fn emit_command_diff_capture(
             &codex_protocol::items::TurnItem::FileChange(codex_protocol::items::FileChangeItem {
                 id: file_change_id.clone(),
                 changes: changes.clone(),
+                origin: Some(codex_protocol::items::FileChangeOrigin::CommandObservation),
                 status: None,
                 auto_approved: None,
                 stdout: None,
@@ -282,6 +283,7 @@ pub(crate) async fn emit_command_diff_capture(
             codex_protocol::items::TurnItem::FileChange(codex_protocol::items::FileChangeItem {
                 id: file_change_id,
                 changes,
+                origin: Some(codex_protocol::items::FileChangeOrigin::CommandObservation),
                 status: Some(codex_protocol::protocol::PatchApplyStatus::Completed),
                 auto_approved: None,
                 stdout: None,

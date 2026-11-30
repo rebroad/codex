@@ -5551,6 +5551,7 @@ mod tests {
                 )]
                 .into_iter()
                 .collect(),
+                origin: None,
                 status: None,
                 auto_approved: Some(true),
                 stdout: None,
@@ -5670,6 +5671,7 @@ mod tests {
                 )]
                 .into_iter()
                 .collect(),
+                origin: None,
                 status: Some(PatchApplyStatus::Completed),
                 auto_approved: None,
                 stdout: Some("Done!".into()),

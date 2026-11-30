@@ -413,6 +413,9 @@ pub struct FileChangeItem {
     pub changes: HashMap<PathBuf, FileChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub origin: Option<FileChangeOrigin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub status: Option<PatchApplyStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -423,6 +426,15 @@ pub struct FileChangeItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub stderr: Option<String>,
+}
+
+/// Describes how Codex obtained a file-change diff.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, TS, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum FileChangeOrigin {
+    /// A bounded before/after snapshot around a completed command.
+    CommandObservation,
 }
 
 /// UI resource and display preference for model invocations, captured from the tool descriptor.

@@ -3518,6 +3518,7 @@ mod tests {
                     diff: "hello\n".into(),
                 }],
                 status: PatchApplyStatus::Declined,
+                origin: None,
             }
         );
     }
@@ -4207,6 +4208,7 @@ mod tests {
                         diff: "hello\n".into(),
                     }],
                     status: PatchApplyStatus::InProgress,
+                    origin: None,
                 },
             ]
         );
@@ -4279,6 +4281,7 @@ mod tests {
                         diff: "hello\n".into(),
                     }],
                     status: PatchApplyStatus::InProgress,
+                    origin: None,
                 },
             ]
         );

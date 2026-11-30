@@ -22,34 +22,44 @@ pub(super) fn cells(item: ThreadItem, cwd: &AbsolutePathBuf) -> TranscriptCells 
             id,
             changes,
             status,
-        } => match status {
-            PatchApplyStatus::Completed if !changes.is_empty() => {
-                cells.push(Arc::new(
-                    history_cell::new_patch_event(
-                        file_update_changes_to_display(changes),
-                        cwd.as_path(),
-                    )
-                    .with_activity_id(id),
-                ));
-            }
-            PatchApplyStatus::Completed => {}
-            PatchApplyStatus::Failed => {
-                cells.push(Arc::new(history_cell::new_patch_apply_failure(
-                    String::new(),
-                )));
-            }
-            PatchApplyStatus::InProgress | PatchApplyStatus::Declined => {
-                let message = if status == PatchApplyStatus::Declined {
-                    "Patch application declined"
-                } else {
-                    "Patch application in progress"
-                };
+            origin,
+        } => {
+            if origin == Some(codex_app_server_protocol::FileChangeOrigin::CommandObservation) {
                 cells.push(Arc::new(history_cell::new_info_event(
-                    message.to_string(),
+                    "Observed during command execution; overlapping external writes may be included."
+                        .to_string(),
                     /*hint*/ None,
                 )));
             }
-        },
+            match status {
+                PatchApplyStatus::Completed if !changes.is_empty() => {
+                    cells.push(Arc::new(
+                        history_cell::new_patch_event(
+                            file_update_changes_to_display(changes),
+                            cwd.as_path(),
+                        )
+                        .with_activity_id(id),
+                    ));
+                }
+                PatchApplyStatus::Completed => {}
+                PatchApplyStatus::Failed => {
+                    cells.push(Arc::new(history_cell::new_patch_apply_failure(
+                        String::new(),
+                    )));
+                }
+                PatchApplyStatus::InProgress | PatchApplyStatus::Declined => {
+                    let message = if status == PatchApplyStatus::Declined {
+                        "Patch application declined"
+                    } else {
+                        "Patch application in progress"
+                    };
+                    cells.push(Arc::new(history_cell::new_info_event(
+                        message.to_string(),
+                        /*hint*/ None,
+                    )));
+                }
+            }
+        }
         ThreadItem::WebSearch(item) => cells.push(Arc::new(history_cell::new_web_search_call(
             item.id,
             item.query,

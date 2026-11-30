@@ -254,6 +254,7 @@ impl ToolEmitter {
                         &TurnItem::FileChange(FileChangeItem {
                             id: ctx.call_id.to_string(),
                             changes: changes.clone(),
+                            origin: None,
                             status: None,
                             auto_approved: Some(*auto_approved),
                             stdout: None,
@@ -617,6 +618,7 @@ async fn emit_patch_end(
             TurnItem::FileChange(FileChangeItem {
                 id: ctx.call_id.to_string(),
                 changes,
+                origin: None,
                 status: Some(status),
                 auto_approved: None,
                 stdout: Some(stdout),
