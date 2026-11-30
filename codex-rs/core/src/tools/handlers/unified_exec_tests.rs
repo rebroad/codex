@@ -372,7 +372,9 @@ async fn exec_command_rejects_login_when_selected_environment_disallows_it() {
 #[cfg(unix)]
 async fn exec_command_emits_file_change_item_for_shell_writes() {
     use codex_protocol::items::TurnItem;
+    use codex_protocol::models::ManagedFileSystemPermissions;
     use codex_protocol::models::PermissionProfile;
+    use codex_protocol::permissions::NetworkSandboxPolicy;
     use codex_protocol::protocol::EventMsg;
 
     let temp_dir = tempfile::tempdir().expect("create command workspace");
@@ -384,7 +386,10 @@ async fn exec_command_emits_file_change_item_for_shell_writes() {
             |config| {
                 config
                     .permissions
-                    .set_permission_profile(PermissionProfile::workspace_write())
+                    .set_permission_profile(PermissionProfile::Managed {
+                        file_system: ManagedFileSystemPermissions::Unrestricted,
+                        network: NetworkSandboxPolicy::Enabled,
+                    })
                     .expect("configure workspace-write permission profile");
             },
         )
