@@ -58,7 +58,7 @@ async fn custom_model_display_name_in_pickers_preserves_selection_slug() {
             ReasoningEffortConfig::High
         )))
     );
-    let persisted = assert_matches!(events.try_recv(), Ok(AppEvent::PersistModelSelection { model, effort }) => (model, effort));
+    let persisted = assert_matches!(events.try_recv(), Ok(AppEvent::PersistModelSelection { model, effort, .. }) => (model, effort));
     assert_eq!(
         persisted,
         (slug.to_string(), Some(ReasoningEffortConfig::High))

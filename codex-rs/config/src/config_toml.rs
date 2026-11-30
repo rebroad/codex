@@ -207,6 +207,10 @@ pub struct ConfigToml {
     /// Provider to use from the model_providers map.
     pub model_provider: Option<String>,
 
+    /// Provider IDs whose models should appear in the model picker. When omitted,
+    /// the picker uses only the active model provider.
+    pub model_picker_providers: Option<Vec<String>>,
+
     /// Size of the context window for the model, in tokens.
     pub model_context_window: Option<i64>,
 
@@ -1140,6 +1144,18 @@ mod tests {
             .expect("thread title model should deserialize");
 
         assert_eq!(config.thread_title_model.as_deref(), Some("gpt-6-sol"));
+    }
+
+    #[test]
+    fn model_picker_providers_can_be_configured() {
+        let config: ConfigToml =
+            toml::from_str("model_picker_providers = [\"openai\", \"chatgpt-window\"]")
+                .expect("model picker providers should deserialize");
+
+        assert_eq!(
+            config.model_picker_providers,
+            Some(vec!["openai".to_string(), "chatgpt-window".to_string()])
+        );
     }
 
     #[test]

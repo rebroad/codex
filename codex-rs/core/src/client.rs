@@ -1507,6 +1507,10 @@ impl Drop for ModelClientSession {
 }
 
 impl ModelClientSession {
+    pub(crate) fn uses_provider(&self, provider_info: &ModelProviderInfo) -> bool {
+        self.client.state.provider.info() == provider_info
+    }
+
     pub(crate) fn inference_tools_changed(&self, tools: &Arc<[ToolSpec]>) -> bool {
         let previous = self
             .client

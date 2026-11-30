@@ -135,6 +135,7 @@ struct ThreadSettingsBuildParams {
     sandbox_policy: Option<codex_app_server_protocol::SandboxPolicy>,
     permissions: Option<String>,
     model: Option<String>,
+    model_provider: Option<String>,
     service_tier: Option<Option<String>>,
     effort: Option<ReasoningEffort>,
     summary: Option<ReasoningSummary>,
@@ -685,6 +686,7 @@ impl TurnRequestProcessor {
                     sandbox_policy: params.sandbox_policy,
                     permissions: params.permissions,
                     model: params.model,
+                    model_provider: None,
                     service_tier: params.service_tier,
                     effort: params.effort,
                     summary: params.summary,
@@ -846,6 +848,7 @@ impl TurnRequestProcessor {
             sandbox_policy,
             permissions,
             model,
+            model_provider,
             service_tier,
             effort,
             summary,
@@ -857,6 +860,24 @@ impl TurnRequestProcessor {
             return Err(invalid_request(
                 "`permissions` cannot be combined with `sandboxPolicy`",
             ));
+        }
+
+        if let Some(provider_id) = model_provider.as_ref() {
+            let provider_info = self
+                .config
+                .model_providers
+                .get(provider_id)
+                .cloned()
+                .ok_or_else(|| {
+                    invalid_request(format!("model provider `{provider_id}` not found"))
+                })?;
+            let mut provider_config = self.config.as_ref().clone();
+            provider_config.model_provider_id.clone_from(provider_id);
+            provider_config.model_provider = provider_info;
+            self.config_manager
+                .check_thread_model_provider(&provider_config)
+                .await
+                .map_err(|error| invalid_request(error.to_string()))?;
         }
 
         let collaboration_mode =
@@ -878,6 +899,7 @@ impl TurnRequestProcessor {
             || sandbox_policy.is_some()
             || permissions.is_some()
             || model.is_some()
+            || model_provider.is_some()
             || service_tier.is_some()
             || effort.is_some()
             || summary.is_some()
@@ -941,6 +963,7 @@ impl TurnRequestProcessor {
                     profile_workspace_roots: profile_workspace_roots.clone(),
                     windows_sandbox_level: None,
                     model: model.clone(),
+                    model_provider_id: model_provider.clone(),
                     effort: effort.clone(),
                     summary,
                     service_tier: service_tier.clone(),
@@ -965,6 +988,7 @@ impl TurnRequestProcessor {
             active_permission_profile,
             windows_sandbox_level: None,
             model,
+            model_provider_id: model_provider,
             effort,
             summary,
             service_tier,
@@ -1002,6 +1026,7 @@ impl TurnRequestProcessor {
                     sandbox_policy: params.sandbox_policy,
                     permissions: params.permissions,
                     model: params.model,
+                    model_provider: params.model_provider,
                     service_tier: params.service_tier,
                     effort: params.effort,
                     summary: params.summary,

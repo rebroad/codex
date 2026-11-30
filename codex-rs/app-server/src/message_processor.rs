@@ -391,6 +391,7 @@ impl MessageProcessor {
             config_manager.clone(),
             Arc::clone(&config),
             thread_manager.get_models_manager(),
+            Some(Arc::clone(&auth_manager)),
         ));
         let models_refresh_worker = crate::models_refresh_worker::spawn(&model_catalog);
         let turn_cost_worker =

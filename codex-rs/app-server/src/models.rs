@@ -15,6 +15,8 @@ pub fn supported_models(models: Vec<ModelPreset>, include_hidden: bool) -> Vec<M
 
 fn model_from_preset(preset: ModelPreset) -> Model {
     Model {
+        provider_id: preset.provider_id,
+        provider_name: preset.provider_name,
         id: preset.id.to_string(),
         model: preset.model.to_string(),
         upgrade: preset.upgrade.as_ref().map(|upgrade| upgrade.id.clone()),

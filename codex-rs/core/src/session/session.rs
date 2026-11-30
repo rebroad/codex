@@ -416,6 +416,25 @@ impl SessionConfiguration {
         current_environments: &[TurnEnvironmentSelection],
     ) -> ConstraintResult<Self> {
         let mut next_configuration = self.clone();
+        if let Some(provider_id) = updates.model_provider_id.as_ref() {
+            let mut config = (*next_configuration.original_config_do_not_use).clone();
+            let Some(provider) = config.model_providers.get(provider_id).cloned() else {
+                return Err(ConstraintError::InvalidValue {
+                    field_name: "model_provider",
+                    candidate: provider_id.clone(),
+                    allowed: config
+                        .model_providers
+                        .keys()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    requirement_source: codex_config::RequirementSource::Unknown,
+                });
+            };
+            config.model_provider_id.clone_from(provider_id);
+            config.model_provider = provider;
+            next_configuration.original_config_do_not_use = Arc::new(config);
+        }
         if let Some(turn_extension_init) = &updates.turn_extension_init {
             next_configuration.turn_extension_init = turn_extension_init.clone();
         }
@@ -615,6 +634,7 @@ pub(crate) struct SessionSettingsCommit {
 
 #[derive(Default, Clone)]
 pub(crate) struct SessionSettingsUpdate {
+    pub(crate) model_provider_id: Option<String>,
     pub(crate) step_settings: StepSettingsUpdate,
     /// Omission preserves the current data; an empty initializer clears it.
     pub(crate) turn_extension_init: Option<ExtensionDataInit>,

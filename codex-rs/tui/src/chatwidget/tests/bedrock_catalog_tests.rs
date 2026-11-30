@@ -76,6 +76,7 @@ async fn bedrock_astra_model_and_reasoning_pickers() {
                     thread_id,
                     model,
                     action: AstraModelPickerAction::ApplyAdvancedReasoning { effort },
+                    ..
                 } => Some((thread_id, model, effort)),
                 _ => None,
             });

@@ -2077,7 +2077,15 @@ impl Session {
             let mut state = self.state.lock().await;
             let updated = match self.apply_session_settings(&state.session_configuration, &updates)
             {
-                Ok(updated) => updated,
+                Ok(mut updated) => {
+                    if updates.model_provider_id.is_some() {
+                        updated.provider = codex_model_provider::create_model_provider(
+                            updated.original_config_do_not_use.model_provider.clone(),
+                            Some(Arc::clone(&self.services.auth_manager)),
+                        );
+                    }
+                    updated
+                }
                 Err(err) => {
                     warn!("rejected session settings update: {err}");
                     return Err(err);

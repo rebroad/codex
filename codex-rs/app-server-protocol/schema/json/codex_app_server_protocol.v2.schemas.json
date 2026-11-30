@@ -11669,6 +11669,22 @@
           ],
           "description": "Multi-agent runtime declared by this model, when available."
         },
+        "providerId": {
+          "default": null,
+          "description": "Provider that serves this model when selected from a multi-provider picker.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerName": {
+          "default": null,
+          "description": "Friendly provider label shown beside the model when slugs are ambiguous.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "serviceTiers": {
           "default": [],
           "items": {

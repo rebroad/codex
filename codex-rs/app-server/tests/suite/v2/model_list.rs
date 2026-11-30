@@ -144,6 +144,15 @@ requires_openai_auth = true
     } else {
         &bundled
     };
+    let expected = expected
+        .iter()
+        .cloned()
+        .map(|mut preset| {
+            preset.provider_id = Some("catalog-test".to_string());
+            preset.provider_name = Some("OpenAI".to_string());
+            preset
+        })
+        .collect::<Vec<_>>();
     assert_eq!(
         response,
         ModelListResponse {
@@ -167,6 +176,8 @@ requires_openai_auth = true
 
 fn model_from_preset(preset: &ModelPreset) -> Model {
     Model {
+        provider_id: preset.provider_id.clone(),
+        provider_name: preset.provider_name.clone(),
         id: preset.id.clone(),
         model: preset.model.clone(),
         upgrade: preset.upgrade.as_ref().map(|upgrade| upgrade.id.clone()),
@@ -224,6 +235,10 @@ fn expected_visible_models() -> Vec<Model> {
     // Mirror `ModelsManager::build_available_models()` default selection after auth filtering.
     ModelPreset::mark_default_by_picker_visibility(&mut presets);
 
+    presets.iter_mut().for_each(|preset| {
+        preset.provider_id = Some("openai".to_string());
+        preset.provider_name = Some("OpenAI".to_string());
+    });
     presets
         .iter()
         .filter(|preset| preset.show_in_picker)
@@ -286,6 +301,107 @@ async fn list_models_includes_hidden_models() -> Result<()> {
 
     assert!(items.iter().any(|item| item.hidden));
     assert!(next_cursor.is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn list_models_combines_configured_provider_catalogs() -> Result<()> {
+    let openai_server = MockServer::start().await;
+    let chatgpt_window_server = MockServer::start().await;
+    let mut openai_model = codex_models_manager::bundled_models_response()?
+        .models
+        .remove(0);
+    openai_model.slug = "openai-picker-model".to_string();
+    openai_model.display_name = "OpenAI Picker Model".to_string();
+    openai_model.visibility = codex_protocol::openai_models::ModelVisibility::List;
+    openai_model.supported_in_api = true;
+    let mut chatgpt_window_model = openai_model.clone();
+    chatgpt_window_model.slug = "chatgpt-window-picker-model".to_string();
+    chatgpt_window_model.display_name = "ChatGPT Window Picker Model".to_string();
+
+    let _openai_models_mock = Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(/*s*/ 200).set_body_json(ModelsResponse {
+                models: vec![openai_model],
+            }),
+        )
+        .expect(1..)
+        .mount_as_scoped(&openai_server)
+        .await;
+    let _chatgpt_window_models_mock = Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(/*s*/ 200).set_body_json(ModelsResponse {
+                models: vec![chatgpt_window_model],
+            }),
+        )
+        .expect(1..)
+        .mount_as_scoped(&chatgpt_window_server)
+        .await;
+
+    let codex_home = TempDir::new()?;
+    std::fs::write(
+        codex_home.path().join("config.toml"),
+        format!(
+            r#"
+model = "openai-picker-model"
+model_provider = "openai"
+model_picker_providers = ["openai", "chatgpt-window"]
+[model_providers.openai]
+name = "OpenAI"
+base_url = "{}/v1"
+model_catalog_url = "{}/v1/models"
+requires_openai_auth = false
+[model_providers.chatgpt-window]
+name = "ChatGPT Window"
+base_url = "{}/v1"
+model_catalog_url = "{}/v1/models"
+requires_openai_auth = false
+"#,
+            openai_server.uri(),
+            openai_server.uri(),
+            chatgpt_window_server.uri(),
+            chatgpt_window_server.uri(),
+        ),
+    )?;
+    let mut app = TestAppServer::builder()
+        .with_codex_home(codex_home.path())
+        .without_auto_env()
+        .with_env_overrides(&[("OPENAI_API_KEY", None), ("CODEX_API_KEY", None)])
+        .build_initialized()
+        .await?;
+    let response: ModelListResponse = app
+        .request(|request_id| ClientRequest::ModelList {
+            request_id,
+            params: ModelListParams {
+                limit: Some(100),
+                cursor: None,
+                include_hidden: None,
+            },
+        })
+        .await?;
+
+    assert_eq!(
+        response
+            .data
+            .iter()
+            .map(|model| (
+                model.model.as_str(),
+                model.provider_id.as_deref(),
+                model.provider_name.as_deref(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("openai-picker-model", Some("openai"), Some("OpenAI")),
+            (
+                "chatgpt-window-picker-model",
+                Some("chatgpt-window"),
+                Some("ChatGPT Window")
+            ),
+        ]
+    );
+    assert!(response.next_cursor.is_none());
     Ok(())
 }
 
@@ -435,6 +551,10 @@ model_catalog_url = "{server_uri}/v1/models"
     } = serde_json::from_value(response.result)?;
     let mut expected_presets: Vec<ModelPreset> =
         remote_models.into_iter().map(Into::into).collect();
+    for preset in &mut expected_presets {
+        preset.provider_id = Some("catalog-test".to_string());
+        preset.provider_name = Some("OpenAI".to_string());
+    }
     ModelPreset::mark_default_by_picker_visibility(&mut expected_presets);
     let mut expected_items = expected_presets
         .iter()

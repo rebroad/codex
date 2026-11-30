@@ -116,6 +116,12 @@ impl From<ModelAccessPrograms> for CoreModelAccessPrograms {
 #[serde(rename_all = "camelCase")]
 #[ts(export_to = "v2/")]
 pub struct Model {
+    /// Provider that serves this model when selected from a multi-provider picker.
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    /// Friendly provider label shown beside the model when slugs are ambiguous.
+    #[serde(default)]
+    pub provider_name: Option<String>,
     pub id: String,
     pub model: String,
     pub upgrade: Option<String>,

@@ -279,6 +279,84 @@ async fn settings_updates_report_results_and_preserve_the_target_on_saved_thread
 }
 
 #[tokio::test]
+async fn thread_settings_update_switches_provider_for_subsequent_turns() -> Result<()> {
+    let startup_server = responses::start_mock_server().await;
+    let selected_server = responses::start_mock_server().await;
+    let startup_requests = responses::mount_sse_once(
+        &startup_server,
+        responses::sse(vec![
+            responses::ev_response_created("startup-provider-response"),
+            responses::ev_assistant_message("startup-provider-message", "served by startup"),
+            responses::ev_completed("startup-provider-response"),
+        ]),
+    )
+    .await;
+    let selected_requests = responses::mount_sse_once(
+        &selected_server,
+        responses::sse(vec![
+            responses::ev_response_created("selected-provider-response"),
+            responses::ev_assistant_message("selected-provider-message", "served by second"),
+            responses::ev_completed("selected-provider-response"),
+        ]),
+    )
+    .await;
+    let codex_home = TempDir::new()?;
+    let config = mock_config(codex_home.path(), &startup_server.uri())?
+        .with_root_config("model_picker_providers = [\"mock_provider\", \"second\"]")
+        .with_extra_config(&format!(
+            "[model_providers.second]\nname = \"Second provider\"\nbase_url = \"{}/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = false\nsupports_websockets = false",
+            selected_server.uri()
+        ));
+    config.write(codex_home.path())?;
+
+    let mut app = TestAppServer::builder()
+        .with_codex_home(codex_home.path())
+        .build_initialized_with_timeout(DEFAULT_TIMEOUT)
+        .await?;
+    let request_id = app
+        .send_thread_start_request_with_auto_env(ThreadStartParams {
+            model: Some(MODEL_A.to_string()),
+            ..Default::default()
+        })
+        .await?;
+    let ThreadStartResponse { thread, .. } =
+        timeout(DEFAULT_TIMEOUT, app.read_response(request_id)).await??;
+
+    let request_id = app
+        .send_thread_settings_update_request(ThreadSettingsUpdateParams {
+            thread_id: thread.id.clone(),
+            model: Some(MODEL_B.to_string()),
+            model_provider: Some("second".to_string()),
+            ..Default::default()
+        })
+        .await?;
+    let _: ThreadSettingsUpdateResponse =
+        timeout(DEFAULT_TIMEOUT, app.read_response(request_id)).await??;
+    let updated: ThreadSettingsUpdatedNotification = timeout(
+        DEFAULT_TIMEOUT,
+        app.read_notification("thread/settings/updated"),
+    )
+    .await??;
+    assert_eq!(updated.thread_settings.model_provider, "second");
+
+    start_turn(&mut app, &thread.id).await?;
+    timeout(
+        DEFAULT_TIMEOUT,
+        app.read_stream_until_notification_message("turn/completed"),
+    )
+    .await??;
+    assert_eq!(
+        (
+            startup_requests.requests().len(),
+            selected_requests.requests().len()
+        ),
+        (0, 1),
+        "subsequent turn should use the selected provider"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn turn_settings_update_reports_unavailable_without_starting_or_changing_a_turn() -> Result<()>
 {
     let server = responses::start_mock_server().await;

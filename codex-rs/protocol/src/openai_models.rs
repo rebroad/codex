@@ -236,6 +236,12 @@ pub struct ModelServiceTier {
 /// Metadata describing a Codex-supported model.
 #[derive(Debug, Clone, Deserialize, Serialize, TS, JsonSchema, PartialEq)]
 pub struct ModelPreset {
+    /// Provider that serves this model when selected from a multi-provider picker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
+    /// Friendly provider label shown beside the model when slugs are ambiguous.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_name: Option<String>,
     /// Stable identifier for the preset.
     pub id: String,
     /// Model slug (e.g., "gpt-5").
@@ -955,6 +961,8 @@ where
 impl From<ModelInfo> for ModelPreset {
     fn from(info: ModelInfo) -> Self {
         ModelPreset {
+            provider_id: None,
+            provider_name: None,
             id: info.slug.clone(),
             model: info.slug.clone(),
             display_name: info.display_name,

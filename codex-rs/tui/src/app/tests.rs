@@ -9498,6 +9498,7 @@ async fn selecting_cyber_model_defaults_active_thread_to_auto_review() {
             &mut app_server,
             AppEvent::ApplyAdvancedReasoning {
                 model: "gpt-5.5".to_string(),
+                provider_id: None,
                 effort: ReasoningEffortConfig::High,
             },
         )
@@ -9604,6 +9605,7 @@ async fn changing_cyber_model_reasoning_preserves_selected_permissions() {
                     &mut app_server,
                     AppEvent::SelectSessionModel {
                         model: model_name.clone(),
+                        provider_id: None,
                         effort: Some(effort.clone()),
                     },
                 )
@@ -9625,6 +9627,7 @@ async fn changing_cyber_model_reasoning_preserves_selected_permissions() {
                     &mut app_server,
                     AppEvent::ApplyAdvancedReasoning {
                         model: model_name.clone(),
+                        provider_id: None,
                         effort: effort.clone(),
                     },
                 )

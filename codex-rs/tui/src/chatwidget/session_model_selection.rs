@@ -19,24 +19,36 @@ pub(crate) enum AstraModelPickerAction {
 }
 
 impl AstraModelPickerAction {
-    pub(super) fn into_picker_event(self, thread_id: Option<ThreadId>, model: String) -> AppEvent {
+    pub(super) fn into_picker_event(
+        self,
+        thread_id: Option<ThreadId>,
+        model: String,
+        provider_id: Option<String>,
+    ) -> AppEvent {
         match thread_id {
             Some(thread_id) => AppEvent::AstraSelectedFromModelPicker {
                 thread_id,
                 model,
+                provider_id,
                 action: self,
             },
-            None => self.into_app_event(model),
+            None => self.into_app_event(model, provider_id),
         }
     }
 
-    pub(crate) fn into_app_event(self, model: String) -> AppEvent {
+    pub(crate) fn into_app_event(self, model: String, provider_id: Option<String>) -> AppEvent {
         match self {
-            Self::UpdateModel => AppEvent::UpdateModel(model),
-            Self::ApplyAdvancedReasoning { effort } => {
-                AppEvent::ApplyAdvancedReasoning { model, effort }
-            }
-            Self::SelectSessionModel { effort } => AppEvent::SelectSessionModel { model, effort },
+            Self::UpdateModel => AppEvent::UpdateModelProvider { model, provider_id },
+            Self::ApplyAdvancedReasoning { effort } => AppEvent::ApplyAdvancedReasoning {
+                model,
+                provider_id,
+                effort,
+            },
+            Self::SelectSessionModel { effort } => AppEvent::SelectSessionModel {
+                model,
+                provider_id,
+                effort,
+            },
         }
     }
 }
@@ -45,6 +57,7 @@ impl ChatWidget {
     pub(super) fn session_model_selection_action(
         &self,
         model: String,
+        provider_id: Option<String>,
         effort: Option<ReasoningEffortConfig>,
     ) -> Option<SelectionSecondaryAction> {
         // Reserve selections are already session-only.
@@ -78,7 +91,11 @@ impl ChatWidget {
                     AstraModelPickerAction::SelectSessionModel {
                         effort: effort.clone(),
                     }
-                    .into_picker_event(sparkle_thread, model.clone()),
+                    .into_picker_event(
+                        sparkle_thread,
+                        model.clone(),
+                        provider_id.clone(),
+                    ),
                 );
                 if let Some(warning) = warning.clone() {
                     tx.send(AppEvent::InsertHistoryCell(Box::new(

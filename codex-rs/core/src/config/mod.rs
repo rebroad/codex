@@ -675,6 +675,9 @@ pub struct Config {
     /// Key into the model_providers map that specifies which provider to use.
     pub model_provider_id: String,
 
+    /// Provider IDs whose models are included in the model picker.
+    pub model_picker_providers: Vec<String>,
+
     /// Info needed to make an API request to the model.
     pub model_provider: ModelProviderInfo,
 
@@ -4067,6 +4070,17 @@ impl Config {
                 std::io::Error::new(std::io::ErrorKind::NotFound, message)
             })?
             .clone();
+        let model_picker_providers = cfg
+            .model_picker_providers
+            .unwrap_or_else(|| vec![model_provider_id.clone()]);
+        for provider_id in &model_picker_providers {
+            if !model_providers.contains_key(provider_id) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("Model picker provider `{provider_id}` not found"),
+                ));
+            }
+        }
 
         let shell_environment_policy = ShellEnvironmentPolicy::from(cfg.shell_environment_policy);
         let allow_login_shell = cfg.allow_login_shell.unwrap_or(true);
@@ -4545,6 +4559,7 @@ impl Config {
                 .unwrap_or_default(),
             async_compaction_threshold_percent,
             model_provider_id,
+            model_picker_providers,
             model_provider,
             cwd: resolved_cwd,
             workspace_roots: workspace_roots.clone(),

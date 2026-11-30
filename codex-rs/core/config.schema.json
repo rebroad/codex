@@ -2887,13 +2887,13 @@
           "minimum": 0.0,
           "type": "integer"
         },
-        "structured_generation_timeout_ms": {
-          "description": "Maximum milliseconds for temporary structured generation, including titles and recaps. Defaults to 30000.",
+        "stream_max_retries": {
           "format": "uint64",
           "minimum": 0.0,
           "type": "integer"
         },
-        "stream_max_retries": {
+        "structured_generation_timeout_ms": {
+          "description": "Maximum time in milliseconds for a temporary structured generation (default: 30000).",
           "format": "uint64",
           "minimum": 0.0,
           "type": "integer"

@@ -1968,6 +1968,8 @@ pub(crate) fn model_preset_from_api_model(model: ApiModel) -> ModelPreset {
     });
 
     ModelPreset {
+        provider_id: model.provider_id,
+        provider_name: model.provider_name,
         id: model.id,
         model: model.model,
         display_name: model.display_name,
@@ -2942,6 +2944,8 @@ mod tests {
         ApiModel {
             id: "model-id".to_string(),
             model: "current-model".to_string(),
+            provider_id: None,
+            provider_name: None,
             upgrade: Some("replacement-model".to_string()),
             upgrade_info: Some(codex_app_server_protocol::ModelUpgradeInfo {
                 model: "replacement-model".to_string(),

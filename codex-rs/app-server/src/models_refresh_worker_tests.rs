@@ -122,7 +122,12 @@ async fn refreshes_immediately_periodically_and_stops_when_dropped() {
         endpoint.clone(),
         /*auth_manager*/ None,
     ));
-    let catalog = Arc::new(ModelCatalog::new(config_manager, config, models_manager));
+    let catalog = Arc::new(ModelCatalog::new(
+        config_manager,
+        config,
+        models_manager,
+        None,
+    ));
     let worker = spawn_with_interval(&catalog, Duration::from_millis(/*millis*/ 10));
 
     endpoint.wait_for_fetch_count(/*expected*/ 2).await;
@@ -180,7 +185,12 @@ async fn background_refresh_blocks_changed_and_invalid_requirements_then_recover
         endpoint.clone(),
         /*auth_manager*/ None,
     ));
-    let catalog = Arc::new(ModelCatalog::new(config_manager, config, models_manager));
+    let catalog = Arc::new(ModelCatalog::new(
+        config_manager,
+        config,
+        models_manager,
+        None,
+    ));
     let feedback = CodexFeedback::new();
     // This test uses Tokio's current-thread runtime, so spawned refreshes share the subscriber.
     let _subscriber_guard = tracing::subscriber::set_default(

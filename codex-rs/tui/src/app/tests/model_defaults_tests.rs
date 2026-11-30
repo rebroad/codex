@@ -37,6 +37,7 @@ async fn session_model_selection_preserves_defaults_and_updates_active_thread() 
                 &mut server,
                 AppEvent::SelectSessionModel {
                     model: "gpt-5.6-terra".into(),
+                    provider_id: None,
                     effort: Some(effort.clone()),
                 },
             ))
@@ -151,6 +152,7 @@ async fn model_default_saves_report_server_outcomes_and_target_server_profile() 
         for event in [
             AppEvent::PersistModelSelection {
                 model: "gpt-5.5".into(),
+                provider_id: None,
                 effort: Some(ReasoningEffortConfig::High),
             },
             AppEvent::PersistPlanModeReasoningEffort(Some(ReasoningEffortConfig::High)),
@@ -159,6 +161,7 @@ async fn model_default_saves_report_server_outcomes_and_target_server_profile() 
             },
             AppEvent::ApplyAdvancedReasoning {
                 model: "gpt-5.5".into(),
+                provider_id: None,
                 effort: ReasoningEffortConfig::Ultra,
             },
         ] {

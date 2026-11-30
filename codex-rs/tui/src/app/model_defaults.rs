@@ -17,10 +17,14 @@ impl App {
         &mut self,
         app_server: &mut AppServerSession,
         model: String,
+        provider_id: Option<String>,
         effort: Option<ReasoningEffort>,
     ) {
         let model_changed = self.chat_widget.current_model() != model
-            || self.chat_widget.current_collaboration_mode().model() != model;
+            || self.chat_widget.current_collaboration_mode().model() != model
+            || provider_id.as_deref().is_some_and(|provider| {
+                provider != self.chat_widget.config_ref().model_provider_id
+            });
         if model_changed
             && self
                 .active_thread_model_setting_update_params(model.clone())
@@ -49,8 +53,13 @@ impl App {
                 .set_plan_mode_reasoning_effort(effort.clone());
         }
         if model_changed {
-            self.sync_active_thread_model_setting(app_server, model.clone(), effort.clone())
-                .await;
+            self.sync_active_thread_model_setting_with_provider(
+                app_server,
+                model.clone(),
+                provider_id,
+                effort.clone(),
+            )
+            .await;
         } else if let Some(mut params) =
             self.active_thread_reasoning_setting_update_params(effort.clone())
         {

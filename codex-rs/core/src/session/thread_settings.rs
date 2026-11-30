@@ -62,6 +62,7 @@ pub(super) fn prepare_update(
         active_permission_profile,
         windows_sandbox_level,
         model,
+        model_provider_id,
         effort,
         summary,
         service_tier,
@@ -70,6 +71,7 @@ pub(super) fn prepare_update(
         disabled_plugin_ids,
     } = overrides;
     SessionSettingsUpdate {
+        model_provider_id,
         turn_extension_init,
         step_settings: StepSettingsUpdate {
             model,

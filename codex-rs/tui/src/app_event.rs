@@ -1235,12 +1235,18 @@ pub(crate) enum AppEvent {
 
     /// Update the current model slug in the running app and widget.
     UpdateModel(String),
+    /// Update the current model and provider in the running app and widget.
+    UpdateModelProvider {
+        model: String,
+        provider_id: Option<String>,
+    },
 
     /// Apply a final Astra picker action and offer the flourish only if it changed the model on
     /// its original task. Automatic model updates do not use this event.
     AstraSelectedFromModelPicker {
         thread_id: ThreadId,
         model: String,
+        provider_id: Option<String>,
         action: AstraModelPickerAction,
     },
 
@@ -1271,12 +1277,14 @@ pub(crate) enum AppEvent {
     /// Persist the selected model and reasoning effort to the appropriate config.
     PersistModelSelection {
         model: String,
+        provider_id: Option<String>,
         effort: Option<ReasoningEffort>,
     },
 
     /// Apply a model and effort only to the active session, preserving saved defaults.
     SelectSessionModel {
         model: String,
+        provider_id: Option<String>,
         effort: Option<ReasoningEffort>,
     },
 
@@ -1358,12 +1366,14 @@ pub(crate) enum AppEvent {
     /// Apply an advanced reasoning effort to the active conversation without changing defaults.
     ApplyAdvancedReasoning {
         model: String,
+        provider_id: Option<String>,
         effort: ReasoningEffort,
     },
 
     /// Open the Plan-mode reasoning scope prompt for the selected model/effort.
     OpenPlanReasoningScopePrompt {
         model: String,
+        provider_id: Option<String>,
         effort: Option<ReasoningEffort>,
     },
 

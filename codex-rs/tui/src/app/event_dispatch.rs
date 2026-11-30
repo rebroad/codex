@@ -150,11 +150,12 @@ impl App {
             AppEvent::AstraSelectedFromModelPicker {
                 thread_id,
                 model,
+                provider_id,
                 action,
             } => {
                 let should_offer = self.chat_widget.current_model() != model
                     && self.chat_widget.sparkle_thread_for_picker_action(&model) == Some(thread_id);
-                let next_event = action.into_app_event(model.clone());
+                let next_event = action.into_app_event(model.clone(), provider_id);
                 (next_event, should_offer.then_some(model))
             }
             event => (event, None),
@@ -2131,6 +2132,26 @@ impl App {
                         .await;
                 }
             }
+            AppEvent::UpdateModelProvider { model, provider_id } => {
+                if self
+                    .active_thread_model_provider_setting_update_params(
+                        model.clone(),
+                        provider_id.clone(),
+                    )
+                    .is_some_and(|params| params.permissions.is_some())
+                    && self.reject_pending_permission_change()
+                {
+                    return Ok(AppRunControl::Continue);
+                }
+                self.chat_widget.set_model(&model);
+                self.sync_active_thread_model_setting_with_provider(
+                    app_server,
+                    model,
+                    provider_id,
+                    /*effort*/ None,
+                )
+                .await;
+            }
             AppEvent::AstraSelectedFromModelPicker { .. } => unreachable!("picker event unwrapped"),
             AppEvent::BackgroundVoiceError { thread_id, message } => {
                 if self.chat_widget.thread_id() == Some(thread_id) {
@@ -2261,7 +2282,7 @@ impl App {
             AppEvent::OpenAdvancedReasoningPopup { model } => {
                 self.chat_widget.open_advanced_reasoning_popup(model);
             }
-            AppEvent::ApplyAdvancedReasoning { model, effort } => {
+            AppEvent::ApplyAdvancedReasoning { model, provider_id, effort } => {
                 self.app_event_tx.send(AppEvent::FollowTranscript);
                 if self
                     .active_thread_model_setting_update_params(model.clone())
@@ -2271,13 +2292,17 @@ impl App {
                     return Ok(AppRunControl::Continue);
                 }
                 let model_changed = self.chat_widget.current_model() != model
-                    || self.chat_widget.current_collaboration_mode().model() != model;
+                    || self.chat_widget.current_collaboration_mode().model() != model
+                    || provider_id.as_deref().is_some_and(|provider| {
+                        provider != self.chat_widget.config_ref().model_provider_id
+                    });
                 let default_effort =
                     self.on_apply_advanced_reasoning(model.as_str(), effort.clone());
                 if model_changed {
-                    self.sync_active_thread_model_setting(
+                    self.sync_active_thread_model_setting_with_provider(
                         app_server,
                         model.clone(),
+                        provider_id.clone(),
                         Some(effort.clone()),
                     )
                     .await;
@@ -2296,6 +2321,7 @@ impl App {
                         app_server.request_handle(),
                         crate::config_update::build_model_selection_edits(
                             model.as_str(),
+                            provider_id.as_deref(),
                             Some(default_effort),
                         ),
                         "default model and reasoning effort",
@@ -2313,9 +2339,9 @@ impl App {
                     );
                 }
             }
-            AppEvent::OpenPlanReasoningScopePrompt { model, effort } => {
+            AppEvent::OpenPlanReasoningScopePrompt { model, provider_id, effort } => {
                 self.chat_widget
-                    .open_plan_reasoning_scope_prompt(model, effort);
+                    .open_plan_reasoning_scope_prompt(model, provider_id, effort);
             }
             AppEvent::OpenAllModelsPopup => {
                 self.chat_widget.open_all_models_popup();
@@ -2520,12 +2546,13 @@ impl App {
                     let _ = (preset, mode, profile_selection);
                 }
             }
-            AppEvent::PersistModelSelection { model, effort } => {
+            AppEvent::PersistModelSelection { model, provider_id, effort } => {
                 self.app_event_tx.send(AppEvent::FollowTranscript);
                 match self.persist_model_defaults(
                     app_server.request_handle(),
                     crate::config_update::build_model_selection_edits(
                         model.as_str(),
+                        provider_id.as_deref(),
                         effort.as_ref(),
                     ),
                     "default model and reasoning effort",
@@ -2559,9 +2586,9 @@ impl App {
             AppEvent::PersistDaybreakSelection { thread_id, enabled } => {
                 self.persist_daybreak_selection(app_server, thread_id, enabled).await;
             }
-            AppEvent::SelectSessionModel { model, effort } => {
+            AppEvent::SelectSessionModel { model, provider_id, effort } => {
                 self.app_event_tx.send(AppEvent::FollowTranscript);
-                self.select_session_model(app_server, model, effort).await;
+                self.select_session_model(app_server, model, provider_id, effort).await;
             }
             AppEvent::CyberModelAutoReviewNotice => {
                 self.chat_widget.add_warning_message(

@@ -34,9 +34,21 @@ impl App {
         model: String,
         effort: Option<codex_protocol::openai_models::ReasoningEffort>,
     ) {
+        self.sync_active_thread_model_setting_with_provider(app_server, model, None, effort)
+            .await;
+    }
+
+    pub(super) async fn sync_active_thread_model_setting_with_provider(
+        &mut self,
+        app_server: &mut AppServerSession,
+        model: String,
+        provider_id: Option<String>,
+        effort: Option<codex_protocol::openai_models::ReasoningEffort>,
+    ) {
         let Some(mut params) = self.active_thread_model_setting_update_params(model) else {
             return;
         };
+        params.model_provider = provider_id;
         params.effort = effort;
         if self.config.features.enabled(Feature::StepModelSwitching)
             && let Some(thread_id) = self.active_thread_id
@@ -99,6 +111,14 @@ impl App {
         &self,
         model: String,
     ) -> Option<ThreadSettingsUpdateParams> {
+        self.active_thread_model_provider_setting_update_params(model, None)
+    }
+
+    pub(super) fn active_thread_model_provider_setting_update_params(
+        &self,
+        model: String,
+        provider_id: Option<String>,
+    ) -> Option<ThreadSettingsUpdateParams> {
         let thread_id = self.active_thread_id?;
         let is_cyber_model = self.model_catalog.try_list_models().is_ok_and(|models| {
             models.iter().any(|preset| {
@@ -110,6 +130,7 @@ impl App {
         let mut params = ThreadSettingsUpdateParams {
             thread_id: thread_id.to_string(),
             model: Some(model),
+            model_provider: provider_id,
             collaboration_mode: Some(self.chat_widget.effective_collaboration_mode()),
             ..ThreadSettingsUpdateParams::default()
         };

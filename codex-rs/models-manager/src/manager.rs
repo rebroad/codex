@@ -61,6 +61,11 @@ pub trait ModelsEndpointClient: fmt::Debug + Send + Sync {
         false
     }
 
+    /// Returns whether this provider has an explicitly configured model catalog endpoint.
+    fn has_explicit_model_catalog(&self) -> bool {
+        false
+    }
+
     /// Returns whether explicit provider configuration supplies API-key authentication.
     /// This takes precedence over any unrelated first-party login used by the picker.
     fn has_provider_api_key(&self) -> bool {
@@ -703,6 +708,7 @@ impl OpenAiModelsManager {
     async fn should_refresh_models(&self) -> bool {
         self.endpoint_client.uses_codex_backend().await
             || self.endpoint_client.has_command_auth()
+            || self.endpoint_client.has_explicit_model_catalog()
             || self.supports_api_key_discovery()
     }
 

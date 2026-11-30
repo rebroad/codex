@@ -138,10 +138,12 @@ async fn settings_picker_save_failures_reveal_their_errors() -> Result<()> {
         AppEvent::TerminalTitleSetup { items: vec![] },
         AppEvent::PersistModelSelection {
             model: "gpt-5.5".into(),
+            provider_id: None,
             effort: Some(ReasoningEffortConfig::High),
         },
         AppEvent::ApplyAdvancedReasoning {
             model: "gpt-5.5".into(),
+            provider_id: None,
             effort: ReasoningEffortConfig::Ultra,
         },
         AppEvent::PersistPlanModeReasoningEffort(Some(ReasoningEffortConfig::High)),
@@ -232,6 +234,7 @@ async fn settings_confirmations_reveal_their_history_output() -> Result<()> {
         (
             AppEvent::SelectSessionModel {
                 model: "gpt-5.5".into(),
+                provider_id: None,
                 effort: Some(ReasoningEffortConfig::High),
             },
             "Failed to update thread settings",
