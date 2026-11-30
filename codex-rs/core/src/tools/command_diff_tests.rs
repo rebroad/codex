@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use codex_protocol::protocol::FileChange;
@@ -83,7 +84,7 @@ fn reports_only_files_stable_across_post_exit_observations() {
 
     assert!(file_changes_between_stable(&before, &observed, &still_changing).is_empty());
 
-    let expected = BTreeMap::from([(
+    let expected = HashMap::from([(
         path,
         FileChange::Update {
             unified_diff: similar::TextDiff::from_lines("old\n", "new\n")
