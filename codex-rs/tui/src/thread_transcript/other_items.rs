@@ -26,7 +26,7 @@ pub(super) fn cells(item: ThreadItem, cwd: &AbsolutePathBuf) -> TranscriptCells 
         } => {
             if origin == Some(codex_app_server_protocol::FileChangeOrigin::CommandObservation) {
                 cells.push(Arc::new(history_cell::new_info_event(
-                    "Observed during command execution; overlapping external writes may be included."
+                    "Observed after command exit; overlapping external writes may be included."
                         .to_string(),
                     /*hint*/ None,
                 )));

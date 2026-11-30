@@ -1,0 +1,9 @@
+---
+source: tui/src/thread_transcript/other_items_tests.rs
+assertion_line: 145
+expression: rendered
+---
+• Observed after command exit; overlapping external writes may be included.
+• Edited main.rs (+1 -1)
+    1 -old
+    1 +new
