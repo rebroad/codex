@@ -369,6 +369,83 @@ async fn exec_command_rejects_login_when_selected_environment_disallows_it() {
 }
 
 #[tokio::test]
+#[cfg(unix)]
+async fn exec_command_emits_file_change_item_for_shell_writes() {
+    use codex_protocol::items::TurnItem;
+    use codex_protocol::models::PermissionProfile;
+    use codex_protocol::protocol::EventMsg;
+
+    let temp_dir = tempfile::tempdir().expect("create command workspace");
+    let cwd = PathUri::from_host_native_path(temp_dir.path()).expect("convert command cwd");
+    let (session, mut turn, events) =
+        crate::session::tests::make_session_and_context_with_auth_and_config_and_rx(
+            codex_login::CodexAuth::from_api_key("Test API Key"),
+            Vec::new(),
+            |config| {
+                config
+                    .permissions
+                    .set_permission_profile(PermissionProfile::workspace_write())
+                    .expect("configure workspace-write permission profile");
+            },
+        )
+        .await;
+    {
+        let turn = Arc::get_mut(&mut turn).expect("turn should be uniquely owned");
+        let TurnEnvironmentState::Ready(environment) = turn
+            .initial_environments
+            .environments
+            .first_mut()
+            .expect("primary environment")
+        else {
+            panic!("primary environment should be ready");
+        };
+        environment.selection.cwd = cwd.clone();
+        environment.selection.workspace_roots = vec![cwd.clone()];
+        environment.config_mut().workspace_roots = vec![cwd];
+    }
+    let step_context = StepContext::for_test(Arc::clone(&turn));
+
+    ExecCommandHandler::default()
+        .handle(ToolInvocation {
+            session,
+            step_context,
+            turn,
+            cancellation_token: tokio_util::sync::CancellationToken::new(),
+            tracker: Arc::new(Mutex::new(TurnDiffTracker::new())),
+            call_id: "command-diff".to_string(),
+            tool_name: codex_tools::ToolName::plain("exec_command"),
+            source: ToolCallSource::Direct,
+            payload: ToolPayload::Function {
+                arguments: serde_json::json!({
+                    "cmd": "printf 'captured\\n' > command-diff.txt",
+                    "yield_time_ms": 1_000,
+                })
+                .to_string(),
+            },
+        })
+        .await
+        .expect("run shell command");
+
+    let mut captured_change = None;
+    while let Ok(event) = events.try_recv() {
+        if let EventMsg::ItemCompleted(event) = event.msg
+            && let TurnItem::FileChange(file_change) = event.item
+        {
+            captured_change = Some(file_change);
+        }
+    }
+    let file_change = captured_change.expect("command should emit a file-change item");
+    assert_eq!(
+        file_change.status,
+        Some(codex_protocol::protocol::PatchApplyStatus::Completed)
+    );
+    assert!(file_change.changes.iter().any(|(path, change)| {
+        path.ends_with("command-diff.txt")
+            && matches!(change, codex_protocol::protocol::FileChange::Add { content } if content == "captured\n")
+    }));
+}
+
+#[tokio::test]
 #[cfg(not(windows))]
 async fn exec_command_reuses_foreign_windows_grant() {
     use crate::session::tests::make_session_and_context_with_auth_and_config_and_rx;
