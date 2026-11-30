@@ -1297,6 +1297,7 @@ async fn live_app_server_file_change_item_started_preserves_changes() {
             diff: "hello\n".to_string(),
         }],
         status: AppServerPatchApplyStatus::InProgress,
+        origin: None,
     };
     chat.handle_server_notification(
         ServerNotification::ItemStarted(ItemStartedNotification {
@@ -1319,6 +1320,7 @@ async fn live_app_server_file_change_item_started_preserves_changes() {
             id,
             changes,
             status: AppServerPatchApplyStatus::Completed,
+            origin: None,
         },
         "turn-1".to_string(),
         ReplayKind::ResumeInitialMessages,
