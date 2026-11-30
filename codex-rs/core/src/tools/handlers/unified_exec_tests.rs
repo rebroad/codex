@@ -472,7 +472,7 @@ async fn exec_command_emits_file_change_item_for_shell_writes() {
 
     let file_change = tokio::time::timeout(std::time::Duration::from_secs(2), async {
         loop {
-            if let EventMsg::ItemCompleted(event) = events.recv().await.expect("event channel")
+            if let EventMsg::ItemCompleted(event) = events.recv().await.expect("event channel").msg
                 && let TurnItem::FileChange(file_change) = event.item
             {
                 return file_change;
