@@ -17,6 +17,7 @@ use crate::exec::MAX_EXEC_OUTPUT_DELTAS_PER_CALL;
 use crate::plugins::metrics::finish_and_track_measurements;
 use crate::session::session::Session;
 use crate::session::turn_context::TurnContext;
+use crate::tools::command_diff::CommandDiffCapture;
 use crate::tools::events::ToolEmitter;
 use crate::tools::events::ToolEventCtx;
 use crate::tools::events::ToolEventFailure;
@@ -166,6 +167,7 @@ pub(crate) fn spawn_exit_watcher(
     started_at: Instant,
     network_denial_monitor: Option<tokio::task::JoinHandle<()>>,
     plugin_metrics_sidecar: Option<SharedPluginMetricsSidecar>,
+    command_diff_capture: Option<CommandDiffCapture>,
 ) {
     let session_ref = Arc::clone(&context.session);
     let turn_ref = Arc::clone(&context.step_context.turn);
@@ -186,6 +188,8 @@ pub(crate) fn spawn_exit_watcher(
             let _ = network_denial_monitor.await;
         }
         let _interaction_guard = interaction_lock.lock_owned().await;
+
+        emit_command_diff_capture(command_diff_capture, &session_ref, &turn_ref, &call_id).await;
 
         let duration = Instant::now().saturating_duration_since(started_at);
         let plugin_metrics_sidecar = plugin_metrics_sidecar
@@ -240,6 +244,51 @@ pub(crate) fn spawn_exit_watcher(
             .await;
         }
     });
+}
+
+pub(crate) async fn emit_command_diff_capture(
+    capture: Option<CommandDiffCapture>,
+    session: &Arc<Session>,
+    turn: &Arc<TurnContext>,
+    call_id: &str,
+) {
+    let Some(capture) = capture else {
+        return;
+    };
+    let Some(changes) = capture.changes_after_exit().await else {
+        return;
+    };
+    if changes.is_empty() {
+        return;
+    }
+
+    let file_change_id = format!("{call_id}-file-changes");
+    session
+        .emit_turn_item_started(
+            turn,
+            &codex_protocol::items::TurnItem::FileChange(codex_protocol::items::FileChangeItem {
+                id: file_change_id.clone(),
+                changes: changes.clone(),
+                status: None,
+                auto_approved: None,
+                stdout: None,
+                stderr: None,
+            }),
+        )
+        .await;
+    session
+        .emit_turn_item_completed(
+            turn,
+            codex_protocol::items::TurnItem::FileChange(codex_protocol::items::FileChangeItem {
+                id: file_change_id,
+                changes,
+                status: Some(codex_protocol::protocol::PatchApplyStatus::Completed),
+                auto_approved: None,
+                stdout: None,
+                stderr: None,
+            }),
+        )
+        .await;
 }
 
 impl<const MAX_BYTES: usize> Buffer<MAX_BYTES> {

@@ -16,6 +16,7 @@ use crate::session::tests::make_session_and_context;
 use crate::tools::context::ExecCommandToolOutput;
 use crate::tools::context::ToolCallSource;
 use crate::tools::context::ToolInvocation;
+use crate::tools::context::ToolOutput;
 use crate::tools::context::ToolPayload;
 use crate::tools::hook_names::HookToolName;
 use crate::tools::registry::CoreToolRuntime;
@@ -410,11 +411,11 @@ async fn exec_command_emits_file_change_item_for_shell_writes() {
     }
     let step_context = StepContext::for_test(Arc::clone(&turn));
 
-    ExecCommandHandler::default()
+    let response = ExecCommandHandler::default()
         .handle(ToolInvocation {
-            session,
+            session: Arc::clone(&session),
             step_context,
-            turn,
+            turn: Arc::clone(&turn),
             cancellation_token: tokio_util::sync::CancellationToken::new(),
             tracker: Arc::new(Mutex::new(TurnDiffTracker::new())),
             call_id: "command-diff".to_string(),
@@ -422,14 +423,21 @@ async fn exec_command_emits_file_change_item_for_shell_writes() {
             source: ToolCallSource::Direct,
             payload: ToolPayload::Function {
                 arguments: serde_json::json!({
-                    "cmd": "printf 'captured\\n' > command-diff.txt",
-                    "yield_time_ms": 1_000,
+                    "cmd": "sleep 1; printf 'captured\\n' > command-diff.txt",
+                    "yield_time_ms": 250,
                 })
                 .to_string(),
             },
         })
         .await
         .expect("run shell command");
+
+    let process_id = response.code_mode_result(&ToolPayload::Function {
+        arguments: "{}".to_string(),
+    })["session_id"]
+        .as_i64()
+        .and_then(|process_id| i32::try_from(process_id).ok())
+        .expect("command should yield a process session");
 
     let mut captured_change = None;
     while let Ok(event) = events.try_recv() {
@@ -439,7 +447,40 @@ async fn exec_command_emits_file_change_item_for_shell_writes() {
             captured_change = Some(file_change);
         }
     }
-    let file_change = captured_change.expect("command should emit a file-change item");
+    assert!(captured_change.is_none(), "do not show changes before exit");
+
+    WriteStdinHandler
+        .handle(ToolInvocation {
+            session: Arc::clone(&session),
+            step_context: StepContext::for_test(Arc::clone(&turn)),
+            turn,
+            cancellation_token: tokio_util::sync::CancellationToken::new(),
+            tracker: Arc::new(Mutex::new(TurnDiffTracker::new())),
+            call_id: "command-diff-poll".to_string(),
+            tool_name: codex_tools::ToolName::plain("write_stdin"),
+            source: ToolCallSource::Direct,
+            payload: ToolPayload::Function {
+                arguments: serde_json::json!({
+                    "session_id": process_id,
+                    "yield_time_ms": 2_000,
+                })
+                .to_string(),
+            },
+        })
+        .await
+        .expect("wait for command exit");
+
+    let file_change = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            if let EventMsg::ItemCompleted(event) = events.recv().await.expect("event channel")
+                && let TurnItem::FileChange(file_change) = event.item
+            {
+                return file_change;
+            }
+        }
+    })
+    .await
+    .expect("command diff should arrive after exit");
     assert_eq!(
         file_change.status,
         Some(codex_protocol::protocol::PatchApplyStatus::Completed)

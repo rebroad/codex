@@ -6,7 +6,7 @@ use crate::exec::DEFAULT_EXEC_COMMAND_TIMEOUT_MS;
 use crate::exec_policy::prompt_is_rejected_by_policy;
 use crate::function_tool::FunctionCallError;
 use crate::maybe_emit_implicit_skill_invocation;
-use crate::tools::command_diff::file_changes_between;
+use crate::tools::command_diff::CommandDiffCapture;
 use crate::tools::command_diff::snapshot_command_files;
 use crate::tools::context::ExecCommandToolOutput;
 use crate::tools::context::ToolInvocation;
@@ -405,6 +405,13 @@ impl ExecCommandHandler {
         .await;
         // Preparation can be cancelled. Reserve a process only once it is done.
         let process_id = manager.allocate_process_id().await;
+        let diff_sandbox =
+            turn_environment.sandbox_context(normalized_additional_permissions.clone());
+        let command_diff_capture = snapshot_command_files(fs.as_ref(), &diff_sandbox, &cwd)
+            .await
+            .map(|before| {
+                CommandDiffCapture::new(Arc::clone(&fs), diff_sandbox.clone(), cwd.clone(), before)
+            });
         let request = ExecCommandRequest {
             command,
             shell: resolved_command.shell,
@@ -423,10 +430,8 @@ impl ExecCommandHandler {
                 .permissions_preapproved,
             justification,
             prefix_rule,
+            command_diff_capture,
         };
-        let diff_sandbox =
-            turn_environment.sandbox_context(normalized_additional_permissions.clone());
-        let before_command = snapshot_command_files(fs.as_ref(), &diff_sandbox, &request.cwd).await;
         let result = match completion_timeout {
             Some(timeout) => {
                 UnifiedExecProcessManager::exec_command_to_completion(request, &context, timeout)
@@ -434,45 +439,6 @@ impl ExecCommandHandler {
             }
             None => manager.exec_command(request, &context).await,
         };
-        if let Some(before_command) = before_command
-            && let Some(after_command) =
-                snapshot_command_files(fs.as_ref(), &diff_sandbox, &cwd).await
-        {
-            let changes = file_changes_between(&before_command, &after_command);
-            if !changes.is_empty() {
-                let file_change_id = format!("{}-file-changes", context.call_id);
-                session
-                    .emit_turn_item_started(
-                        turn.as_ref(),
-                        &codex_protocol::items::TurnItem::FileChange(
-                            codex_protocol::items::FileChangeItem {
-                                id: file_change_id.clone(),
-                                changes: changes.clone(),
-                                status: None,
-                                auto_approved: None,
-                                stdout: None,
-                                stderr: None,
-                            },
-                        ),
-                    )
-                    .await;
-                session
-                    .emit_turn_item_completed(
-                        turn.as_ref(),
-                        codex_protocol::items::TurnItem::FileChange(
-                            codex_protocol::items::FileChangeItem {
-                                id: file_change_id,
-                                changes,
-                                status: Some(codex_protocol::protocol::PatchApplyStatus::Completed),
-                                auto_approved: None,
-                                stdout: None,
-                                stderr: None,
-                            },
-                        ),
-                    )
-                    .await;
-            }
-        }
         match result {
             Ok(response) => Ok(boxed_tool_output(response)),
             Err(UnifiedExecError::SandboxDenied {

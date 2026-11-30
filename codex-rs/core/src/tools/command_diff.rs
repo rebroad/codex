@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use codex_file_system::ExecutorFileSystem;
 use codex_file_system::FileSystemSandboxContext;
@@ -22,6 +23,47 @@ const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
 const PROTECTED_METADATA_DIRECTORIES: &[&str] = &[".git", ".agents", ".codex", ".aws"];
 
 pub(crate) type FileSnapshot = BTreeMap<PathBuf, Option<Vec<u8>>>;
+
+/// Keeps the command's starting state until the command is known to have exited.
+/// The executor is shared with the environment so this also works for remote filesystems.
+pub(crate) struct CommandDiffCapture {
+    file_system: Arc<dyn ExecutorFileSystem>,
+    sandbox: FileSystemSandboxContext,
+    cwd: PathUri,
+    before: FileSnapshot,
+}
+
+impl std::fmt::Debug for CommandDiffCapture {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CommandDiffCapture")
+            .field("cwd", &self.cwd)
+            .field("files", &self.before.len())
+            .finish()
+    }
+}
+
+impl CommandDiffCapture {
+    pub(crate) fn new(
+        file_system: Arc<dyn ExecutorFileSystem>,
+        sandbox: FileSystemSandboxContext,
+        cwd: PathUri,
+        before: FileSnapshot,
+    ) -> Self {
+        Self {
+            file_system,
+            sandbox,
+            cwd,
+            before,
+        }
+    }
+
+    pub(crate) async fn changes_after_exit(self) -> Option<HashMap<PathBuf, FileChange>> {
+        let after =
+            snapshot_command_files(self.file_system.as_ref(), &self.sandbox, &self.cwd).await?;
+        Some(file_changes_between(&self.before, &after))
+    }
+}
 
 /// Capture bounded text-file state in the command's working directory and writable roots.
 ///
