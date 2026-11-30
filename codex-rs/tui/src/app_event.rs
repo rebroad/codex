@@ -369,7 +369,7 @@ pub(crate) enum AppEvent {
         destination: ThreadTitleDestination,
         prompt: String,
         effort: Option<ReasoningEffort>,
-        result: Result<String, String>,
+        result: Result<(String, Option<u64>), String>,
     },
     /// Route a hidden title request to its automatic rename or editable prompt.
     GeneratedThreadTitle {
@@ -1727,7 +1727,7 @@ pub(crate) enum AppEvent {
         completed_turn_count: usize,
         turn_revision: usize,
         history: String,
-        result: Result<String, String>,
+        result: Result<(String, Option<u64>), String>,
     },
 
     /// Deliver the generated recap from a temporary structured turn.

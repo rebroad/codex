@@ -25,13 +25,22 @@ use codex_protocol::models::BUILT_IN_PERMISSION_PROFILE_READ_ONLY;
 use codex_protocol::openai_models::ReasoningEffort;
 use color_eyre::eyre::eyre;
 use serde_json::Value;
+use std::future::Future;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const STRUCTURED_TURN_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
+const STRUCTURED_GENERATION_TIMEOUT: Duration = Duration::from_secs(/*secs*/ 30);
 const STRUCTURED_RESPONSE_MAX_BYTES: usize = 8 * 1024;
+
+async fn wait_for_generation<T>(
+    timeout: Duration,
+    future: impl Future<Output = T>,
+) -> Result<T, tokio::time::error::Elapsed> {
+    tokio::time::timeout(timeout, future).await
+}
 
 /// Preserve the visible thread's provider, permissions, and external-tool isolation.
 pub(crate) struct TemporaryStructuredThreadOptions {
@@ -51,7 +60,7 @@ pub(crate) struct TemporaryStructuredThreadOptions {
 pub(crate) async fn start_temporary_thread(
     request_handle: &AppServerRequestHandle,
     options: TemporaryStructuredThreadOptions,
-) -> color_eyre::Result<ThreadStartResponse> {
+) -> color_eyre::Result<(ThreadStartResponse, Option<u64>)> {
     let TemporaryStructuredThreadOptions {
         thread_source,
         model,
@@ -104,63 +113,70 @@ pub(crate) async fn start_temporary_thread(
             BUILT_IN_PERMISSION_PROFILE_READ_ONLY.into(),
         );
     }
-    let response: ThreadStartResponse = tokio::time::timeout(STRUCTURED_TURN_TIMEOUT, async {
-        // Fail closed if the remote-effective MCP configuration cannot be read.
-        let effective_config: ConfigReadResponse = request_handle
-            .request_typed(ClientRequest::ConfigRead {
-                request_id: RequestId::String(format!("temporary-config-{}", Uuid::new_v4())),
-                params: ConfigReadParams {
-                    include_layers: false,
-                    cwd: Some(cwd.clone()),
-                },
-            })
-            .await?;
-        let mut mcp_server_names = mcp_server_names
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>();
-        if let Some(effective_mcp_servers) = effective_config
-            .config
-            .additional
-            .get("mcp_servers")
-            .and_then(Value::as_object)
-        {
-            mcp_server_names.extend(effective_mcp_servers.keys().cloned());
-        }
-        config.insert(
-            "mcp_servers".to_string(),
-            Value::Object(
-                mcp_server_names
-                    .into_iter()
-                    .map(|name| (name, serde_json::json!({ "enabled": false })))
-                    .collect(),
-            ),
-        );
+    let (response, generation_timeout_ms): (ThreadStartResponse, Option<u64>) =
+        tokio::time::timeout(STRUCTURED_TURN_TIMEOUT, async {
+            // Fail closed if the remote-effective MCP configuration cannot be read.
+            let effective_config: ConfigReadResponse = request_handle
+                .request_typed(ClientRequest::ConfigRead {
+                    request_id: RequestId::String(format!("temporary-config-{}", Uuid::new_v4())),
+                    params: ConfigReadParams {
+                        include_layers: false,
+                        cwd: Some(cwd.clone()),
+                    },
+                })
+                .await?;
+            let generation_timeout_ms =
+                structured_generation_timeout(&effective_config.config.additional, &model_provider);
+            let mut mcp_server_names = mcp_server_names
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>();
+            if let Some(effective_mcp_servers) = effective_config
+                .config
+                .additional
+                .get("mcp_servers")
+                .and_then(Value::as_object)
+            {
+                mcp_server_names.extend(effective_mcp_servers.keys().cloned());
+            }
+            config.insert(
+                "mcp_servers".to_string(),
+                Value::Object(
+                    mcp_server_names
+                        .into_iter()
+                        .map(|name| (name, serde_json::json!({ "enabled": false })))
+                        .collect(),
+                ),
+            );
 
-        request_handle
-            .request_typed(ClientRequest::ThreadStart {
-                request_id: RequestId::String(format!("temporary-structured-{}", Uuid::new_v4())),
-                params: ThreadStartParams {
-                    model: Some(model),
-                    model_provider: Some(model_provider),
-                    cwd: Some(cwd),
-                    sandbox: custom_permission_profile
-                        .is_none()
-                        .then_some(SandboxMode::ReadOnly),
-                    permissions: custom_permission_profile.clone(),
-                    runtime_workspace_roots: Some(Vec::new()),
-                    ephemeral: Some(true),
-                    thread_source: Some(thread_source),
-                    environments: Some(Vec::new()),
-                    dynamic_tools: Some(Vec::new()),
-                    selected_capability_roots: Some(Vec::new()),
-                    config: Some(config),
-                    ..ThreadStartParams::default()
-                },
-            })
-            .await
-    })
-    .await
-    .map_err(|_| eyre!("temporary structured thread start timed out"))??;
+            let response = request_handle
+                .request_typed(ClientRequest::ThreadStart {
+                    request_id: RequestId::String(format!(
+                        "temporary-structured-{}",
+                        Uuid::new_v4()
+                    )),
+                    params: ThreadStartParams {
+                        model: Some(model),
+                        model_provider: Some(model_provider),
+                        cwd: Some(cwd),
+                        sandbox: custom_permission_profile
+                            .is_none()
+                            .then_some(SandboxMode::ReadOnly),
+                        permissions: custom_permission_profile.clone(),
+                        runtime_workspace_roots: Some(Vec::new()),
+                        ephemeral: Some(true),
+                        thread_source: Some(thread_source),
+                        environments: Some(Vec::new()),
+                        dynamic_tools: Some(Vec::new()),
+                        selected_capability_roots: Some(Vec::new()),
+                        config: Some(config),
+                        ..ThreadStartParams::default()
+                    },
+                })
+                .await?;
+            Ok::<_, color_eyre::Report>((response, generation_timeout_ms))
+        })
+        .await
+        .map_err(|_| eyre!("temporary structured thread start timed out"))??;
 
     if let Some(expected_profile) = custom_permission_profile {
         if response
@@ -178,7 +194,7 @@ pub(crate) async fn start_temporary_thread(
         ));
     }
 
-    Ok(response)
+    Ok((response, generation_timeout_ms))
 }
 
 /// Submit a structured turn using the temporary thread's existing settings.
@@ -275,6 +291,17 @@ pub(crate) async fn unsubscribe_temporary_thread(
     }
 }
 
+fn structured_generation_timeout(
+    config: &std::collections::HashMap<String, Value>,
+    provider: &str,
+) -> Option<u64> {
+    config
+        .get("model_providers")?
+        .get(provider)?
+        .get("structured_generation_timeout_ms")?
+        .as_u64()
+}
+
 /// Run a bounded structured turn, interrupt it on cancellation, and detach the temporary thread.
 pub(crate) async fn run_temporary_structured_turn(
     request_handle: AppServerRequestHandle,
@@ -284,36 +311,43 @@ pub(crate) async fn run_temporary_structured_turn(
     effort: Option<ReasoningEffort>,
     notifications: UnboundedReceiver<ServerNotification>,
     cancellation: CancellationToken,
+    timeout_ms: Option<u64>,
 ) -> color_eyre::Result<String> {
     let mut turn_id = None;
-    let result = tokio::time::timeout(STRUCTURED_TURN_TIMEOUT, async {
-        if cancellation.is_cancelled() {
-            return Err(eyre!("temporary structured turn cancelled"));
-        }
-        // Wait for turn/start to return its ID before interrupting, even if cancellation
-        // arrives during startup. Dropping that request could leave an orphaned turn.
-        let turn = start_structured_turn(
-            &request_handle,
-            thread_id.clone(),
-            prompt,
-            output_schema,
-            effort,
-        )
-        .await?;
+    let timed_result = wait_for_generation(
+        timeout_ms
+            .map(Duration::from_millis)
+            .unwrap_or(STRUCTURED_GENERATION_TIMEOUT),
+        async {
+            if cancellation.is_cancelled() {
+                return Err(eyre!("temporary structured turn cancelled"));
+            }
+            // Wait for turn/start to return its ID before interrupting, even if cancellation
+            // arrives during startup. Dropping that request could leave an orphaned turn.
+            let turn = start_structured_turn(
+                &request_handle,
+                thread_id.clone(),
+                prompt,
+                output_schema,
+                effort,
+            )
+            .await?;
 
-        turn_id = Some(turn.turn.id.clone());
-        tokio::select! {
-            biased;
-            _ = cancellation.cancelled() => Err(eyre!("temporary structured turn cancelled")),
-            result = collect_structured_response(notifications, &turn.turn.id) => result,
-        }
-    })
-    .await
-    .unwrap_or_else(|_| Err(eyre!("temporary structured turn timed out")));
+            turn_id = Some(turn.turn.id.clone());
+            tokio::select! {
+                biased;
+                _ = cancellation.cancelled() => Err(eyre!("temporary structured turn cancelled")),
+                result = collect_structured_response(notifications, &turn.turn.id) => result,
+            }
+        },
+    )
+    .await;
+    let timed_out = timed_result.is_err();
+    let result = timed_result.unwrap_or_else(|_| Err(eyre!("temporary structured turn timed out")));
 
     // Give interruption its own deadline so cancellation near the response timeout
     // still gets a chance to stop the hidden turn.
-    if cancellation.is_cancelled()
+    if (cancellation.is_cancelled() || timed_out)
         && let Some(turn_id) = turn_id
     {
         let interrupt =

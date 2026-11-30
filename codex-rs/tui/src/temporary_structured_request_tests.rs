@@ -1,7 +1,10 @@
+use super::STRUCTURED_GENERATION_TIMEOUT;
 use super::STRUCTURED_RESPONSE_MAX_BYTES;
 use super::TemporaryStructuredThreadOptions;
 use super::collect_structured_response;
 use super::start_temporary_thread;
+use super::structured_generation_timeout;
+use super::wait_for_generation;
 use crate::legacy_core::config::ConfigBuilder;
 use crate::test_support::PathBufExt;
 use codex_app_server_client::AppServerClient;
@@ -132,7 +135,7 @@ async fn managed_workspace_default_respects_read_only_availability() -> color_ey
         app_server.shutdown().await?;
 
         if read_only_allowed {
-            let response = result?;
+            let (response, _) = result?;
             assert_eq!(
                 (
                     response.active_permission_profile.map(|profile| profile.id),
@@ -183,7 +186,7 @@ async fn preserves_custom_permissions_and_disables_required_mcp_servers() -> col
         codex_state::SqliteConfig::new_for_testing(codex_home.path().to_path_buf().abs());
 
     let app_server = crate::start_embedded_app_server_for_picker(&config).await?;
-    let response = start_temporary_thread(
+    let (response, _) = start_temporary_thread(
         &app_server.request_handle(),
         TemporaryStructuredThreadOptions {
             thread_source: ThreadSource::Feature("thread_title".to_string()),
@@ -312,4 +315,73 @@ async fn rejects_oversized_assistant_message() {
         error.to_string(),
         "temporary structured response exceeds 8192 bytes"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_structured_generation_survives_lifecycle_timeout() {
+    let (sender, receiver) = unbounded_channel();
+    let generation = tokio::spawn(wait_for_generation(
+        std::time::Duration::from_secs(300),
+        async move { collect_structured_response(receiver, "turn-1").await },
+    ));
+    tokio::task::yield_now().await;
+    tokio::time::advance(std::time::Duration::from_secs(31)).await;
+    assert!(
+        !generation.is_finished(),
+        "a slow provider must not time out after 30 seconds"
+    );
+    sender
+        .send(agent_message_notification("turn-1", "finished"))
+        .unwrap();
+    sender
+        .send(turn_completed_notification("turn-1", TurnStatus::Completed))
+        .unwrap();
+    assert_eq!(generation.await.unwrap().unwrap().unwrap(), "finished");
+}
+
+#[tokio::test(start_paused = true)]
+async fn structured_generation_times_out_after_five_minutes() {
+    let (_sender, receiver) = unbounded_channel();
+    let result = wait_for_generation(
+        std::time::Duration::from_secs(300),
+        collect_structured_response(receiver, "turn-1"),
+    )
+    .await;
+    assert!(
+        result.is_err(),
+        "an unresponsive provider must eventually time out"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn structured_generation_default_remains_thirty_seconds() {
+    let (_sender, receiver) = unbounded_channel();
+    let started = tokio::time::Instant::now();
+    let result = wait_for_generation(
+        STRUCTURED_GENERATION_TIMEOUT,
+        collect_structured_response(receiver, "turn-1"),
+    )
+    .await;
+    assert!(result.is_err());
+    assert_eq!(started.elapsed(), std::time::Duration::from_secs(30));
+}
+
+#[test]
+fn structured_timeout_selects_effective_server_provider() {
+    let config = std::collections::HashMap::from([(
+        "model_providers".to_string(),
+        serde_json::json!({
+            "slow": {"structured_generation_timeout_ms": 300_000},
+            "openai": {"structured_generation_timeout_ms": 45_000}
+        }),
+    )]);
+    assert_eq!(
+        structured_generation_timeout(&config, "slow"),
+        Some(300_000)
+    );
+    assert_eq!(
+        structured_generation_timeout(&config, "openai"),
+        Some(45_000)
+    );
+    assert_eq!(structured_generation_timeout(&config, "missing"), None);
 }

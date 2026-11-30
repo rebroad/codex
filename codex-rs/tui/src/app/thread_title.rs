@@ -175,11 +175,17 @@ impl App {
             mcp_server_names: config.mcp_servers.get().keys().cloned().collect(),
         };
 
+        let generation_timeout_fallback = config
+            .model_providers
+            .get(&config.model_provider_id)
+            .and_then(|provider| provider.structured_generation_timeout_ms);
         let event_sender = self.app_event_tx.clone();
         tokio::spawn(async move {
             let result = start_temporary_thread(&request_handle, options)
                 .await
-                .map(|thread| thread.thread.id)
+                .map(|(thread, timeout)| {
+                    (thread.thread.id, timeout.or(generation_timeout_fallback))
+                })
                 .map_err(|error| error.to_string());
 
             event_sender.send(AppEvent::ThreadTitleStarted {
@@ -202,11 +208,11 @@ impl App {
         destination: ThreadTitleDestination,
         prompt: String,
         effort: Option<ReasoningEffort>,
-        result: Result<String, String>,
+        result: Result<(String, Option<u64>), String>,
         cancellation: CancellationToken,
     ) {
         if cancellation.is_cancelled() {
-            if let Ok(temporary_thread_id) = result {
+            if let Ok((temporary_thread_id, _)) = result {
                 let request_handle = app_server.request_handle();
                 tokio::spawn(async move {
                     unsubscribe_temporary_thread(&request_handle, temporary_thread_id).await;
@@ -214,7 +220,7 @@ impl App {
             }
             return;
         }
-        let temporary_thread_id_text = match result {
+        let (temporary_thread_id_text, generation_timeout_ms) = match result {
             Ok(thread_id) => thread_id,
             Err(error) => {
                 tracing::debug!(%error, "failed to start title-generation thread");
@@ -252,6 +258,7 @@ impl App {
                 effort,
                 receiver,
                 cancellation.clone(),
+                generation_timeout_ms,
             )
             .await
             .map_err(|error| error.to_string());

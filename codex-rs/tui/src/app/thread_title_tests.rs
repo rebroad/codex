@@ -362,7 +362,7 @@ async fn check_thread_title_generation(scenario: TitleScenario) -> color_eyre::R
             TitleDriveEvent::Ui(event) => {
                 if let AppEvent::ThreadTitleStarted { result, .. } = event.as_ref() {
                     temporary_thread_id =
-                        Some(result.as_ref().expect("hidden title thread").clone());
+                        Some(result.as_ref().expect("hidden title thread").0.clone());
                 }
                 generated |= matches!(event.as_ref(), AppEvent::GeneratedThreadTitle { .. });
                 automatic_applied |=
@@ -499,7 +499,7 @@ async fn canceled_thread_title_ignores_late_start_and_completion() -> color_eyre
         destination,
         "prompt".to_string(),
         /*effort*/ None,
-        Ok(temporary_thread_id.to_string()),
+        Ok((temporary_thread_id.to_string(), None)),
         cancellation.clone(),
     );
     assert!(app.temporary_structured_requests.is_empty());
@@ -818,7 +818,7 @@ async fn thread_title_progress_clears_failed_requests_and_follows_thread_switche
         suggestion,
         "prompt".to_string(),
         /*effort*/ None,
-        Ok("invalid-thread-id".to_string()),
+        Ok(("invalid-thread-id".to_string(), None)),
         CancellationToken::new(),
     );
     assert!(app.pending_thread_titles.is_empty());

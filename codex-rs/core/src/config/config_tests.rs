@@ -1374,6 +1374,7 @@ model_provider = "openai"
 
 [model_providers.openai]
 stream_idle_timeout_ms = 1_000
+structured_generation_timeout_ms = 300_000
 websocket_connect_timeout_ms = 10_000
 "#,
     )
@@ -1391,6 +1392,7 @@ websocket_connect_timeout_ms = 10_000
         .remove("openai")
         .expect("OpenAI provider should be built in");
     expected_provider.stream_idle_timeout_ms = Some(1_000);
+    expected_provider.structured_generation_timeout_ms = Some(300_000);
     expected_provider.websocket_connect_timeout_ms = Some(10_000);
 
     assert_eq!(config.model_provider_id, "openai");

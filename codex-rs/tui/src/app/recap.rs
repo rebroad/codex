@@ -234,11 +234,17 @@ impl App {
                 .map(|profile| profile.id),
             mcp_server_names: config.mcp_servers.get().keys().cloned().collect(),
         };
+        let generation_timeout_fallback = config
+            .model_providers
+            .get(&config.model_provider_id)
+            .and_then(|provider| provider.structured_generation_timeout_ms);
         let event_sender = self.app_event_tx.clone();
         let task = tokio::spawn(async move {
             let result = start_temporary_thread(&request_handle, options)
                 .await
-                .map(|thread| thread.thread.id)
+                .map(|(thread, timeout)| {
+                    (thread.thread.id, timeout.or(generation_timeout_fallback))
+                })
                 .map_err(|error| error.to_string());
 
             event_sender.send(AppEvent::RecapStarted {
@@ -262,7 +268,7 @@ impl App {
         app_server: &AppServerSession,
         request: RecapRequest,
         history: String,
-        result: Result<String, String>,
+        result: Result<(String, Option<u64>), String>,
     ) {
         let RecapRequest {
             thread_id,
@@ -277,7 +283,7 @@ impl App {
             self.recap.in_flight_request.take();
         }
 
-        let temporary_thread_id_text = match result {
+        let (temporary_thread_id_text, generation_timeout_ms) = match result {
             Ok(temporary_thread_id) => temporary_thread_id,
             Err(error) => {
                 if is_current_request {
@@ -338,6 +344,7 @@ impl App {
                 /*effort*/ None,
                 receiver,
                 CancellationToken::new(),
+                generation_timeout_ms,
             )
             .await
             .map_err(|error| error.to_string());

@@ -185,6 +185,8 @@ pub struct ModelProviderInfo {
     /// Idle timeout (in milliseconds) to wait for activity on a streaming response before treating
     /// the connection as lost.
     pub stream_idle_timeout_ms: Option<u64>,
+    /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
+    pub structured_generation_timeout_ms: Option<u64>,
     /// Maximum time (in milliseconds) to wait for a websocket connection attempt before treating
     /// it as failed.
     pub websocket_connect_timeout_ms: Option<u64>,
@@ -236,6 +238,8 @@ pub struct ModelProviderInfoOverrides {
     pub request_max_retries: Option<u64>,
     pub stream_max_retries: Option<u64>,
     pub stream_idle_timeout_ms: Option<u64>,
+    /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
+    pub structured_generation_timeout_ms: Option<u64>,
     pub websocket_connect_timeout_ms: Option<u64>,
     pub requires_openai_auth: Option<bool>,
     pub supports_websockets: Option<bool>,
@@ -318,6 +322,9 @@ impl ModelProviderInfoOverrides {
         if let Some(value) = self.stream_idle_timeout_ms {
             provider.stream_idle_timeout_ms = Some(value);
         }
+        if let Some(value) = self.structured_generation_timeout_ms {
+            provider.structured_generation_timeout_ms = Some(value);
+        }
         if let Some(value) = self.websocket_connect_timeout_ms {
             provider.websocket_connect_timeout_ms = Some(value);
         }
@@ -371,6 +378,7 @@ impl From<ModelProviderInfo> for ModelProviderInfoOverrides {
             request_max_retries: provider.request_max_retries,
             stream_max_retries: provider.stream_max_retries,
             stream_idle_timeout_ms: provider.stream_idle_timeout_ms,
+            structured_generation_timeout_ms: provider.structured_generation_timeout_ms,
             websocket_connect_timeout_ms: provider.websocket_connect_timeout_ms,
             requires_openai_auth: Some(provider.requires_openai_auth),
             supports_websockets: Some(provider.supports_websockets),
@@ -728,6 +736,7 @@ other non-default provider fields are not supported"
             request_max_retries: None,
             stream_max_retries: None,
             stream_idle_timeout_ms: None,
+            structured_generation_timeout_ms: None,
             websocket_connect_timeout_ms: None,
             requires_openai_auth: true,
             supports_websockets: true,
@@ -768,6 +777,7 @@ other non-default provider fields are not supported"
             request_max_retries: None,
             stream_max_retries: None,
             stream_idle_timeout_ms: None,
+            structured_generation_timeout_ms: None,
             websocket_connect_timeout_ms: None,
             requires_openai_auth: false,
             supports_websockets: false,
@@ -965,6 +975,7 @@ pub fn create_oss_provider_with_base_url(base_url: &str, wire_api: WireApi) -> M
         request_max_retries: None,
         stream_max_retries: None,
         stream_idle_timeout_ms: None,
+        structured_generation_timeout_ms: None,
         websocket_connect_timeout_ms: None,
         requires_openai_auth: false,
         supports_websockets: false,

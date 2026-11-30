@@ -265,7 +265,7 @@ async fn manual_recap_works_when_auto_recap_disabled() -> Result<()> {
             trigger,
             completed_turn_count,
             turn_revision,
-            result: Ok(temporary_thread_id),
+            result: Ok((temporary_thread_id, _)),
             ..
         } if *requested_thread_id == thread_id && *trigger == RecapTrigger::Manual => (
             recap::RecapRequest {
@@ -463,7 +463,7 @@ async fn temporary_recap_threads_disable_memories_and_remote_mcp_servers() -> Re
             .map(|profile| profile.id),
         mcp_server_names: Vec::new(),
     };
-    let response = crate::temporary_structured_request::start_temporary_thread(
+    let (response, _) = crate::temporary_structured_request::start_temporary_thread(
         &app_server.request_handle(),
         options,
     )
