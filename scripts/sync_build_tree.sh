@@ -36,6 +36,27 @@ if [[ "${source_repo_real}" == "${build_repo_real}" ]]; then
   exit 1
 fi
 
+# Redirect direct Cargo invocations from the source checkout into the external
+# build tree. The target path is Git-ignored, and cpto protects build paths
+# referenced by source symlinks while syncing.
+if [[ "$(uname -s)" == Linux ]]; then
+  source_target="${source_repo_real}/codex-rs/target"
+  build_target="${build_repo_real}/codex-rs/target"
+  mkdir -p "${build_target}"
+  if [[ -L "${source_target}" ]]; then
+    source_target_real="$(realpath "${source_target}")"
+    if [[ "${source_target_real}" != "${build_target}" ]]; then
+      echo "source Cargo target symlink points outside the designated build tree: ${source_target} -> ${source_target_real}" >&2
+      exit 1
+    fi
+  elif [[ -e "${source_target}" ]]; then
+    echo "refusing to replace existing source Cargo target directory: ${source_target}; move it aside before syncing" >&2
+    exit 1
+  else
+    ln -s "${build_target}" "${source_target}"
+  fi
+fi
+
 if ! command -v cpto >/dev/null 2>&1; then
   echo "cpto is required to synchronize source and build trees" >&2
   exit 1
