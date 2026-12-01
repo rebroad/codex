@@ -86,7 +86,7 @@ cargo-artifact-log *args:
 
 fix *args:
     @bash "{{ sync_build_tree }}" "{{ source_repo }}" "{{ build_repo }}"
-    cd "{{ cargo_source_directory }}" && export CODEX_CARGO_PURPOSE=just-fix; {{ cargo_setup }} if [ -n "${CODEX_CARGO_CLIPPY:-}" ]; then "$CODEX_CARGO_CLIPPY" --fix --tests --locked "$@"; else cargo clippy --fix --tests --allow-dirty --locked "$@"; fi
+    cd "{{ cargo_source_directory }}" && export CODEX_CARGO_PURPOSE=just-fix; {{ cargo_setup }} if [ -n "${CODEX_CARGO_CLIPPY:-}" ]; then "$CODEX_CARGO_CLIPPY" --fix --tests "$@"; else cargo clippy --fix --tests --allow-dirty "$@"; fi
     @bash "{{ sync_build_tree }}" "{{ source_repo }}" "{{ build_repo }}"
 
 clippy *args:
