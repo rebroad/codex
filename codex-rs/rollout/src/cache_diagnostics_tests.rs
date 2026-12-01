@@ -24,7 +24,7 @@ fn diagnostics_are_written_and_removed_beside_rollout() {
     .expect("write diagnostics");
     assert_eq!(
         fs::read_to_string(&sidecar).expect("read sidecar"),
-        r#"{"cache_key":"key","fingerprint":"abc"}"#
+        r#"[{"cache_key":"key","fingerprint":"abc"}]"#
     );
 
     remove_cache_diagnostics_for_rollout(&rollout).expect("remove sidecar");
@@ -54,6 +54,32 @@ fn diagnostics_move_with_rollout() {
     assert!(!source_sidecar.exists());
     assert_eq!(
         fs::read_to_string(destination_sidecar).expect("read moved diagnostics"),
-        r#"{"cache_key":"key"}"#
+        r#"[{"cache_key":"key"}]"#
+    );
+}
+
+#[test]
+fn diagnostics_append_each_response_and_preserve_legacy_record() {
+    let directory = tempfile::tempdir().expect("create temp directory");
+    let rollout = directory
+        .path()
+        .join("rollout-2026-10-13T13-48-55-01a1354f-0dc5-7463-940b-c320980efc69.jsonl");
+    let sidecar = rollout.with_file_name(format!(
+        "{}.cache-diagnostics.json",
+        rollout.file_name().unwrap().to_string_lossy()
+    ));
+
+    fs::write(&sidecar, r#"{"response_id":"older"}"#).expect("write legacy sidecar");
+    write_cache_diagnostics(&rollout, &json!({ "response_id": "newer" }))
+        .expect("append diagnostics");
+
+    let records: serde_json::Value =
+        serde_json::from_slice(&fs::read(sidecar).expect("read sidecar")).expect("parse sidecar");
+    assert_eq!(
+        records,
+        json!([
+            { "response_id": "older" },
+            { "response_id": "newer" },
+        ])
     );
 }

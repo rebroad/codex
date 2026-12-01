@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
@@ -10,6 +11,7 @@ use serde::Serialize;
 use crate::rollout_file_name::RolloutFileName;
 
 static NEXT_TEMPORARY_FILE_ID: AtomicU64 = AtomicU64::new(0);
+static CACHE_DIAGNOSTICS_LOCK: Mutex<()> = Mutex::new(());
 
 /// Writes cache metadata beside its rollout without recording request text.
 pub fn write_cache_diagnostics<T: Serialize>(
@@ -17,7 +19,21 @@ pub fn write_cache_diagnostics<T: Serialize>(
     diagnostics: &T,
 ) -> io::Result<()> {
     let path = cache_diagnostics_path(rollout_path)?;
-    let bytes = serde_json::to_vec(diagnostics).map_err(io::Error::other)?;
+    let _guard = CACHE_DIAGNOSTICS_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut records = match fs::read(&path) {
+        Ok(bytes) => {
+            match serde_json::from_slice::<serde_json::Value>(&bytes).map_err(io::Error::other)? {
+                serde_json::Value::Array(records) => records,
+                previous => vec![previous],
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    records.push(serde_json::to_value(diagnostics).map_err(io::Error::other)?);
+    let bytes = serde_json::to_vec(&records).map_err(io::Error::other)?;
     let temporary_path = path.with_file_name(format!(
         ".cache-diagnostics-{}-{}.tmp",
         std::process::id(),
