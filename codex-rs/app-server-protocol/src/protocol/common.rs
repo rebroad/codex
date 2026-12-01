@@ -4323,6 +4323,7 @@ mod tests {
                 thread_id: "thr_123".to_string(),
                 status: v2::ThreadStatus::Idle,
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             });
         assert_eq!(
             json!({

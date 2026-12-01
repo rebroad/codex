@@ -982,6 +982,7 @@ async fn live_app_server_wait_notifications_render_countdown_and_restore_model_w
                 status: codex_app_server_protocol::ThreadStatus::Active {
                     active_flags: vec![codex_app_server_protocol::ThreadActiveFlag::WaitingOnTool],
                 },
+                waiting_tool_count: 1,
                 waiting_until_ms: Some(
                     std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -1005,9 +1006,37 @@ async fn live_app_server_wait_notifications_render_countdown_and_restore_model_w
             codex_app_server_protocol::ThreadStatusChangedNotification {
                 thread_id: "thread-1".to_string(),
                 status: codex_app_server_protocol::ThreadStatus::Active {
+                    active_flags: vec![codex_app_server_protocol::ThreadActiveFlag::WaitingOnTool],
+                },
+                waiting_tool_count: 2,
+                waiting_until_ms: Some(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .expect("system clock should be after Unix epoch")
+                        .as_millis() as i64
+                        + 60_000,
+                ),
+            },
+        ),
+        /*replay_kind*/ None,
+    );
+    assert_eq!(
+        chat.bottom_pane
+            .status_widget()
+            .expect("status indicator should be visible")
+            .header(),
+        "Wait for 2 tools"
+    );
+
+    chat.handle_server_notification(
+        ServerNotification::ThreadStatusChanged(
+            codex_app_server_protocol::ThreadStatusChangedNotification {
+                thread_id: "thread-1".to_string(),
+                status: codex_app_server_protocol::ThreadStatus::Active {
                     active_flags: Vec::new(),
                 },
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             },
         ),
         /*replay_kind*/ None,

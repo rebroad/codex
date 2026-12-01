@@ -131,6 +131,7 @@ impl CodeModeWaitHandler {
                         .send_event(
                             exec.turn.as_ref(),
                             EventMsg::TurnWaitStarted(TurnWaitStartedEvent {
+                                call_id: call_id.clone(),
                                 yield_time_ms: args.yield_time_ms,
                             }),
                         )
@@ -163,7 +164,9 @@ impl CodeModeWaitHandler {
                     exec.session
                         .send_event(
                             exec.turn.as_ref(),
-                            EventMsg::TurnWaitCompleted(TurnWaitCompletedEvent),
+                            EventMsg::TurnWaitCompleted(TurnWaitCompletedEvent {
+                                call_id: call_id.clone(),
+                            }),
                         )
                         .await;
                 }

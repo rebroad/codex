@@ -92,6 +92,12 @@
     "threadId": {
       "type": "string"
     },
+    "waitingToolCount": {
+      "default": 0,
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
     "waitingUntilMs": {
       "default": null,
       "format": "int64",

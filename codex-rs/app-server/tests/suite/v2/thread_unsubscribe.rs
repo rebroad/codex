@@ -166,6 +166,7 @@ async fn thread_unsubscribe_keeps_thread_loaded_until_idle_timeout() -> Result<(
             thread_id: thread_id.clone(),
             status: ThreadStatus::NotLoaded,
             waiting_until_ms: None,
+            waiting_tool_count: 0,
         }
     );
     let loaded: ThreadLoadedListResponse = mcp

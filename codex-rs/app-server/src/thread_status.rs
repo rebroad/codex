@@ -149,22 +149,27 @@ impl ThreadWatchManager {
             runtime.is_loaded = true;
             runtime.running = true;
             runtime.has_system_error = false;
-            runtime.waiting_until_ms = None;
+            runtime.pending_tool_waits.clear();
         })
         .await;
     }
 
-    pub(crate) async fn note_wait_started(&self, thread_id: &str, yield_time_ms: u64) {
+    pub(crate) async fn note_wait_started(
+        &self,
+        thread_id: &str,
+        call_id: String,
+        yield_time_ms: u64,
+    ) {
         let waiting_until_ms = unix_timestamp_ms().saturating_add(yield_time_ms as i64);
         self.update_runtime_for_thread(thread_id, move |runtime| {
-            runtime.waiting_until_ms = Some(waiting_until_ms);
+            runtime.pending_tool_waits.insert(call_id, waiting_until_ms);
         })
         .await;
     }
 
-    pub(crate) async fn note_wait_completed(&self, thread_id: &str) {
+    pub(crate) async fn note_wait_completed(&self, thread_id: &str, call_id: &str) {
         self.update_runtime_for_thread(thread_id, |runtime| {
-            runtime.waiting_until_ms = None;
+            runtime.pending_tool_waits.remove(call_id);
         })
         .await;
     }
@@ -182,7 +187,7 @@ impl ThreadWatchManager {
             runtime.running = false;
             runtime.pending_permission_requests = 0;
             runtime.pending_user_input_requests = 0;
-            runtime.waiting_until_ms = None;
+            runtime.pending_tool_waits.clear();
             runtime.is_loaded = false;
         })
         .await;
@@ -193,7 +198,7 @@ impl ThreadWatchManager {
             runtime.running = false;
             runtime.pending_permission_requests = 0;
             runtime.pending_user_input_requests = 0;
-            runtime.waiting_until_ms = None;
+            runtime.pending_tool_waits.clear();
             runtime.has_system_error = true;
         })
         .await;
@@ -204,7 +209,7 @@ impl ThreadWatchManager {
             runtime.running = false;
             runtime.pending_permission_requests = 0;
             runtime.pending_user_input_requests = 0;
-            runtime.waiting_until_ms = None;
+            runtime.pending_tool_waits.clear();
         })
         .await;
     }
@@ -336,10 +341,11 @@ impl ThreadWatchState {
         emit_notification: bool,
     ) -> Option<ThreadStatusChangedNotification> {
         let previous_status = self.status_for(&thread_id);
-        let previous_waiting_until_ms = self
+        let previous_wait_summary = self
             .runtime_by_thread_id
             .get(&thread_id)
-            .and_then(|runtime| runtime.waiting_until_ms);
+            .map(RuntimeFacts::wait_summary)
+            .unwrap_or_default();
         let runtime = self
             .runtime_by_thread_id
             .entry(thread_id.clone())
@@ -347,7 +353,7 @@ impl ThreadWatchState {
         runtime.is_loaded = true;
         self.update_status_watcher_for_thread(&thread_id);
         if emit_notification {
-            self.status_changed_notification(thread_id, previous_status, previous_waiting_until_ms)
+            self.status_changed_notification(thread_id, previous_status, previous_wait_summary)
         } else {
             None
         }
@@ -368,6 +374,7 @@ impl ThreadWatchState {
                 thread_id: thread_id.to_string(),
                 status: ThreadStatus::NotLoaded,
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             })
         } else {
             None
@@ -383,10 +390,11 @@ impl ThreadWatchState {
         F: FnOnce(&mut RuntimeFacts),
     {
         let previous_status = self.status_for(thread_id);
-        let previous_waiting_until_ms = self
+        let previous_wait_summary = self
             .runtime_by_thread_id
             .get(thread_id)
-            .and_then(|runtime| runtime.waiting_until_ms);
+            .map(RuntimeFacts::wait_summary)
+            .unwrap_or_default();
         let runtime = self
             .runtime_by_thread_id
             .entry(thread_id.to_string())
@@ -403,7 +411,7 @@ impl ThreadWatchState {
         self.status_changed_notification(
             thread_id.to_string(),
             previous_status,
-            previous_waiting_until_ms,
+            previous_wait_summary,
         )
     }
 
@@ -456,22 +464,24 @@ impl ThreadWatchState {
         &self,
         thread_id: String,
         previous_status: Option<ThreadStatus>,
-        previous_waiting_until_ms: Option<i64>,
+        previous_wait_summary: (Option<i64>, u32),
     ) -> Option<ThreadStatusChangedNotification> {
         let status = self.status_for(&thread_id)?;
-        let waiting_until_ms = self
+        let (waiting_until_ms, waiting_tool_count) = self
             .runtime_by_thread_id
             .get(&thread_id)
-            .and_then(|runtime| runtime.waiting_until_ms);
+            .map(RuntimeFacts::wait_summary)
+            .unwrap_or_default();
 
         if previous_status.as_ref() == Some(&status)
-            && previous_waiting_until_ms == waiting_until_ms
+            && previous_wait_summary == (waiting_until_ms, waiting_tool_count)
         {
             return None;
         }
 
         Some(ThreadStatusChangedNotification {
             waiting_until_ms,
+            waiting_tool_count,
             thread_id,
             status,
         })
@@ -485,7 +495,17 @@ struct RuntimeFacts {
     pending_permission_requests: u32,
     pending_user_input_requests: u32,
     has_system_error: bool,
-    waiting_until_ms: Option<i64>,
+    pending_tool_waits: HashMap<String, i64>,
+}
+
+impl RuntimeFacts {
+    fn wait_summary(&self) -> (Option<i64>, u32) {
+        // The model resumes only after the current batch of tool calls drains.
+        (
+            self.pending_tool_waits.values().copied().max(),
+            self.pending_tool_waits.len() as u32,
+        )
+    }
 }
 
 fn loaded_thread_status(runtime: &RuntimeFacts) -> ThreadStatus {
@@ -500,7 +520,7 @@ fn loaded_thread_status(runtime: &RuntimeFacts) -> ThreadStatus {
     if runtime.pending_user_input_requests > 0 {
         active_flags.push(ThreadActiveFlag::WaitingOnUserInput);
     }
-    if runtime.waiting_until_ms.is_some() {
+    if !runtime.pending_tool_waits.is_empty() {
         active_flags.push(ThreadActiveFlag::WaitingOnTool);
     }
 
@@ -814,6 +834,7 @@ mod tests {
                 thread_id: INTERACTIVE_THREAD_ID.to_string(),
                 status: ThreadStatus::Idle,
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             },
         );
 
@@ -826,6 +847,7 @@ mod tests {
                     active_flags: vec![],
                 },
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             },
         );
 
@@ -836,6 +858,7 @@ mod tests {
                 thread_id: INTERACTIVE_THREAD_ID.to_string(),
                 status: ThreadStatus::NotLoaded,
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             },
         );
     }
@@ -848,13 +871,13 @@ mod tests {
             RuntimeFacts {
                 is_loaded: true,
                 running: true,
-                waiting_until_ms: Some(100),
+                pending_tool_waits: HashMap::from([("first".to_string(), 100)]),
                 ..RuntimeFacts::default()
             },
         );
 
         let notification = state.update_runtime(INTERACTIVE_THREAD_ID, |runtime| {
-            runtime.waiting_until_ms = Some(200);
+            runtime.pending_tool_waits.insert("first".to_string(), 200);
         });
 
         assert_eq!(
@@ -865,7 +888,89 @@ mod tests {
                     active_flags: vec![ThreadActiveFlag::WaitingOnTool],
                 },
                 waiting_until_ms: Some(200),
+                waiting_tool_count: 1,
             }),
+        );
+    }
+
+    #[test]
+    fn parallel_waits_track_count_and_last_deadline() {
+        let mut state = ThreadWatchState::default();
+        let thread_id = INTERACTIVE_THREAD_ID;
+        let first = state
+            .update_runtime(thread_id, |runtime| {
+                runtime.running = true;
+                runtime.pending_tool_waits.insert("long".to_string(), 600);
+            })
+            .expect("first wait should notify");
+        assert_eq!(
+            (first.waiting_tool_count, first.waiting_until_ms),
+            (1, Some(600))
+        );
+
+        let second = state
+            .update_runtime(thread_id, |runtime| {
+                runtime.pending_tool_waits.insert("short".to_string(), 200);
+            })
+            .expect("count change should notify even when deadline is unchanged");
+        assert_eq!(
+            (second.waiting_tool_count, second.waiting_until_ms),
+            (2, Some(600))
+        );
+
+        let short_completed = state
+            .update_runtime(thread_id, |runtime| {
+                runtime.pending_tool_waits.remove("short");
+            })
+            .expect("short wait completion should notify");
+        assert_eq!(
+            (
+                short_completed.waiting_tool_count,
+                short_completed.waiting_until_ms
+            ),
+            (1, Some(600))
+        );
+
+        let final_completed = state
+            .update_runtime(thread_id, |runtime| {
+                runtime.pending_tool_waits.remove("long");
+            })
+            .expect("last wait completion should notify");
+        assert_eq!(
+            (
+                final_completed.waiting_tool_count,
+                final_completed.waiting_until_ms
+            ),
+            (0, None)
+        );
+        assert_eq!(
+            final_completed.status,
+            ThreadStatus::Active {
+                active_flags: vec![]
+            }
+        );
+    }
+
+    #[test]
+    fn longest_wait_finishing_early_recalculates_deadline() {
+        let mut state = ThreadWatchState::default();
+        let thread_id = INTERACTIVE_THREAD_ID;
+        state.update_runtime(thread_id, |runtime| {
+            runtime.running = true;
+            runtime.pending_tool_waits.insert("long".to_string(), 600);
+            runtime.pending_tool_waits.insert("short".to_string(), 200);
+        });
+        let notification = state
+            .update_runtime(thread_id, |runtime| {
+                runtime.pending_tool_waits.remove("long");
+            })
+            .expect("early completion should notify");
+        assert_eq!(
+            (
+                notification.waiting_tool_count,
+                notification.waiting_until_ms
+            ),
+            (1, Some(200))
         );
     }
 
@@ -901,6 +1006,7 @@ mod tests {
                     active_flags: vec![],
                 },
                 waiting_until_ms: None,
+                waiting_tool_count: 0,
             },
         );
     }

@@ -185,12 +185,16 @@ pub(crate) async fn apply_bespoke_event_handling(
         }
         EventMsg::TurnWaitStarted(payload) => {
             thread_watch_manager
-                .note_wait_started(&conversation_id.to_string(), payload.yield_time_ms)
+                .note_wait_started(
+                    &conversation_id.to_string(),
+                    payload.call_id,
+                    payload.yield_time_ms,
+                )
                 .await;
         }
-        EventMsg::TurnWaitCompleted(_) => {
+        EventMsg::TurnWaitCompleted(payload) => {
             thread_watch_manager
-                .note_wait_completed(&conversation_id.to_string())
+                .note_wait_completed(&conversation_id.to_string(), &payload.call_id)
                 .await;
         }
         EventMsg::TurnComplete(turn_complete_event) => {

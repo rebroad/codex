@@ -2348,12 +2348,15 @@ pub struct TurnStartedEvent {
 
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, TS)]
 pub struct TurnWaitStartedEvent {
+    pub call_id: String,
     /// Requested wait duration in milliseconds.
     pub yield_time_ms: u64,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, TS)]
-pub struct TurnWaitCompletedEvent;
+pub struct TurnWaitCompletedEvent {
+    pub call_id: String,
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, JsonSchema, TS)]
 pub struct ThreadSettingsAppliedEvent {

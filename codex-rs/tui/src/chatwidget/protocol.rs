@@ -116,10 +116,12 @@ impl ChatWidget {
                         .map(|duration| duration.as_millis() as i64)
                         .unwrap_or_default();
                     let remaining_ms = waiting_until_ms.saturating_sub(now_ms).max(0) as u64;
-                    self.set_waiting_status(
-                        "Waiting for tool",
-                        Some(Duration::from_millis(remaining_ms)),
-                    );
+                    let header = if notification.waiting_tool_count > 1 {
+                        format!("Wait for {} tools", notification.waiting_tool_count)
+                    } else {
+                        "Waiting for tool".to_string()
+                    };
+                    self.set_waiting_status(&header, Some(Duration::from_millis(remaining_ms)));
                 } else if matches!(
                     notification.status,
                     codex_app_server_protocol::ThreadStatus::Active { .. }

@@ -1226,7 +1226,10 @@ impl UnifiedExecProcessManager {
                 .session
                 .send_event(
                     interaction.turn.as_ref(),
-                    EventMsg::TurnWaitStarted(TurnWaitStartedEvent { yield_time_ms }),
+                    EventMsg::TurnWaitStarted(TurnWaitStartedEvent {
+                        call_id: context.call_id.clone(),
+                        yield_time_ms,
+                    }),
                 )
                 .await;
         }
@@ -1240,7 +1243,9 @@ impl UnifiedExecProcessManager {
                 .session
                 .send_event(
                     interaction.turn.as_ref(),
-                    EventMsg::TurnWaitCompleted(TurnWaitCompletedEvent),
+                    EventMsg::TurnWaitCompleted(TurnWaitCompletedEvent {
+                        call_id: context.call_id.clone(),
+                    }),
                 )
                 .await;
         }

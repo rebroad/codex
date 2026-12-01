@@ -2066,6 +2066,8 @@ pub struct ThreadStatusChangedNotification {
     pub status: ThreadStatus,
     #[serde(default)]
     pub waiting_until_ms: Option<i64>,
+    #[serde(default)]
+    pub waiting_tool_count: u32,
 }
 
 /// The first unread position in a durable local thread. A null position means read.
