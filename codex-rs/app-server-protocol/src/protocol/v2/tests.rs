@@ -2971,6 +2971,7 @@ fn guardian_approval_review_action_round_trips_foreign_command_path() {
         "type": "command",
         "source": "shell",
         "command": r"Remove-Item C:\workspace\example.sqlite",
+        "justification": "May I remove the temporary database?",
         "cwd": r"C:\workspace",
     });
     let action: GuardianApprovalReviewAction =
@@ -2981,6 +2982,7 @@ fn guardian_approval_review_action_round_trips_foreign_command_path() {
         GuardianApprovalReviewAction::Command {
             source: GuardianCommandSource::Shell,
             command: r"Remove-Item C:\workspace\example.sqlite".to_string(),
+            justification: Some("May I remove the temporary database?".to_string()),
             cwd: LegacyAppPathString::from_string(r"C:\workspace"),
         }
     );

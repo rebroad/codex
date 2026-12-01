@@ -9,7 +9,7 @@ expression: normalize_snapshot_paths(term.backend().vt100().screen().contents())
 
 
 
-rm -f /tmp/guardian-approved.sqlite  Yes
+May I remove the temporary Guardian test file?  Yes
 
 
 › Ask Codex to do anything

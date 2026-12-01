@@ -13085,6 +13085,14 @@
               "cwd": {
                 "$ref": "#/definitions/v2/LegacyAppPathString"
               },
+              "justification": {
+                "default": null,
+                "description": "User-provided justification from the original tool call.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "source": {
                 "$ref": "#/definitions/v2/GuardianCommandSource"
               },

@@ -218,11 +218,13 @@ fn serialize_command_guardian_action(
 fn command_assessment_action(
     source: GuardianCommandSource,
     command: &[String],
+    justification: Option<&String>,
     cwd: &LegacyAppPathString,
 ) -> GuardianAssessmentAction {
     GuardianAssessmentAction::Command {
         source,
         command: codex_shell_command::parse_command::shlex_join(command),
+        justification: justification.cloned(),
         cwd: cwd.clone(),
     }
 }
@@ -352,9 +354,15 @@ pub(crate) fn guardian_assessment_action(
     match action {
         GuardianApprovalRequest::ExecCommand {
             command,
+            justification,
             guardian_cwd,
             ..
-        } => command_assessment_action(GuardianCommandSource::UnifiedExec, command, guardian_cwd),
+        } => command_assessment_action(
+            GuardianCommandSource::UnifiedExec,
+            command,
+            justification.as_ref(),
+            guardian_cwd,
+        ),
         GuardianApprovalRequest::WriteStdin {
             approval_id,
             process_id,

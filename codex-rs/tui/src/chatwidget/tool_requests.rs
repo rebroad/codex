@@ -43,7 +43,18 @@ impl ChatWidget {
                 .unwrap_or_else(|| subject.to_string())
         };
         let guardian_action_summary = |action: &GuardianAssessmentAction| match action {
-            GuardianAssessmentAction::Command { command, .. } => Some(command.clone()),
+            GuardianAssessmentAction::Command {
+                command,
+                justification,
+                ..
+            } => Some(
+                justification
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|justification| !justification.is_empty())
+                    .unwrap_or(command)
+                    .to_string(),
+            ),
             GuardianAssessmentAction::Execve { program, argv, .. } => {
                 let command = if argv.is_empty() {
                     vec![program.clone()]

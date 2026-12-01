@@ -1581,7 +1581,7 @@ fn guardian_exec_command_uses_executor_cwd_convention(
         cwd,
         sandbox_permissions: SandboxPermissions::UseDefault,
         additional_permissions: None,
-        justification: None,
+        justification: Some("Inspect the repository status?".to_string()),
         tty: false,
         proposed_execpolicy_amendment: None,
     }
@@ -1596,6 +1596,7 @@ fn guardian_exec_command_uses_executor_cwd_convention(
             "command": ["git", "status"],
             "cwd": expected_cwd,
             "sandbox_permissions": "use_default",
+            "justification": "Inspect the repository status?",
             "tty": false,
         }),
     );
@@ -1604,6 +1605,7 @@ fn guardian_exec_command_uses_executor_cwd_convention(
         GuardianAssessmentAction::Command {
             source: codex_protocol::approvals::GuardianCommandSource::UnifiedExec,
             command: "git status".to_string(),
+            justification: Some("Inspect the repository status?".to_string()),
             cwd: LegacyAppPathString::from_string(expected_cwd),
         },
     );

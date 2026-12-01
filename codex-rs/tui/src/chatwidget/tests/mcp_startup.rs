@@ -686,6 +686,7 @@ async fn mcp_startup_complete_preserves_review_status() {
         action: GuardianAssessmentAction::Command {
             source: GuardianCommandSource::Shell,
             command: "rm -rf '/tmp/guardian target'".to_string(),
+            justification: None,
             cwd: test_path_buf("/tmp").abs().into(),
         },
     });

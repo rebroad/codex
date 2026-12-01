@@ -659,6 +659,9 @@ pub enum GuardianApprovalReviewAction {
     Command {
         source: GuardianCommandSource,
         command: String,
+        /// User-provided justification from the original tool call.
+        #[serde(default)]
+        justification: Option<String>,
         cwd: LegacyAppPathString,
     },
     #[serde(rename_all = "camelCase")]
@@ -715,10 +718,12 @@ impl From<CoreGuardianAssessmentAction> for GuardianApprovalReviewAction {
             CoreGuardianAssessmentAction::Command {
                 source,
                 command,
+                justification,
                 cwd,
             } => Self::Command {
                 source: source.into(),
                 command,
+                justification,
                 cwd,
             },
             CoreGuardianAssessmentAction::Execve {
@@ -789,10 +794,12 @@ impl TryFrom<GuardianApprovalReviewAction> for CoreGuardianAssessmentAction {
             GuardianApprovalReviewAction::Command {
                 source,
                 command,
+                justification,
                 cwd,
             } => Self::Command {
                 source: source.into(),
                 command,
+                justification,
                 cwd,
             },
             GuardianApprovalReviewAction::Execve {

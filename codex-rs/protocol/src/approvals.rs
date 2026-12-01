@@ -140,6 +140,9 @@ pub enum GuardianAssessmentAction {
     Command {
         source: GuardianCommandSource,
         command: String,
+        /// User-provided justification from the original tool call.
+        #[serde(default)]
+        justification: Option<String>,
         cwd: LegacyAppPathString,
     },
     Execve {
@@ -507,6 +510,7 @@ mod tests {
             "type": "command",
             "source": "shell",
             "command": "rm -rf /tmp/guardian",
+            "justification": "May I remove the temporary Guardian test file?",
             "cwd": test_path_buf("/tmp"),
         }))
         .expect("guardian action");
@@ -516,6 +520,7 @@ mod tests {
             GuardianAssessmentAction::Command {
                 source: GuardianCommandSource::Shell,
                 command: "rm -rf /tmp/guardian".to_string(),
+                justification: Some("May I remove the temporary Guardian test file?".to_string()),
                 cwd: test_path_buf("/tmp").abs().into(),
             }
         );

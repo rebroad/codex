@@ -111,6 +111,7 @@ mod tests {
             action: GuardianAssessmentAction::Command {
                 source: GuardianCommandSource::Shell,
                 command: format!("rm -rf /tmp/test-{id}"),
+                justification: None,
                 cwd: test_path_buf("/tmp").abs().into(),
             },
         }
