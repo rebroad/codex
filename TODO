@@ -26,6 +26,7 @@ Fix caching issue with codex-auto-review (too many cache misses!)
 Add a progress report/bar for `codex resume` given how slow it can be!
 Add ability to clear/delete a queued steer in the TUI (delete key?)
 Make app-server daemon restart reliably replace the remote-control server and wait for the control socket so clients can reconnect.
+Ensure `--restart` terminates the prior app-server instead of leaving it running beside the replacement; terminate each exec-server promptly once no app-server/session uses it, and verify stale daemons and exec-servers are reaped after restart.
 Verify session and turn lifecycle state across app-server replacement, including stale `Working` UI state and `turn/interrupt` returning `no active turn`.
 Improve build/test reuse: the focused Android TUI test currently recompiles the broad test-profile graph; avoid unconditional CLI/code-mode-host/RMCP prebuilds when they are unnecessary, keep `just test` and `build_codex.sh` environments identical (including `RUSTUP_DISABLE_SELF_UPDATE`, explicit `PROTOC`, and inherited host-tool cleanup), and verify the zeroed compile metadata reuses rebuild artifacts. Rusty V8 and OpenSSL are already being reused successfully.
 Make model-visible escalation instructions clearly explain that `apply_patch` can request `require_escalated`, and verify this over remote-control on flip7.
