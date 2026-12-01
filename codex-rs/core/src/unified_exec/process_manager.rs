@@ -88,6 +88,8 @@ use codex_protocol::error::SandboxErr;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::ExecCommandSource;
 use codex_protocol::protocol::TerminalInteractionEvent;
+use codex_protocol::protocol::TurnWaitCompletedEvent;
+use codex_protocol::protocol::TurnWaitStartedEvent;
 use codex_protocol::shell_environment::is_non_inheritable_env_var;
 use codex_protocol::turn_input::SuspendedExecutorProcess;
 use codex_sandboxing::SandboxCommand;
@@ -1219,11 +1221,29 @@ impl UnifiedExecProcessManager {
                 time_ms.min(MAX_YIELD_TIME_MS)
             }
         };
+        if let Some(interaction) = &request.interaction_event {
+            interaction
+                .session
+                .send_event(
+                    interaction.turn.as_ref(),
+                    EventMsg::TurnWaitStarted(TurnWaitStartedEvent { yield_time_ms }),
+                )
+                .await;
+        }
         let start = Instant::now();
         let deadline = start + Duration::from_millis(yield_time_ms);
         let collected_output =
             Self::collect_output_until_deadline(&output, pause_state, deadline).await;
         let wall_time = Instant::now().saturating_duration_since(start);
+        if let Some(interaction) = &request.interaction_event {
+            interaction
+                .session
+                .send_event(
+                    interaction.turn.as_ref(),
+                    EventMsg::TurnWaitCompleted(TurnWaitCompletedEvent),
+                )
+                .await;
+        }
 
         let original_token_count = usize::try_from(approx_tokens_from_byte_count(
             collected_output.total_bytes(),

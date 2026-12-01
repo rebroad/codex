@@ -339,6 +339,53 @@ async fn write_stdin(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn write_stdin_emits_wait_lifecycle_events() -> anyhow::Result<()> {
+    skip_if_sandbox!(Ok(()));
+    use codex_protocol::protocol::EventMsg;
+
+    let (session, turn, events) = crate::session::tests::make_session_and_context_with_rx().await;
+    let output = exec_command(
+        &session, &turn, "sleep 30", /*yield_time_ms*/ 250, /*workdir*/ None,
+    )
+    .await?;
+    let process_id = output.process_id.expect("expected process_id");
+    session
+        .services
+        .unified_exec_manager
+        .write_stdin(
+            &UnifiedExecContext::new(
+                Arc::clone(&session),
+                crate::session::step_context::StepContext::for_test(Arc::clone(&turn)),
+                tokio_util::sync::CancellationToken::new(),
+                "write".to_string(),
+            ),
+            WriteStdinRequest {
+                process_id,
+                input: "",
+                yield_time_ms: 5_000,
+                max_output_tokens: None,
+                truncation_policy: TruncationPolicy::Tokens(10_000),
+                interaction_event: Some(WriteStdinInteractionEvent {
+                    session: &session,
+                    turn: &turn,
+                }),
+            },
+        )
+        .await?;
+    let mut lifecycle = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        match event.msg {
+            EventMsg::TurnWaitStarted(event) => lifecycle.push(Some(event.yield_time_ms)),
+            EventMsg::TurnWaitCompleted(_) => lifecycle.push(None),
+            _ => {}
+        }
+    }
+    session.terminate_background_terminal(process_id).await;
+    assert_eq!(lifecycle, vec![Some(5_000), None]);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unified_exec_persists_across_requests() -> anyhow::Result<()> {
     skip_if_sandbox!(Ok(()));
 
