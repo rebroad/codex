@@ -20,6 +20,7 @@ use codex_protocol::openai_models::ModelInfo;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::ReviewDecision;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 /// One captured action and its host-enforced constraints. Guardian derives the
@@ -44,6 +45,7 @@ pub struct ReviewRequest<'a, H> {
     pub full_access: bool,
     pub cancellation: CancellationToken,
     pub model: &'a ModelInfo,
+    pub review_timeout: Duration,
     pub telemetry: &'a SessionTelemetry,
     /// The host verified the assessment opt-in and an explicit OTLP log destination.
     pub log_assessments: bool,

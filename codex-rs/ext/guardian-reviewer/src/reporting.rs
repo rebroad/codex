@@ -17,6 +17,7 @@ use codex_protocol::openai_models::ModelInfo;
 use codex_protocol::protocol::GuardianAssessmentDecisionSource;
 use codex_protocol::protocol::GuardianAssessmentEvent;
 use codex_protocol::protocol::GuardianAssessmentStatus;
+use std::time::Duration;
 use tokio::sync::Mutex;
 
 use crate::GuardianRejectionCircuitBreaker;
@@ -38,6 +39,7 @@ pub struct ReviewMetadata {
     pub action: GuardianAssessmentAction,
     pub review_reason: GuardianReviewReason,
     pub model_context: ModelInvocationContext,
+    pub review_timeout: Duration,
 }
 
 pub struct ReviewReport {
@@ -56,7 +58,7 @@ impl ReviewReport {
             metadata.target_item_id.clone(),
             metadata.approval_request_source,
             metadata.reviewed_action.clone(),
-            crate::REVIEW_TIMEOUT.as_millis() as u64,
+            metadata.review_timeout.as_millis() as u64,
         );
         let started = GuardianAssessmentEvent {
             review_reason: Some(metadata.review_reason),

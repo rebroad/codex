@@ -42,6 +42,7 @@ pub trait ReviewHost: Send + Sync {
         approval_id: &str,
         reason: GuardianReviewReason,
         deadline: Instant,
+        review_timeout: std::time::Duration,
         cancellation: &CancellationToken,
     ) -> impl Future<Output = Result<(Self::Prepared, ReviewReport), ReviewDecision>> + Send;
     /// Captures fresh authorization evidence and rejects stale approvals for each attempt.
@@ -94,26 +95,60 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
         async_approval: Option<ExtensionFuture<'a, ()>>,
     ) -> ExtensionFuture<'a, Option<ReviewDecision>> {
         Box::pin(async move {
-            let deadline = Instant::now() + crate::REVIEW_TIMEOUT;
-            let (prepared, report) = match self
-                .host
-                .prepare(self.approval_id, reason, deadline, &self.cancellation)
-                .await
+            let deadline = Instant::now() + self.review_timeout;
+            let _prepare_timer = self
+                .telemetry
+                .start_timer("codex.guardian.prepare.duration_ms", &[])
+                .ok();
+            let (prepared, report) = match tokio::time::timeout_at(
+                deadline,
+                self.host.prepare(
+                    self.approval_id,
+                    reason,
+                    deadline,
+                    self.review_timeout,
+                    &self.cancellation,
+                ),
+            )
+            .await
             {
-                Ok(prepared) => prepared,
-                Err(decision) => return Some(decision),
+                Ok(Ok(prepared)) => prepared,
+                Ok(Err(decision)) => return Some(decision),
+                Err(_) => {
+                    tracing::warn!(
+                        timeout_ms = self.review_timeout.as_millis(),
+                        "Guardian review preparation timed out"
+                    );
+                    return Some(ReviewDecision::denied(
+                        "automatic approval review timed out during preparation",
+                    ));
+                }
             };
+            drop(_prepare_timer);
             self.host
                 .emit(EventMsg::GuardianAssessment(report.started_event()))
                 .await;
             let cancellation = self.cancellation.child_token();
+            let telemetry = self.telemetry;
+            let host = &self.host;
+            let prepared_for_attempt = &prepared;
+            let cancellation_for_attempt = cancellation.clone();
             let mut review = Box::pin(crate::run_with_retry(
                 GuardianReviewSessionLimits {
                     max_attempts: crate::MAX_REVIEW_ATTEMPTS,
                     deadline,
                 },
                 Some(&cancellation),
-                |deadline| self.host.attempt(&prepared, deadline, &cancellation),
+                |deadline| {
+                    let cancellation = cancellation_for_attempt.clone();
+                    async move {
+                        let _attempt_timer = telemetry
+                            .start_timer("codex.guardian.attempt.duration_ms", &[])
+                            .ok();
+                        host.attempt(prepared_for_attempt, deadline, &cancellation)
+                            .await
+                    }
+                },
             ));
             let (outcome, analytics, evidence) = if let Some(async_approval) = async_approval {
                 tokio::select! {

@@ -52,6 +52,11 @@ pub(crate) async fn decide_approval(
 ) -> Option<ReviewDecision> {
     let context = context.into();
     let request = request.into();
+    let _core_setup_timer = session
+        .services
+        .session_telemetry
+        .start_timer("codex.guardian.core_setup.duration_ms", &[])
+        .ok();
     let (_, history_reset) = session.history_reset().await;
     let cancellation = match options.external_cancel.take() {
         Some(external) => crate::exec::cancel_when_either(external, history_reset.clone()),
@@ -95,22 +100,26 @@ pub(crate) async fn decide_approval(
         require_guardian,
         require_synchronous_review,
         model_requires_review,
-        async_enabled: turn.config.features.enabled(codex_features::Feature::GuardianV2),
+        async_enabled: turn
+            .config
+            .features
+            .enabled(codex_features::Feature::GuardianV2),
         retried,
         escalated_exec: matches!(&request.request, Ok(GuardianApprovalRequest::ExecCommand { sandbox_permissions, .. }) if sandbox_permissions.requires_escalated_permissions()),
         full_access,
         cancellation: cancellation.clone(),
         // Keep the existing turn-level reporting policy during this ownership move.
         model: turn.model_info(),
+        review_timeout: turn.config.model_provider.guardian_review_timeout(),
         telemetry: &session.services.session_telemetry,
         log_assessments: turn.config.otel.guardian_assessment_logging_enabled(),
         analytics: &session.services.analytics_events_client,
         metrics: Some(crate::session::extension_metrics::from_session_telemetry(
             turn.session_telemetry.clone(),
         )),
-    }
-    .decide(&session.services.extensions)
-    .await;
+    };
+    drop(_core_setup_timer);
+    let decision = decision.decide(&session.services.extensions).await;
     // Enforce cancellation after extension callbacks too, including cached decisions.
     if history_reset.is_cancelled() || cancellation.is_cancelled() {
         Some(ReviewDecision::Abort)

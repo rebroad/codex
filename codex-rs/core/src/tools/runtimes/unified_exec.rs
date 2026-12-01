@@ -6,7 +6,6 @@ the process manager to spawn PTYs once an ExecRequest is prepared.
 */
 use crate::exec::ExecCapturePolicy;
 use crate::exec::ExecExpiration;
-use crate::guardian::GUARDIAN_REVIEW_TIMEOUT;
 use crate::guardian::GuardianNetworkAccessTrigger;
 use crate::guardian::routes_approval_policy_to_guardian;
 use crate::plugins::metrics::sidecar_for_command;
@@ -358,7 +357,13 @@ impl<'a> ToolRuntime<UnifiedExecRequest, UnifiedExecAttempt> for UnifiedExecRunt
                         .session
                         .hooks()
                         .max_permission_request_timeout()
-                        .saturating_add(GUARDIAN_REVIEW_TIMEOUT)
+                        .saturating_add(
+                            ctx.step_context
+                                .turn
+                                .config
+                                .model_provider
+                                .guardian_review_timeout(),
+                        )
                         .saturating_add(REMOTE_NETWORK_POLICY_DECISION_MARGIN);
                     launch.policy_decision_timeout_ms =
                         Some(u64::try_from(timeout.as_millis()).map_err(|_| {

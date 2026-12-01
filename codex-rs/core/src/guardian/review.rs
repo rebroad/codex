@@ -117,12 +117,19 @@ pub(super) async fn guardian_review_session_config(
 ) -> anyhow::Result<GuardianReviewSessionConfig> {
     let turn = context.turn();
     let network_proxy = session.services.network_proxy.load_full();
-    let live_network_config = match network_proxy.as_ref() {
-        Some(network_proxy) => Some(network_proxy.proxy().current_cfg().await?),
-        None => None,
+    let live_network_config = async {
+        match network_proxy.as_ref() {
+            Some(network_proxy) => {
+                Ok::<_, anyhow::Error>(Some(network_proxy.proxy().current_cfg().await?))
+            }
+            None => Ok(None),
+        }
     };
-    let (review_model, guardian_model_info) =
-        super::reviewer_config::resolve_review_model(session, context).await;
+    let (live_network_config, (review_model, guardian_model_info)) = tokio::join!(
+        live_network_config,
+        super::reviewer_config::resolve_review_model(session, context),
+    );
+    let live_network_config = live_network_config?;
     let reviewer_config = session
         .services
         .thread_extension_data
@@ -195,6 +202,11 @@ async fn run_guardian_review_session_before_deadline(
             GuardianReviewAnalyticsResult::without_session(),
         );
     };
+    let _config_timer = session
+        .services
+        .session_telemetry
+        .start_timer("codex.guardian.review_config.duration_ms", &[])
+        .ok();
     let session_config = match guardian_review_session_config(session.as_ref(), &context).await {
         Ok(session_config) => session_config,
         Err(err) => {
@@ -204,6 +216,12 @@ async fn run_guardian_review_session_before_deadline(
             );
         }
     };
+    drop(_config_timer);
+    let _session_timer = session
+        .services
+        .session_telemetry
+        .start_timer("codex.guardian.review_session.duration_ms", &[])
+        .ok();
     let (session_outcome, session_analytics_result) =
         Box::pin(super::review_session::run_guardian_review_session(
             pool,
@@ -226,6 +244,7 @@ async fn run_guardian_review_session_before_deadline(
             },
         ))
         .await;
+    drop(_session_timer);
 
     (session_outcome.into(), session_analytics_result)
 }

@@ -530,6 +530,11 @@ impl Session {
         action: ApprovalAction,
         ctx: &ApprovalContext,
     ) -> ApprovalResolution {
+        let _routing_timer = self
+            .services
+            .session_telemetry
+            .start_timer("codex.guardian.routing.duration_ms", &[])
+            .ok();
         let reviewer = if ctx.strict_auto_review {
             ApprovalReviewer::Guardian
         } else if let ApprovalAction::McpToolCall {
@@ -549,6 +554,7 @@ impl Session {
             ApprovalReviewer::for_policy(ctx.review_context.approval_policy, reviewer)
         };
 
+        drop(_routing_timer);
         match reviewer {
             ApprovalReviewer::Guardian => {
                 match self.request_guardian_approval(action.clone(), ctx).await {
@@ -574,6 +580,11 @@ impl Session {
         action: ApprovalAction,
         ctx: &ApprovalContext,
     ) -> Option<ReviewDecision> {
+        let _dispatch_timer = self
+            .services
+            .session_telemetry
+            .start_timer("codex.guardian.dispatch.duration_ms", &[])
+            .ok();
         let mut context = ctx.review_context.clone();
         if let ApprovalAction::McpToolCall {
             approval_policy,
@@ -626,6 +637,7 @@ impl Session {
             external_cancel: ctx.cancellation_token.clone(),
             require_synchronous_review: false,
         };
+        drop(_dispatch_timer);
         if ctx.cancellation_token.is_some() {
             spawn_approval_decision(
                 Arc::clone(self),

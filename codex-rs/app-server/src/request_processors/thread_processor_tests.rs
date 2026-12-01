@@ -610,6 +610,7 @@ mod thread_processor_behavior_tests {
             stream_max_retries: None,
             stream_idle_timeout_ms: None,
             structured_generation_timeout_ms: None,
+            guardian_review_timeout_ms: None,
             websocket_connect_timeout_ms: None,
             requires_openai_auth: false,
             supports_websockets: true,

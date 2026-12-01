@@ -64,6 +64,7 @@ pub fn read_managed_residency_requirement() -> Option<ResidencyRequirement> {
 }
 
 const DEFAULT_STREAM_IDLE_TIMEOUT_MS: u64 = 300_000;
+pub const DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS: u64 = 90_000;
 const DEFAULT_STREAM_MAX_RETRIES: u64 = 5;
 const DEFAULT_REQUEST_MAX_RETRIES: u64 = 4;
 const DEFAULT_AWS_CREDENTIAL_EXPORT_TIMEOUT_MS: u64 = 30_000;
@@ -187,6 +188,8 @@ pub struct ModelProviderInfo {
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
     pub structured_generation_timeout_ms: Option<u64>,
+    /// Maximum time in milliseconds for a synchronous Guardian review (default: 90000).
+    pub guardian_review_timeout_ms: Option<u64>,
     /// Maximum time (in milliseconds) to wait for a websocket connection attempt before treating
     /// it as failed.
     pub websocket_connect_timeout_ms: Option<u64>,
@@ -240,6 +243,8 @@ pub struct ModelProviderInfoOverrides {
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
     pub structured_generation_timeout_ms: Option<u64>,
+    /// Maximum time in milliseconds for a synchronous Guardian review (default: 90000).
+    pub guardian_review_timeout_ms: Option<u64>,
     pub websocket_connect_timeout_ms: Option<u64>,
     pub requires_openai_auth: Option<bool>,
     pub supports_websockets: Option<bool>,
@@ -325,6 +330,9 @@ impl ModelProviderInfoOverrides {
         if let Some(value) = self.structured_generation_timeout_ms {
             provider.structured_generation_timeout_ms = Some(value);
         }
+        if let Some(value) = self.guardian_review_timeout_ms {
+            provider.guardian_review_timeout_ms = Some(value);
+        }
         if let Some(value) = self.websocket_connect_timeout_ms {
             provider.websocket_connect_timeout_ms = Some(value);
         }
@@ -379,6 +387,7 @@ impl From<ModelProviderInfo> for ModelProviderInfoOverrides {
             stream_max_retries: provider.stream_max_retries,
             stream_idle_timeout_ms: provider.stream_idle_timeout_ms,
             structured_generation_timeout_ms: provider.structured_generation_timeout_ms,
+            guardian_review_timeout_ms: provider.guardian_review_timeout_ms,
             websocket_connect_timeout_ms: provider.websocket_connect_timeout_ms,
             requires_openai_auth: Some(provider.requires_openai_auth),
             supports_websockets: Some(provider.supports_websockets),
@@ -689,6 +698,14 @@ other non-default provider fields are not supported"
             .min(MAX_STREAM_MAX_RETRIES)
     }
 
+    /// Effective timeout for synchronous Guardian reviews.
+    pub fn guardian_review_timeout(&self) -> Duration {
+        Duration::from_millis(
+            self.guardian_review_timeout_ms
+                .unwrap_or(DEFAULT_GUARDIAN_REVIEW_TIMEOUT_MS),
+        )
+    }
+
     /// Effective idle timeout for streaming responses.
     pub fn stream_idle_timeout(&self) -> Duration {
         self.stream_idle_timeout_ms
@@ -737,6 +754,7 @@ other non-default provider fields are not supported"
             stream_max_retries: None,
             stream_idle_timeout_ms: None,
             structured_generation_timeout_ms: None,
+            guardian_review_timeout_ms: None,
             websocket_connect_timeout_ms: None,
             requires_openai_auth: true,
             supports_websockets: true,
@@ -778,6 +796,7 @@ other non-default provider fields are not supported"
             stream_max_retries: None,
             stream_idle_timeout_ms: None,
             structured_generation_timeout_ms: None,
+            guardian_review_timeout_ms: None,
             websocket_connect_timeout_ms: None,
             requires_openai_auth: false,
             supports_websockets: false,
@@ -976,6 +995,7 @@ pub fn create_oss_provider_with_base_url(base_url: &str, wire_api: WireApi) -> M
         stream_max_retries: None,
         stream_idle_timeout_ms: None,
         structured_generation_timeout_ms: None,
+        guardian_review_timeout_ms: None,
         websocket_connect_timeout_ms: None,
         requires_openai_auth: false,
         supports_websockets: false,

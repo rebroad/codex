@@ -108,6 +108,7 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
         review_id: &str,
         review_reason: GuardianReviewReason,
         deadline: Instant,
+        review_timeout: std::time::Duration,
         cancellation: &CancellationToken,
     ) -> Result<(PreparedApproval, codex_guardian_reviewer::ReviewReport), ReviewDecision> {
         let super::super::runtime::ReviewRuntime {
@@ -134,34 +135,46 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
         } = options;
         let target_item_id = guardian_request_target_item_id(&request).map(str::to_string);
         let assessment_turn_id = guardian_request_turn_id(&request, &turn.sub_id).to_string();
-        let plugin_attribution = match plugin_attribution_override {
-            Some(attribution) => Some(attribution),
-            None if matches!(&request, GuardianApprovalRequest::ExecCommand { .. }) => {
-                let attribution_deadline = std::cmp::min(
-                    deadline,
-                    Instant::now() + GUARDIAN_PLUGIN_ATTRIBUTION_TIMEOUT,
-                );
-                let attribution = tokio::select! {
-                    biased;
-                    _ = cancellation.cancelled() => return Err(ReviewDecision::Abort),
-                    attribution = tokio::time::timeout_at(
-                        attribution_deadline,
-                        plugin_attribution_for_guardian_request(&context, &request),
-                    ) => attribution,
-                };
-                match attribution {
-                    Ok(attribution) => attribution,
-                    Err(_) => {
-                        tracing::warn!(
-                            timeout_ms = GUARDIAN_PLUGIN_ATTRIBUTION_TIMEOUT.as_millis(),
-                            "Guardian plugin attribution timed out"
-                        );
-                        None
+        // Attribution lookup and root snapshot do not depend on each other. Run them
+        // together so a slow plugin lookup does not add a separate wait before snapshot.
+        let plugin_attribution = async {
+            match plugin_attribution_override {
+                Some(attribution) => Some(attribution),
+                None if matches!(&request, GuardianApprovalRequest::ExecCommand { .. }) => {
+                    let attribution_deadline = std::cmp::min(
+                        deadline,
+                        Instant::now() + GUARDIAN_PLUGIN_ATTRIBUTION_TIMEOUT,
+                    );
+                    let attribution = tokio::select! {
+                        biased;
+                        _ = cancellation.cancelled() => return None,
+                        attribution = tokio::time::timeout_at(
+                            attribution_deadline,
+                            plugin_attribution_for_guardian_request(&context, &request),
+                        ) => attribution,
+                    };
+                    match attribution {
+                        Ok(attribution) => attribution,
+                        Err(_) => {
+                            tracing::warn!(
+                                timeout_ms = GUARDIAN_PLUGIN_ATTRIBUTION_TIMEOUT.as_millis(),
+                                "Guardian plugin attribution timed out"
+                            );
+                            None
+                        }
                     }
                 }
+                None => plugin_attribution_for_guardian_request(&context, &request).await,
             }
-            None => plugin_attribution_for_guardian_request(&context, &request).await,
         };
+        let root_snapshot = session
+            .services
+            .agent_control
+            .get_guardian_package(session.thread_id);
+        let (plugin_attribution, root_snapshot) = tokio::join!(plugin_attribution, root_snapshot);
+        if cancellation.is_cancelled() {
+            return Err(ReviewDecision::Abort);
+        }
         let (plugin_id, script_path) = plugin_attribution
             .as_ref()
             .map(PluginCommandAttribution::serialized_fields)
@@ -179,13 +192,10 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
                 action: guardian_assessment_action(&request),
                 review_reason,
                 model_context,
+                review_timeout,
             });
-        let root_history = session
-            .services
-            .agent_control
-            .get_guardian_package(session.thread_id)
-            .await
-            .map(|snapshot| (snapshot.root_thread_id, snapshot.history_reset_version));
+        let root_history =
+            root_snapshot.map(|snapshot| (snapshot.root_thread_id, snapshot.history_reset_version));
         Ok((
             PreparedApproval {
                 formatted_action: format_guardian_action_pretty(&request).ok(),
