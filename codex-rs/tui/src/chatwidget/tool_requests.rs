@@ -78,6 +78,7 @@ impl ChatWidget {
                 Some(permission_request_summary("permission request", reason))
             }
         };
+
         let guardian_command = |action: &GuardianAssessmentAction| match action {
             GuardianAssessmentAction::Command { command, .. } => shlex::split(command)
                 .filter(|command| !command.is_empty())
@@ -95,8 +96,10 @@ impl ChatWidget {
             | GuardianAssessmentAction::RequestPermissions { .. } => None,
         };
 
+        let action_summary = guardian_action_summary(&ev.action);
+
         if ev.status == GuardianAssessmentStatus::InProgress
-            && let Some(detail) = guardian_action_summary(&ev.action)
+            && let Some(detail) = action_summary.clone()
         {
             // In-progress assessments own the live footer state while the
             // review is pending. Parallel reviews are aggregated into one
@@ -151,6 +154,13 @@ impl ChatWidget {
         }
 
         if ev.status == GuardianAssessmentStatus::Approved {
+            if let Some(action_summary) = action_summary {
+                self.add_boxed_history(history_cell::new_guardian_review_decision(
+                    action_summary,
+                    true,
+                    None,
+                ));
+            }
             self.request_redraw();
             return;
         }
@@ -206,49 +216,13 @@ impl ChatWidget {
             return;
         }
         self.review.recent_auto_review_denials.push(ev.clone());
-        let cell = if let Some(command) = guardian_command(&ev.action) {
-            history_cell::new_approval_decision_cell(
-                history_cell::ApprovalDecisionSubject::Command(command),
-                crate::history_cell::ReviewDecision::Denied,
-                history_cell::ApprovalDecisionActor::Guardian,
-            )
-        } else {
-            match &ev.action {
-                GuardianAssessmentAction::WriteStdin { .. } => {
-                    history_cell::new_guardian_denied_action_request(format!(
-                        "codex to {}",
-                        auto_review_denials::action_summary(&ev.action)
-                    ))
-                }
-                GuardianAssessmentAction::ApplyPatch { files, .. } => {
-                    let files = files
-                        .iter()
-                        .map(codex_utils_path_uri::LegacyAppPathString::render_for_ui)
-                        .collect::<Vec<_>>();
-                    history_cell::new_guardian_denied_patch_request(files)
-                }
-                GuardianAssessmentAction::McpToolCall {
-                    server, tool_name, ..
-                } => history_cell::new_guardian_denied_action_request(format!(
-                    "codex to call MCP tool {server}.{tool_name}"
-                )),
-                GuardianAssessmentAction::NetworkAccess { target, .. } => {
-                    history_cell::new_guardian_denied_action_request(format!(
-                        "codex to access {target}"
-                    ))
-                }
-                GuardianAssessmentAction::RequestPermissions { reason, .. } => {
-                    history_cell::new_guardian_denied_action_request(permission_request_summary(
-                        "codex to request permissions",
-                        reason,
-                    ))
-                }
-                GuardianAssessmentAction::Command { .. } => unreachable!(),
-                GuardianAssessmentAction::Execve { .. } => unreachable!(),
-            }
-        };
-
-        self.add_boxed_history(cell);
+        if let Some(action_summary) = action_summary {
+            self.add_boxed_history(history_cell::new_guardian_review_decision(
+                action_summary,
+                false,
+                ev.rationale,
+            ));
+        }
         self.request_redraw();
     }
 

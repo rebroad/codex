@@ -1,0 +1,17 @@
+---
+source: tui/src/chatwidget/tests/guardian.rs
+assertion_line: 481
+expression: normalize_snapshot_paths(term.backend().vt100().screen().contents())
+---
+
+
+
+
+permission request: Need write access for generated report assets.  Yes
+
+• Awaiting AI response (0s • esc to interrupt)
+
+
+› Ask Codex to do anything
+
+  GPT-5.6-Sol default · /tmp/project

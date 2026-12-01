@@ -1,5 +1,7 @@
 ---
 source: tui/src/chatwidget/tests/guardian.rs
+assertion_line: 131
 expression: lines_to_single_string(denial)
 ---
-✗ Request denied for codex to send input to terminal 42: "confirm\n"
+send input to terminal 42: "confirm\n"  No
+  Would confirm a destructive operation.

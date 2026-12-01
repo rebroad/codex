@@ -334,7 +334,7 @@ async fn guardian_denied_exec_renders_warning_and_denied_request() {
 }
 
 #[tokio::test]
-async fn guardian_approved_exec_is_hidden_from_history() {
+async fn guardian_approved_exec_renders_approved_request() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.show_welcome_banner = false;
 
@@ -376,7 +376,10 @@ async fn guardian_approved_exec_is_hidden_from_history() {
     let mut term = crate::custom_terminal::Terminal::with_options(backend).expect("terminal");
     term.set_viewport_area(viewport);
 
-    assert!(drain_insert_history(&mut rx).is_empty());
+    for lines in drain_insert_history_transcript(&mut rx) {
+        crate::insert_history::insert_history_lines(&mut term, lines)
+            .expect("Failed to insert history lines in test");
+    }
 
     term.draw(|f| {
         chat.render(f.area(), f.buffer_mut());
@@ -384,13 +387,13 @@ async fn guardian_approved_exec_is_hidden_from_history() {
     .expect("draw guardian approval history");
 
     assert_chatwidget_snapshot!(
-        "guardian_approved_exec_is_hidden_from_history",
+        "guardian_approved_exec_renders_approved_request",
         normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
 }
 
 #[tokio::test]
-async fn guardian_approved_request_permissions_clears_status_without_history() {
+async fn guardian_approved_request_permissions_clears_status_and_renders_history() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.show_welcome_banner = false;
     let action = GuardianAssessmentAction::RequestPermissions {
@@ -465,7 +468,10 @@ async fn guardian_approved_request_permissions_clears_status_without_history() {
     let mut term = crate::custom_terminal::Terminal::with_options(backend).expect("terminal");
     term.set_viewport_area(viewport);
 
-    assert!(drain_insert_history(&mut rx).is_empty());
+    for lines in drain_insert_history_transcript(&mut rx) {
+        crate::insert_history::insert_history_lines(&mut term, lines)
+            .expect("Failed to insert history lines in test");
+    }
 
     term.draw(|f| {
         chat.render(f.area(), f.buffer_mut());
@@ -473,7 +479,7 @@ async fn guardian_approved_request_permissions_clears_status_without_history() {
     .expect("draw guardian request permissions approval history");
 
     assert_chatwidget_snapshot!(
-        "guardian_approved_request_permissions_clears_status_without_history",
+        "guardian_approved_request_permissions_clears_status_and_renders_history",
         normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
 }

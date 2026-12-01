@@ -279,36 +279,28 @@ impl ApprovalDecisionActor {
     }
 }
 
-pub fn new_guardian_denied_patch_request(files: Vec<String>) -> Box<dyn HistoryCell> {
-    let mut summary = vec![
-        "Request ".into(),
-        "denied".bold(),
-        " for codex to apply ".into(),
-    ];
-    if files.len() == 1 {
-        summary.push("a patch touching ".into());
-        summary.push(Span::from(files[0].clone()).dim());
-    } else {
-        summary.push("a patch touching ".into());
-        summary.push(Span::from(files.len().to_string()).dim());
-        summary.push(" files".into());
+pub(crate) fn new_guardian_review_decision(
+    question: String,
+    approved: bool,
+    rationale: Option<String>,
+) -> Box<dyn HistoryCell> {
+    let mut lines = vec![Line::from(vec![
+        Span::from(question),
+        "  ".into(),
+        if approved {
+            "Yes".green().bold()
+        } else {
+            "No".red().bold()
+        },
+    ])];
+    if !approved
+        && let Some(rationale) = rationale
+            .map(|reason| reason.trim().to_string())
+            .filter(|reason| !reason.is_empty())
+    {
+        lines.push(Line::from(format!("  {rationale}")));
     }
-
-    Box::new(PrefixedWrappedHistoryCell::new(
-        Line::from(summary),
-        "✗ ".red(),
-        "  ",
-    ))
-}
-
-pub fn new_guardian_denied_action_request(summary: String) -> Box<dyn HistoryCell> {
-    let line = Line::from(vec![
-        "Request ".into(),
-        "denied".bold(),
-        " for ".into(),
-        Span::from(summary).dim(),
-    ]);
-    Box::new(PrefixedWrappedHistoryCell::new(line, "✗ ".red(), "  "))
+    Box::new(PlainHistoryCell { lines })
 }
 
 pub fn new_guardian_timed_out_patch_request(files: Vec<String>) -> Box<dyn HistoryCell> {
