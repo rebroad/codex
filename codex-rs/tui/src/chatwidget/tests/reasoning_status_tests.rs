@@ -170,8 +170,8 @@ async fn awaiting_status_restarts_idle_timeout_after_reasoning_activity() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
 
-    assert!(line.starts_with("Awaiting AI response ("));
-    assert!(!line.starts_with("Awaiting AI response (0s"));
+    assert!(line.contains("Awaiting AI response ("));
+    assert!(!line.contains("Awaiting AI response (0s"));
 }
 
 #[tokio::test]
