@@ -311,7 +311,7 @@ impl StatusIndicator<'_> {
         {
             spans.push("(".dim());
             if let Some(poll_prefix) = poll_prefix.as_deref() {
-                spans.push(poll_prefix.dim());
+                spans.push(poll_prefix.to_string().dim());
             }
             if let Some(duration) = displayed_duration {
                 spans.push(format!("{} • ", fmt_elapsed_compact(duration.as_secs())).dim());
