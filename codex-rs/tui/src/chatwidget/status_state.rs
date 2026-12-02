@@ -86,7 +86,7 @@ impl PendingGuardianReviewStatus {
                 .entries
                 .iter()
                 .take(3)
-                .map(|entry| format!("• {}", entry.detail))
+                .map(|entry| format!("• {}", entry.detail.replace('\n', "\n  ")))
                 .collect::<Vec<_>>();
             let remaining = self.entries.len().saturating_sub(3);
             if remaining > 0 {
@@ -100,11 +100,10 @@ impl PendingGuardianReviewStatus {
         } else {
             format!("Reviewing {} approval requests", self.entries.len())
         };
-        let details_max_lines = if self.entries.len() == 1 { 1 } else { 4 };
         Some(StatusIndicatorState {
             header,
             details: Some(details),
-            details_max_lines,
+            details_max_lines: 4,
         })
     }
 }

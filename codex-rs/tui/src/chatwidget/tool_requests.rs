@@ -31,8 +31,8 @@ impl ChatWidget {
     /// In-progress assessments temporarily own the live status footer so the
     /// user can see what is being reviewed, including parallel review
     /// aggregation. Terminal assessments clear or update that footer state and
-    /// render denied or timed-out decisions in history. Approved assessments
-    /// silently complete after updating the footer.
+    /// render the decision in history. Denials include the review rationale,
+    /// while timeouts use timeout-specific history.
     pub(super) fn on_guardian_assessment(&mut self, ev: GuardianAssessmentEvent) {
         let permission_request_summary = |subject: &str, reason: &Option<String>| {
             reason
@@ -47,14 +47,16 @@ impl ChatWidget {
                 command,
                 justification,
                 ..
-            } => Some(
-                justification
+            } => {
+                let question = justification
                     .as_deref()
                     .map(str::trim)
                     .filter(|justification| !justification.is_empty())
-                    .unwrap_or(command)
-                    .to_string(),
-            ),
+                    .map(|question| format!("Reason: {question}"));
+                let command = crate::exec_command::split_command_string(command);
+                let command = crate::exec_command::strip_bash_lc_and_escape(&command);
+                Some((question, (!command.is_empty()).then_some(command)))
+            }
             GuardianAssessmentAction::Execve { program, argv, .. } => {
                 let command = if argv.is_empty() {
                     vec![program.clone()]
@@ -64,17 +66,21 @@ impl ChatWidget {
                 shlex::try_join(command.iter().map(String::as_str))
                     .ok()
                     .or_else(|| Some(command.join(" ")))
+                    .map(|command| (None, (!command.is_empty()).then_some(command)))
             }
             GuardianAssessmentAction::WriteStdin { .. } => {
-                Some(auto_review_denials::action_summary(action))
+                Some((Some(auto_review_denials::action_summary(action)), None))
             }
-            GuardianAssessmentAction::ApplyPatch { files, .. } => Some(if files.len() == 1 {
-                format!("apply_patch touching {}", files[0].render_for_ui())
-            } else {
-                format!("apply_patch touching {} files", files.len())
-            }),
+            GuardianAssessmentAction::ApplyPatch { files, .. } => Some((
+                Some(if files.len() == 1 {
+                    format!("apply_patch touching {}", files[0].render_for_ui())
+                } else {
+                    format!("apply_patch touching {} files", files.len())
+                }),
+                None,
+            )),
             GuardianAssessmentAction::NetworkAccess { target, .. } => {
-                Some(format!("network access to {target}"))
+                Some((Some(format!("network access to {target}")), None))
             }
             GuardianAssessmentAction::McpToolCall {
                 server,
@@ -83,11 +89,12 @@ impl ChatWidget {
                 ..
             } => {
                 let label = connector_name.as_deref().unwrap_or(server.as_str());
-                Some(format!("MCP {tool_name} on {label}"))
+                Some((Some(format!("MCP {tool_name} on {label}")), None))
             }
-            GuardianAssessmentAction::RequestPermissions { reason, .. } => {
-                Some(permission_request_summary("permission request", reason))
-            }
+            GuardianAssessmentAction::RequestPermissions { reason, .. } => Some((
+                Some(permission_request_summary("permission request", reason)),
+                None,
+            )),
         };
 
         let guardian_command = |action: &GuardianAssessmentAction| match action {
@@ -110,7 +117,7 @@ impl ChatWidget {
         let action_summary = guardian_action_summary(&ev.action);
 
         if ev.status == GuardianAssessmentStatus::InProgress
-            && let Some(detail) = action_summary.clone()
+            && let Some((question, command)) = action_summary.as_ref()
         {
             // In-progress assessments own the live footer state while the
             // review is pending. Parallel reviews are aggregated into one
@@ -118,9 +125,13 @@ impl ChatWidget {
             self.bottom_pane.ensure_status_indicator();
             self.bottom_pane
                 .set_interrupt_hint_visible(/*visible*/ true);
+            let mut details = question.iter().cloned().collect::<Vec<_>>();
+            if let Some(command) = command {
+                details.push(format!("$ {command}"));
+            }
             self.status_state
                 .pending_guardian_review_status
-                .start_or_update(ev.id.clone(), detail);
+                .start_or_update(ev.id.clone(), details.join("\n"));
             if let Some(status) = self
                 .status_state
                 .pending_guardian_review_status
@@ -165,11 +176,9 @@ impl ChatWidget {
         }
 
         if ev.status == GuardianAssessmentStatus::Approved {
-            if let Some(action_summary) = action_summary {
+            if let Some((question, command)) = action_summary {
                 self.add_boxed_history(history_cell::new_guardian_review_decision(
-                    action_summary,
-                    true,
-                    None,
+                    question, command, true, None,
                 ));
             }
             self.request_redraw();
@@ -227,9 +236,10 @@ impl ChatWidget {
             return;
         }
         self.review.recent_auto_review_denials.push(ev.clone());
-        if let Some(action_summary) = action_summary {
+        if let Some((question, command)) = action_summary {
             self.add_boxed_history(history_cell::new_guardian_review_decision(
-                action_summary,
+                question,
+                command,
                 false,
                 ev.rationale,
             ));

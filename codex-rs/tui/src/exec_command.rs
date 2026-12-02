@@ -16,6 +16,15 @@ pub(crate) fn strip_bash_lc_and_escape(command: &[String]) -> String {
     escape_command(command)
 }
 
+pub(crate) fn exec_command_header_lines(command: &[String]) -> Vec<ratatui::text::Line<'static>> {
+    let full_cmd = strip_bash_lc_and_escape(command);
+    let mut lines = crate::render::highlight::highlight_bash_to_lines(&full_cmd);
+    if let Some(first) = lines.first_mut() {
+        first.spans.insert(0, ratatui::text::Span::from("$ "));
+    }
+    lines
+}
+
 pub(crate) fn split_command_string(command: &str) -> Vec<String> {
     let Some(parts) = shlex::split(command) else {
         return vec![command.to_string()];

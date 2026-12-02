@@ -26,6 +26,7 @@ use crate::bottom_pane::list_selection_view::SelectionItem;
 use crate::bottom_pane::list_selection_view::SelectionViewParams;
 use crate::bottom_pane::popup_consts::accept_cancel_hint_line;
 use crate::diff_model::FileChange;
+use crate::exec_command::exec_command_header_lines;
 use crate::exec_command::strip_bash_lc_and_escape;
 use crate::history_cell;
 use crate::history_cell::ReviewDecision;
@@ -35,7 +36,6 @@ use crate::key_hint::KeyBindingListExt;
 use crate::keymap::ApprovalKeymap;
 use crate::keymap::ListAction;
 use crate::keymap::ListKeymap;
-use crate::render::highlight::highlight_bash_to_lines;
 use crate::render::renderable::ColumnRenderable;
 use crate::render::renderable::Renderable;
 use codex_app_server_protocol::AdditionalPermissionProfile;
@@ -65,7 +65,6 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::text::Span;
 use ratatui::widgets::Paragraph;
 use ratatui::widgets::Wrap;
 
@@ -726,13 +725,8 @@ fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
                 let input = request.command.last().map_or("", String::as_str);
                 header.push(vec!["Input: ".into(), format!("{input:?}").into()].into());
             } else {
-                let full_cmd = strip_bash_lc_and_escape(&request.command);
-                let mut full_cmd_lines = highlight_bash_to_lines(&full_cmd);
-                if let Some(first) = full_cmd_lines.first_mut() {
-                    first.spans.insert(0, Span::from("$ "));
-                }
                 if request.network_approval_context.is_none() {
-                    header.extend(full_cmd_lines);
+                    header.extend(exec_command_header_lines(&request.command));
                 }
             }
             Box::new(crate::terminal_hyperlinks::HyperlinkText::new(header))

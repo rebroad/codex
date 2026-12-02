@@ -280,19 +280,29 @@ impl ApprovalDecisionActor {
 }
 
 pub(crate) fn new_guardian_review_decision(
-    question: String,
+    question: Option<String>,
+    command: Option<String>,
     approved: bool,
     rationale: Option<String>,
 ) -> Box<dyn HistoryCell> {
-    let mut lines = vec![Line::from(vec![
-        Span::from(question),
-        "  ".into(),
-        if approved {
-            "Yes".green().bold()
-        } else {
-            "No".red().bold()
-        },
-    ])];
+    let decision = if approved {
+        "Yes".green().bold()
+    } else {
+        "No".red().bold()
+    };
+    let mut lines = question.into_iter().map(Line::from).collect::<Vec<_>>();
+    if let Some(command) = command.filter(|command| !command.is_empty()) {
+        let command = crate::exec_command::split_command_string(&command);
+        let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
+        if let Some(last) = command_lines.last_mut() {
+            last.spans.extend(["  ".into(), decision]);
+        }
+        lines.extend(command_lines);
+    } else if let Some(last) = lines.last_mut() {
+        last.spans.extend(["  ".into(), decision]);
+    } else {
+        lines.push(Line::from(decision));
+    }
     if !approved
         && let Some(rationale) = rationale
             .map(|reason| reason.trim().to_string())
