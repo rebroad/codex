@@ -64,6 +64,27 @@ view, and automatic payload analysis is skipped.
 If the requested port is occupied, `view-rollout` selects the next available
 port and prints the selected port to stderr.
 
+## 1c) Print an `apply_patch` call by rollout ordinal
+
+`codex fork` can already fork at a rollout ordinal and open the TUI:
+
+```bash
+codex fork 01a10124-0804-7d23-9982-884fcc825955 --after-ordinal 750
+```
+
+The fork includes history through ordinal 750. To inspect the patch submitted at
+another ordinal, use the standalone read-only helper:
+
+```bash
+node tools/rollout-inspector/show-patch.js 01a10124-0804-7d23-9982-884fcc825955 --ordinal 418
+```
+
+The target may also be an explicit `.jsonl` or `.jsonl.zst` rollout path. By
+default, session IDs are resolved under `~/.codex/sessions`,
+`~/.codex/archived_sessions`, and `~/.codex/ephemeral_sessions`; use
+`--codex-home <path>` for a different Codex home. The patch is written to
+stdout, so it can also be saved or piped to a diff viewer.
+
 If you already have a path from `grep`/`find`, pass it directly (with or without
 the `.jsonl` suffix):
 
