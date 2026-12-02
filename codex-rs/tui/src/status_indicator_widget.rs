@@ -684,7 +684,7 @@ mod tests {
             ),
         ] {
             w.update_inline_message(background.map(str::to_string));
-            let mut expected = "Awaiting AI response (0s • esc to interrupt)".to_string();
+            let mut expected = "Awaiting AI response (esc to interrupt)".to_string();
             if let Some(background) = background {
                 expected.push_str(&format!(" · {background}"));
             }
