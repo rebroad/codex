@@ -142,6 +142,39 @@ async fn reasoning_status_accepts_bold_text_with_a_plain_suffix() {
 }
 
 #[tokio::test]
+async fn awaiting_status_restarts_idle_timeout_after_reasoning_activity() {
+    let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.on_task_started();
+    chat.bottom_pane.set_status_waiting(
+        "Awaiting AI response".to_string(),
+        std::time::Duration::ZERO,
+    );
+
+    handle_agent_reasoning_started(&mut chat, "reasoning");
+
+    let status = chat
+        .bottom_pane
+        .status_widget()
+        .expect("awaiting status after reasoning starts");
+    let mut terminal =
+        ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 1)).expect("create terminal");
+    terminal
+        .draw(|frame| {
+            status
+                .with_timer(&crate::status_indicator_widget::StatusTimer::default())
+                .render(frame.area(), frame.buffer_mut());
+        })
+        .expect("render awaiting status");
+    let line = terminal.backend().buffer().content()[..80]
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect::<String>();
+
+    assert!(line.starts_with("Awaiting AI response ("));
+    assert!(!line.starts_with("Awaiting AI response (0s"));
+}
+
+#[tokio::test]
 async fn reasoning_status_tracks_items_and_restores_after_tool_activity() {
     let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.on_task_started();
