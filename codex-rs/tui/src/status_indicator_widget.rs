@@ -274,8 +274,11 @@ impl StatusIndicator<'_> {
             || self.timer.elapsed_at(now),
             |started_at| now.saturating_duration_since(started_at),
         );
-        let displayed_duration = row.waiting_duration_at(now).unwrap_or(elapsed_duration);
-        let pretty_elapsed = fmt_elapsed_compact(displayed_duration.as_secs());
+        let displayed_duration = if row.header == "Awaiting AI response" {
+            row.waiting_duration_at(now)
+        } else {
+            Some(row.waiting_duration_at(now).unwrap_or(elapsed_duration))
+        };
         let progress =
             MotionMode::from_animations_enabled(row.animations_enabled && row.effects.progress);
         let shimmer =
@@ -306,17 +309,28 @@ impl StatusIndicator<'_> {
         if row.show_interrupt_hint
             && let Some(interrupt_binding) = row.interrupt_binding
         {
-            spans.push(
-                format!(
-                    "({}{pretty_elapsed} • ",
-                    poll_prefix.as_deref().unwrap_or("")
-                )
-                .dim(),
-            );
+            spans.push("(".dim());
+            if let Some(poll_prefix) = poll_prefix.as_deref() {
+                spans.push(poll_prefix.dim());
+            }
+            if let Some(duration) = displayed_duration {
+                spans.push(format!("{} • ", fmt_elapsed_compact(duration.as_secs())).dim());
+            }
             spans.extend(interrupt_binding.spans());
             spans.push(" to interrupt)".dim());
         } else {
-            spans.push(format!("({}{pretty_elapsed})", poll_prefix.as_deref().unwrap_or("")).dim());
+            if let Some(duration) = displayed_duration {
+                spans.push(
+                    format!(
+                        "({}{})",
+                        poll_prefix.as_deref().unwrap_or(""),
+                        fmt_elapsed_compact(duration.as_secs())
+                    )
+                    .dim(),
+                );
+            } else if let Some(poll_prefix) = poll_prefix.as_deref() {
+                spans.push(format!("({poll_prefix})").dim());
+            }
         }
         if let Some(message) = &row.inline_message {
             // Keep optional context after elapsed/interrupt text so that core
@@ -489,8 +503,7 @@ mod tests {
         w.set_interrupt_hint_visible(/*visible*/ false);
 
         // Freeze time-dependent rendering (elapsed + spinner) to keep the snapshot stable.
-        let mut timer = StatusTimer::default();
-        timer.pause_at(timer.last_resume_at);
+        let timer = StatusTimer::default();
 
         // Prefix is 4 columns, so a width of 30 yields a content width of 26: one column
         // short of fitting the whole phrase (27 cols), forcing exactly one wrap without ellipsis.
@@ -523,7 +536,18 @@ mod tests {
             .map(ratatui::buffer::Cell::symbol)
             .collect::<String>();
 
-        assert!(line.starts_with("Awaiting AI response (0s • esc to interrupt)"));
+        assert!(line.starts_with("Awaiting AI response (esc to interrupt)"));
+
+        let future_line = StatusIndicator {
+            row: &w,
+            timer: &timer,
+        }
+        .lines_at(80, timer.last_resume_at + Duration::from_secs(65))
+        .into_iter()
+        .flat_map(|line| line.spans)
+        .map(|span| span.content.into_owned())
+        .collect::<String>();
+        assert!(future_line.starts_with("Awaiting AI response (esc to interrupt)"));
     }
 
     #[test]
