@@ -86,6 +86,15 @@ async function resolveRolloutFile(target, codexHome) {
   return findRolloutFile(path.basename(target).replace(/\.jsonl(?:\.zst)?$/, ""), codexHome);
 }
 
+function colorizePatch(patch) {
+  if (!process.stdout.isTTY || process.env.NO_COLOR !== undefined) return patch;
+  const reset = "\x1b[0m";
+  return patch.replace(/^(\+{1}(?!\+).*|-(?!-).*)$/gm, (line) => {
+    const color = line.startsWith("+") ? "32" : "31";
+    return `\x1b[${color}m${line}${reset}`;
+  });
+}
+
 function extractPatch(record) {
   const payload = record?.payload ?? {};
   if (payload.type === "custom_tool_call" && payload.name === "apply_patch") {
@@ -162,7 +171,8 @@ async function main() {
     throw new Error(`ordinal ${args.ordinal} is ${record.type}/${payload.type ?? "unknown"} (${payload.name ?? "unnamed"}), not a recognizable apply_patch call`);
   }
   console.error(`${filePath} :: ordinal ${args.ordinal}`);
-  process.stdout.write(patch.endsWith("\n") ? patch : `${patch}\n`);
+  const output = patch.endsWith("\n") ? patch : `${patch}\n`;
+  process.stdout.write(colorizePatch(output));
 }
 
 main().catch((error) => {
