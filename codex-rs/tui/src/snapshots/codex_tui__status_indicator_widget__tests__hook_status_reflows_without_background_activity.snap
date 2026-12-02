@@ -2,20 +2,20 @@
 source: tui/src/status_indicator_widget.rs
 expression: "frames.join(\"\\n\")"
 ---
-74 columns:
-"Awaiting AI response (0s • esc to interrupt) · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(57, " "), (59, " "), (61, " "), (64, " "), (66, " ")]
-"  └ existing details                                                      "
+69 columns:
+"Awaiting AI response (esc to interrupt) · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(52, " "), (54, " "), (56, " "), (59, " "), (61, " ")]
+"  └ existing details                                                 "
 
-73 columns:
-"Awaiting AI response (0s • esc to interrupt)                             "
-"  └ checking 日本語 ｶﾞﾊﾟ policy                                          " Hidden by multi-width symbols: [(14, " "), (16, " "), (18, " "), (21, " "), (23, " ")]
-"  └ existing details                                                     "
+68 columns:
+"Awaiting AI response (esc to interrupt)                             "
+"  └ checking 日本語 ｶﾞﾊﾟ policy                                     " Hidden by multi-width symbols: [(14, " "), (16, " "), (18, " "), (21, " "), (23, " ")]
+"  └ existing details                                                "
 
 24 columns:
-"Awaiting AI response (0…"
+"Awaiting AI response (e…"
 "  └ checking 日本語 ｶﾞ… " Hidden by multi-width symbols: [(14, " "), (16, " "), (18, " "), (21, " ")]
 "  └ existing details    "
 
-74 columns:
-"Awaiting AI response (0s • esc to interrupt) · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(57, " "), (59, " "), (61, " "), (64, " "), (66, " ")]
-"  └ existing details                                                      "
+69 columns:
+"Awaiting AI response (esc to interrupt) · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(52, " "), (54, " "), (56, " "), (59, " "), (61, " ")]
+"  └ existing details                                                 "
