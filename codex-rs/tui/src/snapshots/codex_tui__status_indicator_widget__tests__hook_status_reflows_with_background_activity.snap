@@ -4,7 +4,7 @@ expression: "frames.join(\"\\n\")"
 ---
 132 columns:
 "Awaiting AI response (esc to interrupt) · 1 background terminal running · /ps to view · /stop to close · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(115, " "), (117, " "), (119, " "), (122, " "), (124, " ")]
-"  └ existing details                                                                                                                     "
+"  └ existing details                                                                                                                "
 
 131 columns:
 "Awaiting AI response (esc to interrupt) · 1 background terminal running · /ps to view · /stop to close                             "
@@ -18,4 +18,4 @@ expression: "frames.join(\"\\n\")"
 
 132 columns:
 "Awaiting AI response (esc to interrupt) · 1 background terminal running · /ps to view · /stop to close · checking 日本語 ｶﾞﾊﾟ policy" Hidden by multi-width symbols: [(115, " "), (117, " "), (119, " "), (122, " "), (124, " ")]
-"  └ existing details                                                                                                                     "
+"  └ existing details                                                                                                                "
