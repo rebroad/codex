@@ -35,9 +35,12 @@ pub(crate) async fn start_recovery(
     .await
     .map_err(io::Error::other)?;
     let candidates = match candidates {
-        Ok(candidates) => candidates,
+        Ok(candidates) => {
+            tracing::info!(path = %path.display(), loaded_threads = candidates.loaded.len(), interrupted_turns = candidates.interrupted.len(), "loaded daemon handoff snapshot");
+            candidates
+        }
         Err(err) if err.kind() == io::ErrorKind::InvalidData => {
-            tracing::warn!("discarding invalid daemon recovery snapshot: {err}");
+            tracing::warn!(path = %path.display(), %err, "discarding invalid daemon recovery snapshot");
             match tokio::fs::remove_file(&path).await {
                 Ok(()) => {}
                 Err(remove_err) if remove_err.kind() == io::ErrorKind::NotFound => {}
@@ -45,14 +48,20 @@ pub(crate) async fn start_recovery(
             }
             RecoverySnapshot::default()
         }
-        Err(err) => return Err(err),
+        Err(err) => {
+            tracing::error!(path = %path.display(), %err, "failed to read daemon handoff snapshot");
+            return Err(err);
+        }
     };
     Ok(tokio::spawn(async move {
+        tracing::info!("starting daemon handoff recovery");
         processor.restore_daemon_threads(candidates).await;
         if let Err(err) = std::fs::remove_file(&path)
             && err.kind() != io::ErrorKind::NotFound
         {
-            tracing::warn!("failed to clear restored daemon recovery snapshot: {err}");
+            tracing::warn!(path = %path.display(), %err, "failed to clear restored daemon recovery snapshot");
+        } else {
+            tracing::info!(path = %path.display(), "consumed daemon handoff snapshot after recovery pass");
         }
     }))
 }

@@ -134,6 +134,7 @@ impl ThreadRequestProcessor {
         // The atomic file is the ownership transfer point: no old turn is stopped
         // before the replacement has enough information to recover it.
         info!(
+            path = %recovery_file.display(),
             loaded_threads = snapshot.loaded.len(),
             interrupted_turns = snapshot.interrupted.len(),
             "persisting daemon handoff snapshot"

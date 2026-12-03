@@ -786,6 +786,11 @@ impl MessageProcessor {
         &self,
         snapshot: codex_app_server_transport::daemon_recovery::RecoverySnapshot,
     ) {
+        tracing::info!(
+            loaded_threads = snapshot.loaded.len(),
+            interrupted_turns = snapshot.interrupted.len(),
+            "restoring daemon handoff threads"
+        );
         let mut remaining = snapshot.loaded.clone();
         let mut ordered = Vec::with_capacity(remaining.len());
         while !remaining.is_empty() {
@@ -813,7 +818,9 @@ impl MessageProcessor {
         // still absent from the replacement runtime.
         let mut restored = HashSet::new();
         for thread_id in &ordered {
+            tracing::info!(%thread_id, "resuming thread from daemon handoff");
             let Ok(_permit) = self.turn_admission.admit() else {
+                tracing::warn!(%thread_id, "daemon handoff resume stopped because turn admission is closed");
                 break;
             };
             if let Err(err) = self
@@ -831,8 +838,9 @@ impl MessageProcessor {
                 )
                 .await
             {
-                tracing::warn!(code = err.code, "failed to restore saved daemon thread");
+                tracing::warn!(%thread_id, code = err.code, %err, "failed to resume thread from daemon handoff");
             } else {
+                tracing::info!(%thread_id, "resumed thread from daemon handoff");
                 restored.insert(thread_id.clone());
             }
         }
@@ -850,11 +858,17 @@ impl MessageProcessor {
                     .map(|saved| (thread_id, saved))
             })
             .collect::<Vec<_>>();
+        tracing::info!(
+            restored_threads = restored.len(),
+            continuations = continuations.len(),
+            "starting recovered daemon turn continuations"
+        );
         join_all(continuations.iter().map(|(thread_id, saved)| {
             self.thread_processor
                 .continue_daemon_turn(thread_id, saved.clone())
         }))
         .await;
+        tracing::info!("daemon handoff recovery pass completed");
     }
 
     pub(crate) async fn send_initialize_notifications_to_connection(
