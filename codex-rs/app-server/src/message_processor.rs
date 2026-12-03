@@ -784,8 +784,15 @@ impl MessageProcessor {
 
     pub(crate) async fn restore_daemon_threads(
         &self,
-        snapshot: codex_app_server_transport::daemon_recovery::RecoverySnapshot,
+        mut snapshot: codex_app_server_transport::daemon_recovery::RecoverySnapshot,
     ) -> codex_app_server_transport::daemon_recovery::RecoverySnapshot {
+        for thread_id in snapshot.loaded.clone() {
+            if ThreadId::from_string(&thread_id).is_err() {
+                tracing::warn!(%thread_id, "discarding invalid thread id from daemon handoff");
+                snapshot.loaded.remove(&thread_id);
+                snapshot.interrupted.remove(&thread_id);
+            }
+        }
         tracing::info!(
             loaded_threads = snapshot.loaded.len(),
             interrupted_turns = snapshot.interrupted.len(),
