@@ -1,3 +1,4 @@
+Make up-arrow when a messages is queued, unqueue the message so we can edit it.
 Title generation prompt still sends more tools to the model than are needed for this task.
 sometimes `/status` reports 100% left for the context window (after a resume) when it is NOT true. fix this!
 timestamp the warnings in the TUI
