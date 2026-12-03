@@ -274,7 +274,10 @@ impl StatusIndicator<'_> {
             || self.timer.elapsed_at(now),
             |started_at| now.saturating_duration_since(started_at),
         );
-        let displayed_duration = if row.header == "Awaiting AI response" {
+        let displayed_duration = if matches!(
+            row.header.as_str(),
+            "Awaiting AI response" | "Recving AI response"
+        ) {
             row.waiting_duration_at(now)
         } else {
             Some(row.waiting_duration_at(now).unwrap_or(elapsed_duration))
@@ -382,11 +385,11 @@ impl StatusIndicator<'_> {
         if self.row.animations_enabled
             || self.timer.display_started_at.is_some()
             || self.row.waiting_duration.is_some()
-            || self.row.header == "Streaming AI response"
+            || self.row.header == "Recving AI response"
         {
             let interval_ms = if self.row.waiting_duration.is_some() {
                 200
-            } else if self.row.header == "Streaming AI response" {
+            } else if self.row.header == "Recving AI response" {
                 1_000
             } else if self.row.animations_enabled
                 && (self.row.effects.progress || self.row.effects.shimmer)

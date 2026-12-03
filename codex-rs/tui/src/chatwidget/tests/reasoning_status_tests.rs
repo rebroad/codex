@@ -56,7 +56,7 @@ async fn visible_response_stream_hides_duplicate_receive_details() {
     assert_eq!(chat.status_state.response_receive.bytes_received, 7);
     assert_eq!(
         chat.status_state.current_status.header,
-        "Streaming AI response"
+        "Recving AI response"
     );
     assert_eq!(chat.status_state.current_status.details.as_deref(), None);
 
@@ -93,7 +93,7 @@ async fn receive_details_show_when_no_answer_text_is_visible() {
     chat.status_state.response_receive.bytes_received = 7;
     chat.status_state.response_receive.last_received_at = Some(std::time::Instant::now());
     chat.set_status(
-        String::from("Streaming AI response"),
+        String::from("Recving AI response"),
         None,
         crate::status_indicator_widget::StatusDetailsCapitalization::Preserve,
         crate::status_indicator_widget::STATUS_DETAILS_DEFAULT_MAX_LINES,
@@ -142,7 +142,7 @@ async fn reasoning_status_accepts_bold_text_with_a_plain_suffix() {
 }
 
 #[tokio::test]
-async fn awaiting_status_restarts_idle_timeout_after_reasoning_activity() {
+async fn receiving_status_restarts_idle_timeout_after_reasoning_activity() {
     let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.on_task_started();
     chat.bottom_pane.set_status_waiting(
@@ -155,7 +155,7 @@ async fn awaiting_status_restarts_idle_timeout_after_reasoning_activity() {
     let status = chat
         .bottom_pane
         .status_widget()
-        .expect("awaiting status after reasoning starts");
+        .expect("receiving status after reasoning starts");
     let mut terminal =
         ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 1)).expect("create terminal");
     terminal
@@ -170,8 +170,8 @@ async fn awaiting_status_restarts_idle_timeout_after_reasoning_activity() {
         .map(ratatui::buffer::Cell::symbol)
         .collect::<String>();
 
-    assert!(line.contains("Awaiting AI response ("));
-    assert!(!line.contains("Awaiting AI response (0s"));
+    assert!(line.contains("Recving AI response ("));
+    assert!(!line.contains("Recving AI response (0s"));
 }
 
 #[tokio::test]

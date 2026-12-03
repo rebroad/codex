@@ -57,7 +57,7 @@ impl ChatWidget {
             || self.status_state.current_status.is_guardian_review()
         {
             self.status_state.terminal_title_status_kind = TerminalTitleStatusKind::Working;
-            self.set_awaiting_model_response();
+            self.set_receiving_model_response();
         }
     }
 
@@ -75,7 +75,7 @@ impl ChatWidget {
     }
 
     pub(super) fn refresh_response_receive_details(&mut self, now: Instant) {
-        if self.status_state.current_status.header != "Streaming AI response"
+        if self.status_state.current_status.header != "Recving AI response"
             || self.status_state.response_receive.answer_visible
             || self.has_active_stream_tail()
         {
@@ -91,7 +91,7 @@ impl ChatWidget {
         );
         if self.status_state.current_status.details.as_deref() != Some(&details) {
             self.set_status(
-                String::from("Streaming AI response"),
+                String::from("Recving AI response"),
                 Some(details),
                 StatusDetailsCapitalization::Preserve,
                 STATUS_DETAILS_DEFAULT_MAX_LINES,
@@ -252,12 +252,7 @@ impl ChatWidget {
         if should_update_status {
             self.bottom_pane.ensure_status_indicator();
             self.status_state.terminal_title_status_kind = TerminalTitleStatusKind::Working;
-            self.set_status(
-                String::from("Streaming AI response"),
-                None,
-                StatusDetailsCapitalization::Preserve,
-                STATUS_DETAILS_DEFAULT_MAX_LINES,
-            );
+            self.set_receiving_model_response();
         }
         let answer_changed = self.handle_streaming_delta(delta);
         let answer_visible = answer_changed || self.has_active_stream_tail();
@@ -282,7 +277,7 @@ impl ChatWidget {
                 self.status_state.response_receive.bytes_received
             );
             self.set_status(
-                String::from("Streaming AI response"),
+                String::from("Recving AI response"),
                 Some(details),
                 StatusDetailsCapitalization::Preserve,
                 STATUS_DETAILS_DEFAULT_MAX_LINES,
@@ -571,7 +566,7 @@ impl ChatWidget {
             && self.mcp_startup_status.is_none()
             && matches!(
                 self.status_state.current_status.header.as_str(),
-                "Streaming AI response" | "Running command"
+                "Recving AI response" | "Running command"
             )
         {
             self.set_awaiting_model_response();
@@ -611,7 +606,7 @@ impl ChatWidget {
             now,
         );
         for cell in outcome.cells {
-            if self.status_state.current_status.header != "Streaming AI response" {
+            if self.status_state.current_status.header != "Recving AI response" {
                 self.bottom_pane.hide_status_indicator();
             }
             self.add_boxed_history(cell);
@@ -731,7 +726,7 @@ impl ChatWidget {
                 return self.clear_active_stream_tail();
             }
 
-            if self.status_state.current_status.header != "Streaming AI response" {
+            if self.status_state.current_status.header != "Recving AI response" {
                 self.bottom_pane.hide_status_indicator();
             }
             let cell = history_cell::StreamingAgentTailCell::new(

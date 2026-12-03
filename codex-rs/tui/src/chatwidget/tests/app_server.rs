@@ -1904,7 +1904,7 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
 
     assert_eq!(
         chat.status_state.current_status.header,
-        "Streaming AI response"
+        "Recving AI response"
     );
     assert_eq!(chat.status_state.current_status.details.as_deref(), None);
     assert!(chat.status_state.retry_status_header.is_none());
@@ -1912,7 +1912,7 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
         chat.bottom_pane
             .status_widget()
             .map(|status| status.header()),
-        Some("Streaming AI response")
+        Some("Recving AI response")
     );
     assert!(chat.active_cell_is_stream_tail());
 }

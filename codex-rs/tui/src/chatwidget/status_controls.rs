@@ -14,6 +14,13 @@ impl ChatWidget {
         );
     }
 
+    pub(super) fn set_receiving_model_response(&mut self) {
+        self.set_waiting_status(
+            "Recving AI response",
+            Some(self.config.model_provider.stream_idle_timeout()),
+        );
+    }
+
     pub(super) fn set_waiting_status(&mut self, header: &str, duration: Option<Duration>) {
         if self.status_state.compaction.is_some() && self.status_state.retry_status_header.is_none()
         {

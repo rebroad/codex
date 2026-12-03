@@ -897,7 +897,7 @@ async fn final_worked_for_uses_cumulative_turn_duration_snapshot() {
         assert!(chat.bottom_pane.status_indicator_visible());
         assert_eq!(
             chat.bottom_pane.status_widget().unwrap().header(),
-            "Streaming AI response"
+            "Recving AI response"
         );
         assert_eq!(chat.bottom_pane.status_widget().unwrap().details(), None);
 

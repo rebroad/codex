@@ -38,7 +38,7 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
     assert!(chat.bottom_pane.status_indicator_visible());
     assert_eq!(
         chat.bottom_pane.status_widget().unwrap().header(),
-        "Streaming AI response"
+        "Recving AI response"
     );
     assert_eq!(chat.bottom_pane.status_widget().unwrap().details(), None);
     chat.handle_server_notification(compaction_started("compact-1"), /*replay_kind*/ None);
