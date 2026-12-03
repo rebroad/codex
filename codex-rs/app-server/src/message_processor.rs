@@ -854,16 +854,17 @@ impl MessageProcessor {
             } else {
                 tracing::info!(target: "codex_app_server::daemon_thread_recovery", %thread_id, "resumed thread from daemon handoff");
                 restored.insert(thread_id.clone());
-                if let Some(processes) = snapshot.background_processes.get(&thread_id) {
+                if let Some(processes) = snapshot.background_processes.remove(thread_id) {
                     if let Err(error) = self
                         .thread_processor
-                        .reattach_daemon_background_processes(&thread_id, processes)
+                        .reattach_daemon_background_processes(thread_id, &processes)
                         .await
                     {
                         tracing::warn!(target: "codex_app_server::daemon_thread_recovery", %thread_id, %error, "failed to restore background processes from daemon handoff");
                         resume_failed = true;
-                    } else {
-                        snapshot.background_processes.remove(&thread_id);
+                        snapshot
+                            .background_processes
+                            .insert(thread_id.clone(), processes);
                     }
                 }
             }
