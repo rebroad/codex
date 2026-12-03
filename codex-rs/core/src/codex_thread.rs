@@ -1073,6 +1073,17 @@ impl CodexThread {
             .await
     }
 
+    /// Captures live executor processes so a replacement app-server can restore `/ps` access.
+    pub async fn snapshot_handoff_executor_processes(
+        &self,
+    ) -> Result<Vec<codex_protocol::turn_input::SuspendedExecutorProcess>, String> {
+        self.session
+            .services
+            .unified_exec_manager
+            .snapshot_handoff_processes()
+            .await
+    }
+
     pub async fn terminate_background_terminal(&self, process_id: i32) -> bool {
         self.session.terminate_background_terminal(process_id).await
     }

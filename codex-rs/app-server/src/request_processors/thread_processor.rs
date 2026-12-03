@@ -605,6 +605,25 @@ impl ThreadRequestProcessor {
         Ok(None)
     }
 
+    pub(crate) async fn reattach_daemon_background_processes(
+        &self,
+        thread_id: &str,
+        processes: &[codex_protocol::turn_input::SuspendedExecutorProcess],
+    ) -> Result<(), String> {
+        let thread_id = ThreadId::from_string(thread_id)
+            .map_err(|err| format!("invalid thread id for background process handoff: {err}"))?;
+        let thread = self
+            .thread_manager
+            .get_thread(thread_id)
+            .await
+            .map_err(|err| {
+                format!("failed to load thread for background process handoff: {err}")
+            })?;
+        thread
+            .reattach_suspended_executor_processes(processes)
+            .await
+    }
+
     pub(crate) async fn thread_fork(
         &self,
         request_id: ConnectionRequestId,

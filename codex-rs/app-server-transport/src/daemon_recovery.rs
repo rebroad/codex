@@ -9,11 +9,19 @@ use codex_utils_path::write_atomically;
 use serde::Deserialize;
 use serde::Serialize;
 
+#[cfg(test)]
+#[path = "daemon_recovery_tests.rs"]
+mod tests;
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct RecoverySnapshot {
     #[serde(skip)]
     pub loaded: BTreeSet<String>,
     pub interrupted: BTreeMap<String, InterruptedTurn>,
+    /// Running executor processes owned by loaded threads without an interrupted turn.
+    #[serde(default)]
+    pub background_processes:
+        BTreeMap<String, Vec<codex_protocol::turn_input::SuspendedExecutorProcess>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -53,6 +61,9 @@ pub fn read_snapshot(path: &Path) -> io::Result<RecoverySnapshot> {
         }
     });
     snapshot.interrupted.retain(|id, _| loaded.contains(id));
+    snapshot
+        .background_processes
+        .retain(|id, _| loaded.contains(id));
     snapshot.loaded = loaded;
     Ok(snapshot)
 }
@@ -73,7 +84,7 @@ pub fn write_candidates(path: &Path, candidates: &BTreeSet<String>) -> io::Resul
 
 pub fn write_snapshot(path: &Path, snapshot: &RecoverySnapshot) -> io::Result<()> {
     let mut saved = snapshot.loaded.clone();
-    if !snapshot.interrupted.is_empty() {
+    if !snapshot.interrupted.is_empty() || !snapshot.background_processes.is_empty() {
         saved.insert(format!(
             "{INTERRUPTION_PREFIX}{}",
             serde_json::to_string(snapshot).map_err(io::Error::other)?

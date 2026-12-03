@@ -55,6 +55,22 @@ impl ThreadRequestProcessor {
             } else {
                 None
             };
+            if handoff.is_none() {
+                let processes =
+                    thread
+                        .snapshot_handoff_executor_processes()
+                        .await
+                        .map_err(|err| {
+                            io::Error::other(format!(
+                                "snapshot processes for thread {thread_id}: {err}"
+                            ))
+                        })?;
+                if !processes.is_empty() {
+                    snapshot
+                        .background_processes
+                        .insert(thread_id.to_string(), processes);
+                }
+            }
             info!(%thread_id, has_active_turn = handoff.is_some(), "prepared thread state for daemon handoff");
 
             self.thread_store
@@ -128,6 +144,12 @@ impl ThreadRequestProcessor {
             snapshot.loaded.extend(prior.loaded);
             for (thread_id, interrupted) in prior.interrupted {
                 snapshot.interrupted.entry(thread_id).or_insert(interrupted);
+            }
+            for (thread_id, processes) in prior.background_processes {
+                snapshot
+                    .background_processes
+                    .entry(thread_id)
+                    .or_insert(processes);
             }
         }
 
