@@ -9,7 +9,7 @@ use codex_utils_path::write_atomically;
 use serde::Deserialize;
 use serde::Serialize;
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct RecoverySnapshot {
     #[serde(skip)]
     pub loaded: BTreeSet<String>,

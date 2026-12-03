@@ -840,7 +840,7 @@ impl MessageProcessor {
                 )
                 .await
             {
-                tracing::warn!(%thread_id, code = err.code, %err, "failed to resume thread from daemon handoff");
+                tracing::warn!(%thread_id, code = err.code, error = ?err, "failed to resume thread from daemon handoff");
                 resume_failed = true;
             } else {
                 tracing::info!(%thread_id, "resumed thread from daemon handoff");

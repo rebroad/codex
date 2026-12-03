@@ -248,7 +248,10 @@ impl ThreadRequestProcessor {
             tracing::warn!(%thread_id, %err, "failed to close interrupted turn history");
             return true;
         }
-        match thread.continue_turn_if_idle(request, saved.turn_id).await {
+        match thread
+            .continue_turn_if_idle(request, saved.turn_id.clone())
+            .await
+        {
             Ok(TurnInputSubmission::Started { .. }) => {
                 tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, "resumed interrupted daemon turn");
                 crate::extensions::send_thread_warning(
