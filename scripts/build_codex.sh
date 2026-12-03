@@ -1083,7 +1083,7 @@ PY
     # Build the auxiliary native executable in the same Cargo invocation as
     # the main binaries. Separate invocations resolve features independently
     # and can rebuild a large portion of the dependency graph.
-    cmd+=(--bin codex --bin codex-code-mode-host --bin test_stdio_server)
+    cmd+=(-p codex-apply-patch --bin apply_patch --bin codex --bin codex-code-mode-host --bin test_stdio_server)
   fi
   [[ -n "${target}" ]] && cmd+=(--target "${target}")
   cmd+=( "${profile_args[@]}" )
@@ -1387,6 +1387,18 @@ install_test_stdio_server() {
   echo "Installed ${INSTALL_BIN_DIR}/test_stdio_server"
 }
 
+install_apply_patch() {
+  local binary="${1}"
+  [[ -x "${binary}" ]] || die "built apply_patch executable not found: ${binary}"
+  mkdir -p "${INSTALL_BIN_DIR}"
+  install -m 0755 "${binary}" "${INSTALL_BIN_DIR}/apply_patch"
+  if ! strip_installed_binary "${INSTALL_BIN_DIR}/apply_patch"; then
+    rm -f "${INSTALL_BIN_DIR}/apply_patch"
+    return 1
+  fi
+  echo "Installed ${INSTALL_BIN_DIR}/apply_patch"
+}
+
 remote_install_dir() {
   case "${1}" in
     native|musl|armv7|android) ssh "${SSH_OPTS[@]}" "${2}" 'printf "%s/.cargo/bin" "$HOME"' ;;
@@ -1652,6 +1664,7 @@ install_target() {
     echo "Installing to localhost ($(native_target_host), native)..." >&2
     binary="$(cargo_build "${MODE}" "${target_mode}" "${CARGO_PROFILE}")" || return $?
     install_binary "${binary}" "${VERSION}" || return $?
+    install_apply_patch "$(dirname "${binary}")/apply_patch" || return $?
     install_code_mode_host "$(dirname "${binary}")/codex-code-mode-host" || return $?
     install_test_stdio_server "$(dirname "${binary}")/test_stdio_server" || return $?
     return 0
@@ -2099,6 +2112,7 @@ else
   binary="$(cargo_build "${MODE}" "${TARGET_MODE}" "${CARGO_PROFILE}")"
   if [[ "${TARGET_MODE}" == native ]]; then
     install_binary "${binary}" "${VERSION}"
+    install_apply_patch "$(dirname "${binary}")/apply_patch"
     install_code_mode_host "$(dirname "${binary}")/codex-code-mode-host"
     install_test_stdio_server "$(dirname "${binary}")/test_stdio_server"
   else
