@@ -37,7 +37,8 @@ VERSION=""
 PACKAGE_VERSION=""
 MODE="debug"
 CARGO_PROFILE="debug"
-TARGET_MODE="native"
+TARGET_MODE="musl"
+TARGET_MODE_EXPLICIT="false"
 ARMV7_BUILD_ENV="${CODEX_ARMV7_BUILD_ENV:-host}"
 PUBLISH="false"
 SKIP_BUILD="false"
@@ -93,7 +94,8 @@ Options:
   --debug                  Build debug (default)
   --dev-small              Build the unoptimized, stripped dev-small profile
   --release                Build optimized release
-  --target <names>         native, musl, armv7, android, all, or comma-separated targets
+  --target <names>         musl (default), glibc, armv7, android, all, or comma-separated targets
+                           native remains an alias for the host target
                            (all means the complete eight-architecture npm candidate)
   --armv7                  Alias for --target armv7
   --armv7-build-env MODE   ARMv7 environment: host (default); ARMv7 builds are musl
@@ -1859,9 +1861,9 @@ while (($#)); do
     --debug) MODE=debug; CARGO_PROFILE=debug; PROFILE_OPTION_SET=true; shift ;;
     --dev-small) MODE=debug; CARGO_PROFILE=dev-small; PROFILE_OPTION_SET=true; shift ;;
     --release) MODE=release; CARGO_PROFILE=release; PROFILE_OPTION_SET=true; shift ;;
-    --target) TARGET_MODE="${2:-}"; shift 2 ;;
-    --target=*) TARGET_MODE="${1#*=}"; shift ;;
-    --armv7) TARGET_MODE=armv7; shift ;;
+    --target) TARGET_MODE="${2:-}"; TARGET_MODE_EXPLICIT=true; shift 2 ;;
+    --target=*) TARGET_MODE="${1#*=}"; TARGET_MODE_EXPLICIT=true; shift ;;
+    --armv7) TARGET_MODE=armv7; TARGET_MODE_EXPLICIT=true; shift ;;
     --armv7-build-env) ARMV7_BUILD_ENV="${2:-}"; shift 2 ;;
     --armv7-build-env=*) ARMV7_BUILD_ENV="${1#*=}"; shift ;;
     --build-npm-vendor) TARGET_MODE=musl; PACKAGE_NPM=true; shift ;;
@@ -1909,6 +1911,12 @@ native_target_host() {
   "${RUSTC_CMD[@]}" -vV | sed -n 's/^host: //p'
 }
 
+if [[ "${TARGET_MODE}" == glibc ]]; then
+  [[ "$(native_target_host)" == *-linux-gnu ]] \
+    || die "--target glibc requires a GNU/Linux glibc Rust host"
+  TARGET_MODE=native
+fi
+
 if [[ "${TARGET_MODE}" == android && "$(native_target_host)" == *-linux-android ]]; then
   echo "Android Rust host detected; treating --target android as native." >&2
   TARGET_MODE=native
@@ -1921,11 +1929,12 @@ fi
   || die "--skip-build requires --start-github-release"
 
 if [[ "${PUBLISH_NPM}" == true ]]; then
-  case "${TARGET_MODE}" in
-    native) TARGET_MODE=all ;;
-    all) ;;
-    *) die "--publish-npm requires --target all when a target is specified" ;;
-  esac
+  if [[ "${TARGET_MODE_EXPLICIT}" != true || "${TARGET_MODE}" == native ]]; then
+    TARGET_MODE=all
+  else
+    [[ "${TARGET_MODE}" == all ]] \
+      || die "--publish-npm requires --target all when a target is specified"
+  fi
 fi
 
 [[ "${PACKAGE_NPM}" != true || "${CARGO_PROFILE}" != dev-small ]] \
@@ -1938,9 +1947,7 @@ for requested_target in "${REQUESTED_TARGETS[@]}"; do
   case "${requested_target}" in
     native)
       if [[ "${PACKAGE_NPM}" == true ]]; then
-        # The Linux npm payload is the portable musl build. Keep
-        # native as the default host-build mode while making its npm meaning
-        # explicit and target-scoped.
+        # The Linux npm payload is the portable musl build.
         PACKAGE_TARGETS+=(musl)
       else
         [[ "${#REQUESTED_TARGETS[@]}" -eq 1 ]] || die "multiple targets require --package-npm"
@@ -1951,7 +1958,7 @@ for requested_target in "${REQUESTED_TARGETS[@]}"; do
       [[ "${PACKAGE_NPM}" == true ]] || die "target all requires --package-npm"
       PACKAGE_TARGETS+=(musl armv7 android)
       ;;
-    *) die "unknown target: ${requested_target} (use native, musl, armv7, android, or all)" ;;
+    *) die "unknown target: ${requested_target} (use glibc, musl, native, armv7, android, or all)" ;;
   esac
 done
 
@@ -2105,11 +2112,13 @@ elif [[ "${TARGET_MODE}" == android ]]; then
   build_android
 else
   binary="$(cargo_build "${MODE}" "${TARGET_MODE}" "${CARGO_PROFILE}")"
-  if [[ "${TARGET_MODE}" == native ]]; then
+  if [[ "${TARGET_MODE}" == native || "${TARGET_MODE}" == musl ]]; then
     install_binary "${binary}" "${VERSION}"
     install_apply_patch_aliases
     install_code_mode_host "$(dirname "${binary}")/codex-code-mode-host"
-    install_test_stdio_server "$(dirname "${binary}")/test_stdio_server"
+    if [[ "${TARGET_MODE}" == native ]]; then
+      install_test_stdio_server "$(dirname "${binary}")/test_stdio_server"
+    fi
   else
     echo "Built target binary: ${binary}"
   fi

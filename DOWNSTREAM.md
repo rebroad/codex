@@ -52,7 +52,7 @@ When `scripts/codex_cargo_env.sh` selects the modified `~/.cargo/bin/sccache`, i
 
 Local installs made by `scripts/build_codex.sh` must strip debug data from the copied binaries in `~/.cargo/bin`, without modifying the retained Cargo build artifacts. Managed-daemon executable identity uses the executable's `--version` output and canonical path; do not hash the complete binary to determine its version or identity.
 
-Native localhost installs made by `scripts/build_codex.sh` create `apply_patch` and `applypatch` symlinks to `codex` in `~/.cargo/bin`, so ordinary shells dispatch through Codex's built-in arg0 handlers without a separate patch executable.
+Local `scripts/build_codex.sh` builds default to the static Linux musl target and install the matching `codex` and code-mode host binaries before an optional daemon restart. Pass `--target glibc` to select the GNU/Linux glibc build; `--target native` remains a compatibility alias for the host target. Local installs create `apply_patch` and `applypatch` symlinks to `codex` in `~/.cargo/bin`, so ordinary shells dispatch through Codex's built-in arg0 handlers without a separate patch executable. npm publication without an explicit target continues to build the complete platform set.
 
 When updating the Bazel module lock, the local rules_rs patch maps source-less Cargo.lock packages by name and substitutes their manifest version. Cargo.lock keeps workspace package versions at `0.0.0`, while `cargo metadata` reports the release version; exact pair matching misses standalone workspace binaries such as `codex-cli` and `codex-bwrap`.
 
