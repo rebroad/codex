@@ -785,7 +785,7 @@ impl MessageProcessor {
     pub(crate) async fn restore_daemon_threads(
         &self,
         snapshot: codex_app_server_transport::daemon_recovery::RecoverySnapshot,
-    ) {
+    ) -> codex_app_server_transport::daemon_recovery::RecoverySnapshot {
         tracing::info!(
             loaded_threads = snapshot.loaded.len(),
             interrupted_turns = snapshot.interrupted.len(),
@@ -817,10 +817,12 @@ impl MessageProcessor {
         // can resume and spawn work while its previously loaded descendants are
         // still absent from the replacement runtime.
         let mut restored = HashSet::new();
+        let mut resume_failed = false;
         for thread_id in &ordered {
             tracing::info!(%thread_id, "resuming thread from daemon handoff");
             let Ok(_permit) = self.turn_admission.admit() else {
                 tracing::warn!(%thread_id, "daemon handoff resume stopped because turn admission is closed");
+                resume_failed = true;
                 break;
             };
             if let Err(err) = self
@@ -839,10 +841,16 @@ impl MessageProcessor {
                 .await
             {
                 tracing::warn!(%thread_id, code = err.code, %err, "failed to resume thread from daemon handoff");
+                resume_failed = true;
             } else {
                 tracing::info!(%thread_id, "resumed thread from daemon handoff");
                 restored.insert(thread_id.clone());
             }
+        }
+
+        if resume_failed {
+            tracing::warn!("deferring daemon turn continuations until all handoff threads resume");
+            return snapshot;
         }
 
         let continuations = ordered
@@ -863,12 +871,31 @@ impl MessageProcessor {
             continuations = continuations.len(),
             "starting recovered daemon turn continuations"
         );
-        join_all(continuations.iter().map(|(thread_id, saved)| {
-            self.thread_processor
-                .continue_daemon_turn(thread_id, saved.clone())
+        let outcomes = join_all(continuations.iter().map(|(thread_id, saved)| async move {
+            (
+                thread_id,
+                saved,
+                self.thread_processor
+                    .continue_daemon_turn(thread_id, saved.clone())
+                    .await,
+            )
         }))
         .await;
-        tracing::info!("daemon handoff recovery pass completed");
+        let mut remaining =
+            codex_app_server_transport::daemon_recovery::RecoverySnapshot::default();
+        for (thread_id, saved, retry) in outcomes {
+            if retry {
+                remaining.loaded.insert(thread_id.clone());
+                remaining
+                    .interrupted
+                    .insert(thread_id.clone(), saved.clone());
+            }
+        }
+        tracing::info!(
+            retrying_threads = remaining.loaded.len(),
+            "daemon handoff recovery pass completed"
+        );
+        remaining
     }
 
     pub(crate) async fn send_initialize_notifications_to_connection(

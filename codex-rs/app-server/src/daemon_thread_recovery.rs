@@ -4,6 +4,7 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use codex_app_server_transport::daemon_recovery;
 use codex_app_server_transport::daemon_recovery::RecoverySnapshot;
@@ -55,7 +56,29 @@ pub(crate) async fn start_recovery(
     };
     Ok(tokio::spawn(async move {
         tracing::info!("starting daemon handoff recovery");
-        processor.restore_daemon_threads(candidates).await;
+        let mut candidates = candidates;
+        loop {
+            let remaining = processor.restore_daemon_threads(candidates).await;
+            if remaining.loaded.is_empty() {
+                break;
+            }
+            tracing::warn!(
+                path = %path.display(),
+                retrying_threads = remaining.loaded.len(),
+                retrying_interrupted_turns = remaining.interrupted.len(),
+                "daemon handoff recovery is incomplete; retrying unresolved threads"
+            );
+            if let Err(err) = snapshot(path.clone(), remaining.clone()).await {
+                tracing::error!(path = %path.display(), %err, "failed to persist unresolved daemon handoff candidates");
+                return;
+            }
+            candidates = remaining;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        if let Err(err) = snapshot(path.clone(), RecoverySnapshot::default()).await {
+            tracing::error!(path = %path.display(), %err, "failed to mark daemon handoff recovery complete");
+            return;
+        }
         if let Err(err) = std::fs::remove_file(&path)
             && err.kind() != io::ErrorKind::NotFound
         {

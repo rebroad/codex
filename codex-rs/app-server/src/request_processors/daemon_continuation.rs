@@ -25,21 +25,25 @@ use codex_rollout::RolloutItem;
 use codex_thread_store::LoadThreadHistoryParams;
 
 impl ThreadRequestProcessor {
-    pub(crate) async fn continue_daemon_turn(&self, thread_id: &str, saved: InterruptedTurn) {
+    pub(crate) async fn continue_daemon_turn(
+        &self,
+        thread_id: &str,
+        saved: InterruptedTurn,
+    ) -> bool {
         let Ok(thread_id) = ThreadId::from_string(thread_id) else {
             tracing::debug!(
                 thread_id,
                 "skipping interrupted turn recovery with an invalid thread id"
             );
-            return;
+            return false;
         };
         let Ok(thread) = self.thread_manager.get_thread(thread_id).await else {
             tracing::warn!(%thread_id, "skipping interrupted turn recovery because the thread was not restored");
-            return;
+            return false;
         };
         let Some(path) = thread.rollout_path() else {
             tracing::warn!(%thread_id, "skipping interrupted turn recovery because the thread has no rollout");
-            return;
+            return false;
         };
         let mut full_history_loaded = false;
         let mut history = match self
@@ -58,7 +62,7 @@ impl ThreadRequestProcessor {
                     Ok((history, _, _)) => history,
                     Err(err) => {
                         tracing::warn!(%thread_id, %err, "failed to read interrupted turn history");
-                        return;
+                        return true;
                     }
                 }
             }
@@ -78,7 +82,7 @@ impl ThreadRequestProcessor {
                 Ok((history, _, _)) => history,
                 Err(err) => {
                     tracing::warn!(%thread_id, %err, "failed to read interrupted turn history");
-                    return;
+                    return true;
                 }
             };
         }
@@ -89,21 +93,24 @@ impl ThreadRequestProcessor {
             .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TurnStarted(_))))
         else {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because history has no started turn");
-            return;
+            return false;
         };
         let started_turn_matches = matches!(&history[start], RolloutItem::EventMsg(EventMsg::TurnStarted(event))
             if event.turn_id == saved.turn_id);
         let has_terminal_event = history[start..].iter().any(|item| match item {
             RolloutItem::EventMsg(EventMsg::TurnComplete(event)) => event.turn_id == saved.turn_id,
-            RolloutItem::EventMsg(EventMsg::TurnAborted(event)) => event
-                .turn_id
-                .as_ref()
-                .is_none_or(|turn_id| turn_id == &saved.turn_id),
+            RolloutItem::EventMsg(EventMsg::TurnAborted(event)) => {
+                event.reason != TurnAbortReason::Interrupted
+                    && event
+                        .turn_id
+                        .as_ref()
+                        .is_none_or(|turn_id| turn_id == &saved.turn_id)
+            }
             _ => false,
         });
         if !started_turn_matches || has_terminal_event {
             tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, started_turn_matches, has_terminal_event, "skipping interrupted turn recovery because saved turn history is no longer active");
-            return;
+            return false;
         }
         let previous_context = history.iter().rev().find_map(|item| match item {
             RolloutItem::TurnContext(context)
@@ -115,24 +122,24 @@ impl ThreadRequestProcessor {
         });
         let Some(previous_context) = previous_context else {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because its turn context is missing");
-            return;
+            return false;
         };
         let config = thread.config_snapshot().await;
         let [environment] = config.environment_selections() else {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because the thread has an ambiguous environment");
-            return;
+            return false;
         };
         if environment.environment_id != codex_exec_server::LOCAL_ENVIRONMENT_ID
             || environment.config != EnvironmentConfigState::FromThread
             || saved.local_environment.as_ref() != Some(&ThreadEnvironment::from(environment))
         {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, environment_id = %environment.environment_id, environment_config = ?environment.config, "skipping interrupted turn recovery because the saved local environment does not match");
-            return;
+            return false;
         }
         // Recovery must not override a stricter saved or newly configured policy.
         if previous_context.permission_profile() != config.permission_profile {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because the permission profile changed");
-            return;
+            return false;
         }
         if let Some(suspended) = saved.suspended.as_ref() {
             tracing::debug!(
@@ -148,7 +155,7 @@ impl ThreadRequestProcessor {
                 .await
             {
                 tracing::warn!(%thread_id, %error, "failed to reattach suspended executor processes");
-                return;
+                return true;
             }
             if !suspended.pending_interactions.is_empty() {
                 tracing::info!(
@@ -187,13 +194,21 @@ impl ThreadRequestProcessor {
                         "Resuming interrupted work".to_string(),
                     )
                     .await;
+                    return false;
                 }
                 Ok(StartIfIdleSubmission::NotSubmitted { reason }) => {
                     tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, ?reason, "suspended daemon turn was not resumed");
+                    return matches!(
+                        reason,
+                        codex_protocol::turn_input::NotSubmittedReason::ServerDraining
+                            | codex_protocol::turn_input::NotSubmittedReason::PendingTriggerTurn
+                    );
                 }
-                Err(err) => tracing::warn!(%thread_id, %err, "recovery continuation failed"),
+                Err(err) => {
+                    tracing::warn!(%thread_id, %err, "recovery continuation failed");
+                    return true;
+                }
             }
-            return;
         }
         let continuation = ContextualUserFragment::into(InternalModelContextFragment::new(
             InternalContextSource::from_static("daemon_recovery"),
@@ -210,22 +225,28 @@ impl ThreadRequestProcessor {
             },
         );
         // Close the old turn in persisted history before exposing a new running turn.
-        if let Err(err) = thread
-            .append_rollout_items(&[RolloutItem::EventMsg(EventMsg::TurnAborted(
-                TurnAbortedEvent {
-                    root_turn_id: None,
-                    turn_id: Some(saved.turn_id.clone()),
-                    reason: TurnAbortReason::Interrupted,
-                    error: None,
-                    started_at: None,
-                    completed_at: None,
-                    duration_ms: None,
-                },
-            ))])
-            .await
+        let already_closed = history[start..].iter().any(|item| {
+            matches!(item, RolloutItem::EventMsg(EventMsg::TurnAborted(event))
+                if event.turn_id.as_ref() == Some(&saved.turn_id)
+                    && event.reason == TurnAbortReason::Interrupted)
+        });
+        if !already_closed
+            && let Err(err) = thread
+                .append_rollout_items(&[RolloutItem::EventMsg(EventMsg::TurnAborted(
+                    TurnAbortedEvent {
+                        root_turn_id: None,
+                        turn_id: Some(saved.turn_id.clone()),
+                        reason: TurnAbortReason::Interrupted,
+                        error: None,
+                        started_at: None,
+                        completed_at: None,
+                        duration_ms: None,
+                    },
+                ))])
+                .await
         {
             tracing::warn!(%thread_id, %err, "failed to close interrupted turn history");
-            return;
+            return true;
         }
         match thread.continue_turn_if_idle(request, saved.turn_id).await {
             Ok(TurnInputSubmission::Started { .. }) => {
@@ -237,12 +258,21 @@ impl ThreadRequestProcessor {
                     "Resuming interrupted work".to_string(),
                 )
                 .await;
+                false
             }
             Ok(TurnInputSubmission::NotSubmitted { reason }) => {
                 tracing::warn!(%thread_id, ?reason, "recovery continuation was not started");
+                matches!(
+                    reason,
+                    codex_protocol::turn_input::NotSubmittedReason::ServerDraining
+                        | codex_protocol::turn_input::NotSubmittedReason::PendingTriggerTurn
+                )
             }
             Ok(TurnInputSubmission::Steered { .. }) => unreachable!("continuation cannot steer"),
-            Err(err) => tracing::warn!(%thread_id, %err, "recovery continuation failed"),
+            Err(err) => {
+                tracing::warn!(%thread_id, %err, "recovery continuation failed");
+                true
+            }
         }
     }
 }
