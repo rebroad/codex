@@ -4,7 +4,7 @@ set -euo pipefail
 usage() {
   cat >&2 <<'EOF'
 Usage: codex_cargo_env.sh --source-repo DIR --build-repo DIR
-  --mode debug|release --target-mode native|musl|armv7|android
+  --mode debug|release --target-mode auto|glibc|musl|armv7|android
   [--purpose NAME]
   [--emit|--print-target]
 
@@ -20,7 +20,7 @@ EOF
 SOURCE_REPO=''
 BUILD_REPO=''
 MODE=debug
-TARGET_MODE=native
+TARGET_MODE="${CODEX_CARGO_TARGET_MODE:-auto}"
 PURPOSE="${CODEX_CARGO_PURPOSE:-default}"
 OUTPUT=emit
 CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
@@ -121,6 +121,15 @@ ensure_build_lockfile
 
 RUSTC_BIN="${RUSTC:-rustc}"
 HOST_TARGET="$(${RUSTC_BIN} -vV | sed -n 's/^host: //p')"
+if [[ "${TARGET_MODE}" == auto ]]; then
+  if [[ "${HOST_TARGET}" == *-linux-gnu* ]]; then
+    TARGET_MODE=musl
+  else
+    TARGET_MODE=native
+  fi
+elif [[ "${TARGET_MODE}" == glibc ]]; then
+  TARGET_MODE=native
+fi
 # Keep the native Android dev profile consistent for builds and tests. One
 # codegen unit reduces link-time memory pressure; retain full debug info so
 # test and development executables remain inspectable with a debugger.

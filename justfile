@@ -26,7 +26,7 @@ cargo_lock_script := source_repo / "scripts/codex_cargo_lock.sh"
 cargo_lock_setup := if os_family() == "windows" { "" } else { "if [[ -n \"${CODEX_CARGO_HELD_TARGET_LOCK_FILE:-}\" ]] && [[ -n \"${CODEX_CARGO_HELD_TARGET_LOCK_PID:-}\" ]] && kill -0 \"${CODEX_CARGO_HELD_TARGET_LOCK_PID}\" 2>/dev/null && [[ \"${CODEX_CARGO_HELD_TARGET_LOCK_FILE}\" -ef " + quote(cargo_lock_file) + " ]] && ! flock -n " + quote(cargo_lock_file) + " -c true; then echo \"Refusing nested Cargo operation: this shell inherited the target lock held by PID ${CODEX_CARGO_HELD_TARGET_LOCK_PID}.\" >&2; exit 75; fi; mkdir -p \"" + build_repo + "/build\"; exec 9>\"" + cargo_lock_file + "\"; flock 9; " }
 cargo_lock_backup_setup := if os_family() == "windows" { "" } else { "source \"" + cargo_lock_script + "\"; export CODEX_CARGO_SOURCE_LOCK=\"" + source_repo + "/codex-rs/Cargo.lock\" CODEX_CARGO_LOCK_MANIFEST=\"" + source_repo + "/codex-rs/Cargo.toml\" CODEX_CARGO_LOCK_NORMALIZER=\"" + source_repo + "/scripts/normalize_cargo_lock.py\"; codex_cargo_lock_backup_source || exit $?; trap codex_cargo_lock_restore_source EXIT; " }
 cargo_sccache_setup := if os_family() == "windows" { "" } else { "export CODEX_CARGO_SOURCE_LOCK=\"" + source_repo + "/codex-rs/Cargo.lock\" CODEX_CARGO_LOCK_MANIFEST=\"" + source_repo + "/codex-rs/Cargo.toml\" CODEX_CARGO_LOCK_NORMALIZER=\"" + source_repo + "/scripts/normalize_cargo_lock.py\"; source \"" + source_repo + "/scripts/codex_sccache_server.sh\"; trap 'codex_sccache_server_stop; codex_cargo_lock_restore_source' EXIT; codex_sccache_server_start || exit $?; " }
-cargo_setup := cargo_lock_backup_setup + "export CODEX_CARGO_OPERATION=\"${CODEX_CARGO_OPERATION:-$0}\"; codex_cargo_env_output=\"$(bash \"" + cargo_env_script + "\" --source-repo \"" + source_repo + "\" --build-repo \"" + build_repo + "\" --mode debug --target-mode native --purpose \"${CODEX_CARGO_PURPOSE:-just}\" --emit)\" || exit $?; eval \"$codex_cargo_env_output\" || exit $?; " + cargo_sccache_setup
+cargo_setup := cargo_lock_backup_setup + "export CODEX_CARGO_OPERATION=\"${CODEX_CARGO_OPERATION:-$0}\"; codex_cargo_env_output=\"$(bash \"" + cargo_env_script + "\" --source-repo \"" + source_repo + "\" --build-repo \"" + build_repo + "\" --mode debug --purpose \"${CODEX_CARGO_PURPOSE:-just}\" --emit)\" || exit $?; eval \"$codex_cargo_env_output\" || exit $?; " + cargo_sccache_setup
 cargo_target_dir := env_var_or_default("CARGO_TARGET_DIR", build_tree / "target")
 
 # Display help
@@ -70,7 +70,7 @@ assemble-codex-package *args:
 # Build the CLI and run the app-server test client
 app-server-test-client *args:
     cd "{{ cargo_working_directory }}" && {{ cargo_setup }} cargo build --locked -p codex-cli
-    cd "{{ cargo_working_directory }}" && {{ cargo_setup }} cargo run --locked -p codex-app-server-test-client -- --codex-bin "$(bash "{{ cargo_env_script }}" --source-repo "{{ source_repo }}" --build-repo "{{ build_repo }}" --mode debug --target-mode native --print-target)/debug/codex" "$@"
+    cd "{{ cargo_working_directory }}" && {{ cargo_setup }} cargo run --locked -p codex-app-server-test-client -- --codex-bin "$(bash "{{ cargo_env_script }}" --source-repo "{{ source_repo }}" --build-repo "{{ build_repo }}" --mode debug --print-target)/debug/codex" "$@"
 
 # Format the justfile, Rust, Bazel/Starlark, Python SDK code, and Python scripts.
 fmt:
