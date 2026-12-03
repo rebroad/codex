@@ -788,12 +788,13 @@ impl MessageProcessor {
     ) -> codex_app_server_transport::daemon_recovery::RecoverySnapshot {
         for thread_id in snapshot.loaded.clone() {
             if ThreadId::from_string(&thread_id).is_err() {
-                tracing::warn!(%thread_id, "discarding invalid thread id from daemon handoff");
+                tracing::warn!(target: "codex_app_server::daemon_thread_recovery", %thread_id, "discarding invalid thread id from daemon handoff");
                 snapshot.loaded.remove(&thread_id);
                 snapshot.interrupted.remove(&thread_id);
             }
         }
         tracing::info!(
+            target: "codex_app_server::daemon_thread_recovery",
             loaded_threads = snapshot.loaded.len(),
             interrupted_turns = snapshot.interrupted.len(),
             "restoring daemon handoff threads"
@@ -828,7 +829,7 @@ impl MessageProcessor {
         for thread_id in &ordered {
             tracing::info!(%thread_id, "resuming thread from daemon handoff");
             let Ok(_permit) = self.turn_admission.admit() else {
-                tracing::warn!(%thread_id, "daemon handoff resume stopped because turn admission is closed");
+                tracing::warn!(target: "codex_app_server::daemon_thread_recovery", %thread_id, "daemon handoff resume stopped because turn admission is closed");
                 resume_failed = true;
                 break;
             };
@@ -847,16 +848,16 @@ impl MessageProcessor {
                 )
                 .await
             {
-                tracing::warn!(%thread_id, code = err.code, error = ?err, "failed to resume thread from daemon handoff");
+                tracing::warn!(target: "codex_app_server::daemon_thread_recovery", %thread_id, code = err.code, error = ?err, "failed to resume thread from daemon handoff");
                 resume_failed = true;
             } else {
-                tracing::info!(%thread_id, "resumed thread from daemon handoff");
+                tracing::info!(target: "codex_app_server::daemon_thread_recovery", %thread_id, "resumed thread from daemon handoff");
                 restored.insert(thread_id.clone());
             }
         }
 
         if resume_failed {
-            tracing::warn!("deferring daemon turn continuations until all handoff threads resume");
+            tracing::warn!(target: "codex_app_server::daemon_thread_recovery", "deferring daemon turn continuations until all handoff threads resume");
             return snapshot;
         }
 
@@ -874,6 +875,7 @@ impl MessageProcessor {
             })
             .collect::<Vec<_>>();
         tracing::info!(
+            target: "codex_app_server::daemon_thread_recovery",
             restored_threads = restored.len(),
             continuations = continuations.len(),
             "starting recovered daemon turn continuations"
@@ -899,6 +901,7 @@ impl MessageProcessor {
             }
         }
         tracing::info!(
+            target: "codex_app_server::daemon_thread_recovery",
             retrying_threads = remaining.loaded.len(),
             "daemon handoff recovery pass completed"
         );

@@ -110,6 +110,7 @@ mod config_manager_service;
 mod connection_cleanup;
 mod connection_rpc_gate;
 mod current_time;
+mod daemon_handoff_logging;
 mod daemon_thread_recovery;
 mod dynamic_tools;
 mod effective_plugin_change;
@@ -818,17 +819,18 @@ pub async fn run_main_with_transport_options(
     // SQLx enters the caller's span for each command. Skip enter/exit records
     // that can block its worker on stderr while holding a write transaction.
     // Preserve span boundaries, busy/idle timings, and explicit events.
+    let stderr_filter = daemon_handoff_logging::stderr_filter(EnvFilter::from_default_env());
     let stderr_fmt: StderrLogLayer = match log_format_from_env() {
         LogFormat::Json => tracing_subscriber::fmt::layer()
             .json()
             .with_writer(std::io::stderr)
             .with_span_events(stderr_span_events())
-            .with_filter(EnvFilter::from_default_env())
+            .with_filter(stderr_filter.clone())
             .boxed(),
         LogFormat::Default => tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_span_events(stderr_span_events())
-            .with_filter(EnvFilter::from_default_env())
+            .with_filter(stderr_filter)
             .boxed(),
     };
 
@@ -1287,7 +1289,7 @@ pub async fn run_main_with_transport_options(
                 {
                     Ok(task) => Some(task),
                     Err(err) => {
-                        warn!("failed to consume daemon recovery snapshot: {err}");
+                        warn!(target: "codex_app_server::daemon_thread_recovery", %err, "failed to consume daemon recovery snapshot");
                         None
                     }
                 }

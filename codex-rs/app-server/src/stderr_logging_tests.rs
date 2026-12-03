@@ -19,6 +19,30 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::SubscriberExt;
 
+#[test]
+fn daemon_handoff_info_is_logged_without_enabling_other_info_logs() -> Result<()> {
+    let (mut reader, writer) = std::io::pipe()?;
+    let fmt = tracing_subscriber::fmt::layer()
+        .with_writer(Mutex::new(writer))
+        .with_filter(crate::daemon_handoff_logging::stderr_filter(
+            EnvFilter::new("error"),
+        ));
+    let subscriber = tracing_subscriber::registry().with(fmt);
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(
+            target: "codex_app_server::daemon_thread_recovery",
+            "handoff recovery started"
+        );
+        tracing::info!(target: "codex_app_server::other", "ordinary info stays filtered");
+    });
+
+    let mut logs = String::new();
+    reader.read_to_string(&mut logs)?;
+    assert!(logs.contains("handoff recovery started"), "{logs}");
+    assert!(!logs.contains("ordinary info stays filtered"), "{logs}");
+    Ok(())
+}
+
 #[test_case(LogFormat::Json; "json")]
 #[test_case(LogFormat::Default; "text")]
 #[tokio::test]
