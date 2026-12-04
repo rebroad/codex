@@ -271,7 +271,19 @@ pub async fn restart_detached(
     backend::windows::ensure_not_elevated()?;
     let daemon = Daemon::from_environment()?;
     daemon.spawn_restart_worker(&feature_overrides).await?;
-    let mut output = Daemon::from_environment()?.version().await?;
+    let mut output = daemon.version().await?;
+    let pid_record = tokio::fs::read(&daemon.pid_file)
+        .await
+        .context("failed to read replacement app-server PID record")?;
+    let pid_record: serde_json::Value = serde_json::from_slice(&pid_record)
+        .context("failed to parse replacement app-server PID record")?;
+    output.pid = pid_record["pid"]
+        .as_u64()
+        .and_then(|pid| u32::try_from(pid).ok());
+    anyhow::ensure!(
+        output.pid.is_some(),
+        "replacement app-server PID is missing"
+    );
     output.status = LifecycleStatus::Restarted;
     Ok(output)
 }
