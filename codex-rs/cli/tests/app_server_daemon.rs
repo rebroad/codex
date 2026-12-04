@@ -118,10 +118,12 @@ impl Drop for TestDaemon {
             let _ = child.wait();
         }
         #[cfg(target_os = "linux")]
-        let executor_pids = self.executor_pids();
+        let mut executor_pids = self.executor_pids();
         if let Err(err) = self.lifecycle("stop") {
             eprintln!("failed to stop test daemon: {err:#}");
         }
+        #[cfg(target_os = "linux")]
+        executor_pids.extend(self.executor_pids());
         #[cfg(target_os = "linux")]
         for pid in executor_pids {
             if self.is_fixture_executor(pid) {
@@ -160,7 +162,9 @@ impl TestDaemon {
                     .filter_map(|record| record["pid"].as_u64().map(|pid| pid as u32)),
             );
         }
-        let session_id_file = state.join("exec-server-session-id");
+        let session_id_file = std::fs::canonicalize(&state)
+            .unwrap_or(state)
+            .join("exec-server-session-id");
         if let Ok(processes) = std::fs::read_dir("/proc") {
             for process in processes.flatten() {
                 let Some(pid) = process
