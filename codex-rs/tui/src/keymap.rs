@@ -1685,9 +1685,9 @@ impl RuntimeKeymap {
                 next_permission_mode: default_bindings![],
                 // Termux's virtual keyboard sends Shift+Left as plain Left.
                 edit_queued_message: if cfg!(target_os = "android") {
-                    default_bindings![ctrl(KeyCode::Left), alt(KeyCode::Up)]
+                    default_bindings![ctrl(KeyCode::Left), plain(KeyCode::Up), alt(KeyCode::Up)]
                 } else {
-                    default_bindings![shift(KeyCode::Left), alt(KeyCode::Up)]
+                    default_bindings![shift(KeyCode::Left), plain(KeyCode::Up), alt(KeyCode::Up)]
                 },
                 prompt_stack_back: default_bindings![shift(KeyCode::Right), alt(KeyCode::Down)],
                 skip_question: default_bindings![ctrl(KeyCode::Char(']'))],

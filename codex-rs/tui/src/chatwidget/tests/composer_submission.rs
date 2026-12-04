@@ -1993,6 +1993,7 @@ async fn restore_thread_input_state_applies_running_state_policy() {
 async fn default_shortcuts_edit_most_recent_queued_message() {
     for key in [
         KeyEvent::new(KeyCode::Left, KeyModifiers::SHIFT),
+        KeyEvent::from(KeyCode::Up),
         KeyEvent::new(KeyCode::Up, KeyModifiers::ALT),
     ] {
         let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
