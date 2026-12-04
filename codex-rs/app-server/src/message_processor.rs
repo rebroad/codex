@@ -911,6 +911,13 @@ impl MessageProcessor {
             codex_app_server_transport::daemon_recovery::RecoverySnapshot::default();
         remaining.background_processes = snapshot.background_processes;
         for (thread_id, saved, retry) in outcomes {
+            tracing::info!(
+                target: "codex_app_server::daemon_thread_recovery",
+                thread_id,
+                saved_turn_id = %saved.turn_id,
+                retry,
+                "daemon turn recovery candidate finished"
+            );
             if retry {
                 remaining.loaded.insert(thread_id.clone());
                 remaining

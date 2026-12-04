@@ -19,6 +19,7 @@ use pretty_assertions::assert_eq;
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::protocol::thread_history::ThreadHistoryBuilder;
 use crate::protocol::v2::ThreadItem;
 use crate::protocol::v2::TurnError;
 
@@ -113,6 +114,61 @@ fn projects_failed_turn_completion_as_snapshot() {
             }],
             ..Default::default()
         }
+    );
+}
+
+#[test]
+fn handoff_suspension_keeps_turn_open_in_history_projections() {
+    let error = ErrorEvent {
+        misalignment: None,
+        message: "turn suspended for handoff".to_string(),
+        codex_error_info: None,
+    };
+    let completion = TurnCompleteEvent {
+        root_turn_id: None,
+        turn_id: "turn-1".to_string(),
+        last_agent_message: None,
+        error: Some(error.clone()),
+        started_at: Some(10),
+        completed_at: Some(20),
+        duration_ms: Some(10_000),
+        time_to_first_token_ms: None,
+    };
+
+    let projected = project(RolloutItem::EventMsg(EventMsg::TurnComplete(
+        completion.clone(),
+    )));
+    assert_eq!(projected.changed_turns[0].status, TurnStatus::InProgress);
+    assert_eq!(projected.changed_turns[0].error, None);
+    assert_eq!(projected.changed_turns[0].completed_at, None);
+
+    let started = TurnStartedEvent {
+        turn_attribution: None,
+        turn_id: "turn-1".to_string(),
+        root_turn_id: None,
+        trace_id: None,
+        started_at: Some(10),
+        model_context_window: None,
+        collaboration_mode_kind: Default::default(),
+    };
+    let mut builder = ThreadHistoryBuilder::new();
+    builder.handle_event(&EventMsg::TurnStarted(started.clone()));
+    builder.handle_event(&EventMsg::Error(error));
+    builder.handle_event(&EventMsg::TurnComplete(completion));
+    assert_eq!(
+        builder
+            .active_turn_metadata_snapshot()
+            .expect("handoff-suspended turn remains active")
+            .status,
+        TurnStatus::InProgress
+    );
+    builder.handle_event(&EventMsg::TurnStarted(started));
+    assert_eq!(
+        builder
+            .active_turn_metadata_snapshot()
+            .expect("restarted turn is active")
+            .status,
+        TurnStatus::InProgress
     );
 }
 

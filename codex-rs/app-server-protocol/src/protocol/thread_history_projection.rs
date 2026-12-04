@@ -32,27 +32,47 @@ pub fn project_rollout_line(line: &RolloutLine) -> ThreadHistoryChangeSet {
             }],
             ..Default::default()
         },
-        RolloutItem::EventMsg(EventMsg::TurnComplete(event)) => ThreadHistoryChangeSet {
-            changed_turns: vec![ThreadHistoryTurnMetadata {
-                turn_id: event.turn_id.clone(),
-                root_turn_id: event.root_turn_id.clone(),
-                status: if event.error.is_some() {
-                    TurnStatus::Failed
-                } else {
-                    TurnStatus::Completed
-                },
-                error: event.error.as_ref().map(|error| TurnError {
-                    misalignment: error.misalignment.clone().map(Into::into),
-                    message: error.message.clone(),
-                    codex_error_info: error.codex_error_info.clone().map(Into::into),
-                    additional_details: None,
-                }),
-                started_at: event.started_at,
-                completed_at: event.completed_at,
-                duration_ms: event.duration_ms,
-            }],
-            ..Default::default()
-        },
+        RolloutItem::EventMsg(EventMsg::TurnComplete(event)) => {
+            let handoff_suspended = event
+                .error
+                .as_ref()
+                .is_some_and(|error| error.message == "turn suspended for handoff");
+            ThreadHistoryChangeSet {
+                changed_turns: vec![ThreadHistoryTurnMetadata {
+                    turn_id: event.turn_id.clone(),
+                    root_turn_id: event.root_turn_id.clone(),
+                    status: if handoff_suspended {
+                        TurnStatus::InProgress
+                    } else if event.error.is_some() {
+                        TurnStatus::Failed
+                    } else {
+                        TurnStatus::Completed
+                    },
+                    error: event
+                        .error
+                        .as_ref()
+                        .filter(|_| !handoff_suspended)
+                        .map(|error| TurnError {
+                            misalignment: error.misalignment.clone().map(Into::into),
+                            message: error.message.clone(),
+                            codex_error_info: error.codex_error_info.clone().map(Into::into),
+                            additional_details: None,
+                        }),
+                    started_at: event.started_at,
+                    completed_at: if handoff_suspended {
+                        None
+                    } else {
+                        event.completed_at
+                    },
+                    duration_ms: if handoff_suspended {
+                        None
+                    } else {
+                        event.duration_ms
+                    },
+                }],
+                ..Default::default()
+            }
+        }
         RolloutItem::EventMsg(EventMsg::TurnAborted(event)) => {
             let Some(turn_id) = event.turn_id.as_ref() else {
                 return ThreadHistoryChangeSet::default();

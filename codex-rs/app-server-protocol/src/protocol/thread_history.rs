@@ -1233,6 +1233,9 @@ impl ThreadHistoryBuilder {
     }
 
     fn handle_error(&mut self, payload: &ErrorEvent) {
+        if payload.message == "turn suspended for handoff" {
+            return;
+        }
         if !payload.affects_turn_status() {
             return;
         }
@@ -1305,6 +1308,13 @@ impl ThreadHistoryBuilder {
     }
 
     fn handle_turn_complete(&mut self, payload: &TurnCompleteEvent) {
+        if payload
+            .error
+            .as_ref()
+            .is_some_and(|error| error.message == "turn suspended for handoff")
+        {
+            return;
+        }
         let terminal_error = payload.error.as_ref().map(|error| V2TurnError {
             misalignment: error.misalignment.clone().map(Into::into),
             message: error.message.clone(),

@@ -97,8 +97,21 @@ impl ThreadRequestProcessor {
         };
         let started_turn_matches = matches!(&history[start], RolloutItem::EventMsg(EventMsg::TurnStarted(event))
             if event.turn_id == saved.turn_id);
+        let has_handoff_suspension = history[start..].iter().any(|item| {
+            matches!(item, RolloutItem::EventMsg(EventMsg::TurnComplete(event))
+            if event.turn_id == saved.turn_id
+                && event.error.as_ref().is_some_and(|error| {
+                    error.message == "turn suspended for handoff"
+                }))
+        });
         let has_terminal_event = history[start..].iter().any(|item| match item {
-            RolloutItem::EventMsg(EventMsg::TurnComplete(event)) => event.turn_id == saved.turn_id,
+            RolloutItem::EventMsg(EventMsg::TurnComplete(event)) => {
+                event.turn_id == saved.turn_id
+                    && !event
+                        .error
+                        .as_ref()
+                        .is_some_and(|error| error.message == "turn suspended for handoff")
+            }
             RolloutItem::EventMsg(EventMsg::TurnAborted(event)) => {
                 event.reason != TurnAbortReason::Interrupted
                     && event
@@ -111,6 +124,9 @@ impl ThreadRequestProcessor {
         if !started_turn_matches || has_terminal_event {
             tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, started_turn_matches, has_terminal_event, "skipping interrupted turn recovery because saved turn history is no longer active");
             return false;
+        }
+        if has_handoff_suspension {
+            tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, "recovering turn after handoff suspension event");
         }
         let previous_context = history.iter().rev().find_map(|item| match item {
             RolloutItem::TurnContext(context)

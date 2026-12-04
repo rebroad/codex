@@ -1134,6 +1134,7 @@ async fn assert_still_running(server: &mut Child, message: &str) {
 #[test_case::test_case("stricter_config")]
 #[test_case::test_case("different_environment")]
 #[test_case::test_case("legacy_snapshot")]
+#[test_case::test_case("handoff_suspended")]
 #[test_case::test_case("completed")]
 #[test_case::test_case("canceled")]
 #[test_case::test_case("compacting")]
@@ -1226,7 +1227,8 @@ async fn managed_shutdown_records_interrupted_turn(outcome: &str) -> Result<()> 
         | "read_only"
         | "stricter_config"
         | "different_environment"
-        | "legacy_snapshot" => {}
+        | "legacy_snapshot"
+        | "handoff_suspended" => {}
         _ => unreachable!(),
     }
     request_shutdown(&server, &socket).await?;
@@ -1290,6 +1292,17 @@ async fn managed_shutdown_records_interrupted_turn(outcome: &str) -> Result<()> 
         )
         .await?;
     }
+    if outcome == "handoff_suspended" {
+        codex_rollout::append_rollout_item_to_path(
+            thread.thread.path.as_ref().context("rollout path")?,
+            &serde_json::from_value(json!({
+                "type":"event_msg",
+                "payload":{"type":"turn_complete","turn_id":turn["turn"]["id"],
+                    "error":{"message":"turn suspended for handoff"}}
+            }))?,
+        )
+        .await?;
+    }
     if outcome == "read_only" {
         let config = home.path().join("config.toml");
         let contents = std::fs::read_to_string(&config)?;
@@ -1319,7 +1332,10 @@ async fn managed_shutdown_records_interrupted_turn(outcome: &str) -> Result<()> 
         daemon_recovery::write_snapshot(&path, &snapshot)?;
     }
     let mut successor = spawn_server(home.path(), &socket)?;
-    if !matches!(outcome, "running" | "plan" | "read_only") {
+    if !matches!(
+        outcome,
+        "running" | "plan" | "read_only" | "handoff_suspended"
+    ) {
         let mut client = connect_default_daemon_client(&socket).await?;
         timeout(DEFAULT_READ_TIMEOUT, async {
             loop {
