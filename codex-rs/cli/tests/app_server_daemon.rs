@@ -160,6 +160,28 @@ impl TestDaemon {
                     .filter_map(|record| record["pid"].as_u64().map(|pid| pid as u32)),
             );
         }
+        let session_id_file = state.join("exec-server-session-id");
+        if let Ok(processes) = std::fs::read_dir("/proc") {
+            for process in processes.flatten() {
+                let Some(pid) = process
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| name.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                if self.is_fixture_executor(pid)
+                    && std::fs::read(process.path().join("environ")).is_ok_and(|environment| {
+                        environment.split(|byte| *byte == 0).any(|variable| {
+                            variable.strip_prefix(b"CODEX_EXEC_SERVER_SESSION_ID_FILE=")
+                                == Some(session_id_file.as_os_str().as_encoded_bytes())
+                        })
+                    })
+                {
+                    pids.push(pid);
+                }
+            }
+        }
         pids.sort_unstable();
         pids.dedup();
         pids
