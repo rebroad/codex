@@ -76,6 +76,16 @@ impl TestDaemon {
     fn command(&self) -> Command {
         let mut command = Command::new(&self.codex);
         command.env("CODEX_HOME", self.home.path());
+        for key in [
+            "CODEX_EXEC_SERVER_URL",
+            "CODEX_MANAGED_EXEC_SERVER_URL",
+            "CODEX_EXEC_SERVER_SESSION_ID_FILE",
+            "CODEX_SESSION_ID",
+            "CODEX_EXEC_SERVER_HANDOFF_EXECUTORS",
+            "CODEX_EXEC_SERVER_PRESERVE_SESSIONS",
+        ] {
+            command.env_remove(key);
+        }
         command
     }
 
@@ -592,8 +602,13 @@ fn packaged_daemon_launch(action: &str, initial: InitialDaemon) -> Result<()> {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
+    let install_output = if action == "restart" {
+        std::fs::read_to_string(state.join("restart-worker.log")).unwrap_or_default()
+    } else {
+        String::from_utf8_lossy(&result.stderr).into_owned()
+    };
     assert_eq!(
-        String::from_utf8_lossy(&result.stderr).contains("Installing daemon from CLI version"),
+        install_output.contains("Installing daemon from CLI version"),
         initial == InitialDaemon::Missing
     );
     let output: Value = serde_json::from_slice(&result.stdout)?;
