@@ -2984,6 +2984,7 @@ mod tests {
                 } else {
                     key_hint::shift(KeyCode::Left)
                 },
+                key_hint::plain(KeyCode::Up),
                 key_hint::alt(KeyCode::Up)
             ]
         );

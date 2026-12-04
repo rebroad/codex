@@ -2061,11 +2061,10 @@ async fn queued_message_edit_hint_displays_configured_chords() {
     )));
 }
 
-/// Pressing Up to recall the most recent history entry and immediately queuing
-/// it while a task is running should always enqueue the same text, even when it
-/// is queued repeatedly.
+/// Up recalls history when the queue is empty, then edits the queued message on
+/// later presses so it can be queued again without duplicating it.
 #[tokio::test]
-async fn enqueueing_history_prompt_multiple_times_is_stable() {
+async fn up_recalls_history_then_edits_the_queued_message() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.thread_id = Some(ThreadId::new());
 
@@ -2078,7 +2077,7 @@ async fn enqueueing_history_prompt_multiple_times_is_stable() {
     chat.bottom_pane.set_task_running(/*running*/ true);
 
     for _ in 0..3 {
-        // Recall the prompt from history and ensure it is what we expect.
+        // Initially Up recalls history. Later, it restores the queued draft.
         chat.handle_key_event(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
         assert_eq!(chat.bottom_pane.composer_text(), "repeat me");
 
@@ -2086,7 +2085,7 @@ async fn enqueueing_history_prompt_multiple_times_is_stable() {
         chat.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
     }
 
-    assert_eq!(chat.input_queue.queued_user_messages.len(), 3);
+    assert_eq!(chat.input_queue.queued_user_messages.len(), 1);
     for message in chat.input_queue.queued_user_messages.iter() {
         assert_eq!(message.text, "repeat me");
     }

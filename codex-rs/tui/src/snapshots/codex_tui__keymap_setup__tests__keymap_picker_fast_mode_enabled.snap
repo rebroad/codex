@@ -28,7 +28,7 @@ expression: "render_picker(params, 120)"
   Chat           Increase Reasoning Effort  alt-., shift-up
   Chat         - Previous Permission Mode   unbound
   Chat         - Next Permission Mode       unbound
-  Chat           Edit Queued Message        shift-left, alt-up
+  Chat           Edit Queued Message        shift-left, up, alt-up
   Chat           Prompt Stack Back          shift-right, alt-down
   Chat           Skip Question              ctrl-]
   Chat           Toggle Voice               f8
