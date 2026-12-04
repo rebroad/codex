@@ -1084,6 +1084,15 @@ impl CodexThread {
             .await
     }
 
+    /// Detaches live executor processes after their handoff records are durable.
+    pub async fn detach_handoff_executor_processes(&self) {
+        self.session
+            .services
+            .unified_exec_manager
+            .detach_all_processes_for_handoff()
+            .await;
+    }
+
     pub async fn terminate_background_terminal(&self, process_id: i32) -> bool {
         self.session.terminate_background_terminal(process_id).await
     }

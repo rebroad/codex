@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 #[test]
-fn snapshot_round_trips_background_processes_for_loaded_threads() -> anyhow::Result<()> {
+fn snapshot_round_trips_background_processes_for_loaded_threads() -> std::io::Result<()> {
     let temp_dir = tempfile::tempdir()?;
     let path = temp_dir.path().join("recovery.json");
     let thread_id = "019c6e27-e55b-73d1-87d8-4e01f1f75043";

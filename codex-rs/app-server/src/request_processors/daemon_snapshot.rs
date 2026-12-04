@@ -22,6 +22,7 @@ impl ThreadRequestProcessor {
     pub(crate) async fn daemon_handoff(&self, recovery_file: PathBuf) -> io::Result<()> {
         let mut snapshot = RecoverySnapshot::default();
         let mut handoffs: Vec<TurnTreeHandoff> = Vec::new();
+        let mut background_process_handoffs = Vec::new();
         let thread_ids = self.thread_manager.list_thread_ids().await;
         info!(
             thread_count = thread_ids.len(),
@@ -69,6 +70,7 @@ impl ThreadRequestProcessor {
                     snapshot
                         .background_processes
                         .insert(thread_id.to_string(), processes);
+                    background_process_handoffs.push((thread_id.to_string(), thread.clone()));
                 }
             }
             info!(%thread_id, has_active_turn = handoff.is_some(), "prepared thread state for daemon handoff");
@@ -163,6 +165,11 @@ impl ThreadRequestProcessor {
         );
         crate::daemon_thread_recovery::snapshot(recovery_file, snapshot).await?;
         info!("daemon handoff snapshot is durable; suspending old turns");
+
+        for (thread_id, thread) in background_process_handoffs {
+            thread.detach_handoff_executor_processes().await;
+            info!(%thread_id, "detached background executor processes for daemon handoff");
+        }
 
         for mut handoff in handoffs {
             match handoff.commit().await {

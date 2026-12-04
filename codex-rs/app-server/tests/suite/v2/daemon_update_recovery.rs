@@ -715,6 +715,153 @@ async fn managed_handoff_reissues_pending_user_interaction_after_replacement() -
 
 #[cfg(unix)]
 #[tokio::test]
+async fn managed_handoff_reattaches_a_background_process_for_ps() -> Result<()> {
+    use core_test_support::responses;
+
+    let home = TempDir::new()?;
+    let command = "printf 'handoff-background-pid=%s\\n' \"$$\"; sleep 60";
+    let command_response = responses::sse(vec![
+        responses::ev_response_created("handoff-background-response"),
+        responses::ev_exec_command_call_with_args(
+            "handoff-background-command",
+            &json!({
+                "cmd": command,
+                "shell": "/bin/sh",
+                "login": false,
+                "yield_time_ms": 1_000,
+            }),
+        ),
+        responses::ev_completed("handoff-background-response"),
+    ]);
+    let final_response = responses::sse(vec![
+        responses::ev_response_created("handoff-background-finish"),
+        responses::ev_assistant_message("handoff-background-message", "Started"),
+        responses::ev_completed("handoff-background-finish"),
+    ]);
+    let (mock, _completions) = start_streaming_sse_server(vec![
+        vec![StreamingSseChunk {
+            gate: None,
+            body: command_response,
+        }],
+        vec![StreamingSseChunk {
+            gate: None,
+            body: final_response,
+        }],
+    ])
+    .await;
+    create_config_toml(home.path(), mock.uri(), "never")?;
+    let socket_path = home.path().join("control/server.sock");
+    let executor_binary = codex_utils_cargo_bin::cargo_bin("exec-server")?;
+    let mut server = spawn_server_with_executor(home.path(), &socket_path, &executor_binary)?;
+    let mut client = connect_daemon_client(
+        &socket_path,
+        InitializeCapabilities {
+            experimental_api: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let thread = start_thread(&mut client, /*id*/ 2, json!({})).await?;
+    start_turn(&mut client, /*id*/ 3, &thread.thread.id).await?;
+    wait_for_requests(&mock, /*count*/ 2)
+        .await
+        .context("background command did not return to the model")?;
+    timeout(DEFAULT_READ_TIMEOUT, async {
+        loop {
+            let frame = client
+                .next()
+                .await
+                .context("daemon websocket closed before turn completion")??;
+            let Message::Text(text) = frame else {
+                continue;
+            };
+            if let JSONRPCMessage::Notification(notification) = serde_json::from_str(&text)?
+                && notification.method == "turn/completed"
+            {
+                return Ok::<(), anyhow::Error>(());
+            }
+        }
+    })
+    .await
+    .context("background process turn did not complete")??;
+
+    let requests = mock.requests().await;
+    let completion_request: serde_json::Value = serde_json::from_slice(&requests[1])?;
+    let process_output = completion_request["input"]
+        .as_array()
+        .context("background command request input")?
+        .iter()
+        .find(|item| {
+            item["type"] == "function_call_output"
+                && item["call_id"] == "handoff-background-command"
+        })
+        .context("background command output was not sent to the model")?;
+    let process_id = process_output["output"]
+        .as_str()
+        .unwrap_or_default()
+        .split_once("Process running with session ID ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .context("background command did not expose its process session ID")?;
+
+    request_shutdown(&server, &socket_path).await?;
+    wait_success(&mut server)
+        .await
+        .context("pre-replacement app server did not finish draining")?;
+    let recovery_file = daemon_recovery_file_path(home.path());
+    let snapshot = daemon_recovery::read_snapshot(&recovery_file)?;
+    assert_eq!(snapshot.background_processes[&thread.thread.id].len(), 1);
+    assert_eq!(
+        snapshot.background_processes[&thread.thread.id][0].unified_process_id,
+        process_id.parse::<i32>()?
+    );
+
+    let mut successor = spawn_server(home.path(), &socket_path)?;
+    timeout(Duration::from_secs(10), async {
+        while recovery_file.exists() {
+            sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .context("successor did not finish restoring the background process")?;
+    let mut successor_client = connect_daemon_client(
+        &socket_path,
+        InitializeCapabilities {
+            experimental_api: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let terminals = request(
+        &mut successor_client,
+        /*id*/ 2,
+        "thread/backgroundTerminals/list",
+        json!({"threadId":thread.thread.id,"cursor":null,"limit":null}),
+    )
+    .await?;
+    assert!(
+        terminals["data"]
+            .as_array()
+            .context("background terminal list data")?
+            .iter()
+            .any(|terminal| terminal["processId"] == process_id),
+        "replacement server did not restore the process shown by /ps: {terminals}"
+    );
+    let terminated = request(
+        &mut successor_client,
+        /*id*/ 3,
+        "thread/backgroundTerminals/terminate",
+        json!({"threadId":thread.thread.id,"processId":process_id}),
+    )
+    .await?;
+    assert_eq!(terminated["terminated"], true);
+    request_shutdown(&successor, &socket_path).await?;
+    wait_success(&mut successor).await?;
+    mock.shutdown().await;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn managed_handoff_reattaches_a_running_local_command() -> Result<()> {
     use core_test_support::responses;
 
@@ -1441,6 +1588,7 @@ fn spawn_server_inner(
         .arg(DISABLE_PLUGIN_STARTUP_TASKS_ARG)
         .env("CODEX_HOME", home)
         .env_remove("CODEX_EXEC_SERVER_URL")
+        .env_remove("CODEX_MANAGED_EXEC_SERVER_URL")
         .env_remove("CODEX_EXEC_SERVER_SESSION_ID_FILE")
         // Match TestAppServer's isolation from the host's managed configuration.
         .env(

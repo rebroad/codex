@@ -37,7 +37,7 @@ pub(crate) async fn start_recovery(
     .map_err(io::Error::other)?;
     let candidates = match candidates {
         Ok(candidates) => {
-            tracing::info!(path = %path.display(), loaded_threads = candidates.loaded.len(), interrupted_turns = candidates.interrupted.len(), "loaded daemon handoff snapshot");
+            tracing::info!(path = %path.display(), loaded_threads = candidates.loaded.len(), interrupted_turns = candidates.interrupted.len(), background_processes = candidates.background_processes.values().map(Vec::len).sum::<usize>(), "loaded daemon handoff snapshot");
             candidates
         }
         Err(err) if err.kind() == io::ErrorKind::InvalidData => {

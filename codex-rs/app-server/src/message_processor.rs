@@ -798,6 +798,7 @@ impl MessageProcessor {
             target: "codex_app_server::daemon_thread_recovery",
             loaded_threads = snapshot.loaded.len(),
             interrupted_turns = snapshot.interrupted.len(),
+            background_processes = snapshot.background_processes.values().map(Vec::len).sum::<usize>(),
             "restoring daemon handoff threads"
         );
         let mut remaining = snapshot.loaded.clone();
@@ -865,6 +866,8 @@ impl MessageProcessor {
                         snapshot
                             .background_processes
                             .insert(thread_id.clone(), processes);
+                    } else {
+                        tracing::info!(target: "codex_app_server::daemon_thread_recovery", %thread_id, process_count = processes.len(), "reattached background executor processes from daemon handoff");
                     }
                 }
             }
