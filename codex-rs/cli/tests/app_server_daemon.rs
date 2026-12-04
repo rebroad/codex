@@ -185,15 +185,13 @@ fn managed_daemon_restart_worker_survives_launcher_exit() -> Result<()> {
         std::thread::sleep(Duration::from_millis(20));
     }
 
-    let mut replacement_pid = None;
-    loop {
+    let replacement_pid = loop {
         if let Ok(pid) = daemon.pid("app-server.pid")
             && pid != old_pid
         {
-            replacement_pid = Some(pid);
             let log = std::fs::read_to_string(&log_path).unwrap_or_default();
             if log.contains("restart worker completed managed app-server replacement") {
-                break;
+                break pid;
             }
         }
         let log = std::fs::read_to_string(&log_path).unwrap_or_default();
@@ -202,8 +200,8 @@ fn managed_daemon_restart_worker_survives_launcher_exit() -> Result<()> {
             "detached restart worker did not finish; log: {log}"
         );
         std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(replacement_pid.is_some());
+    };
+    assert_ne!(replacement_pid, old_pid);
     assert_eq!(daemon.lifecycle("version")?["status"], "running");
     Ok(())
 }
