@@ -117,10 +117,67 @@ impl Drop for TestDaemon {
             let _ = child.kill();
             let _ = child.wait();
         }
-        let _ = self.lifecycle("stop");
+        #[cfg(target_os = "linux")]
+        let executor_pids = self.executor_pids();
+        if let Err(err) = self.lifecycle("stop") {
+            eprintln!("failed to stop test daemon: {err:#}");
+        }
+        #[cfg(target_os = "linux")]
+        for pid in executor_pids {
+            if self.is_fixture_executor(pid) {
+                let _ = signal(pid, libc::SIGTERM);
+                if wait_for_exit_with_timeout(pid, Duration::from_secs(5)).is_err() {
+                    let _ = signal(pid, libc::SIGKILL);
+                    if let Err(err) = wait_for_exit_with_timeout(pid, Duration::from_secs(5)) {
+                        eprintln!("failed to reap test exec-server {pid}: {err:#}");
+                    }
+                }
+            }
+        }
         if let Ok(pid) = self.pid("app-server-updater.pid") {
             let _ = signal(pid, libc::SIGTERM);
         }
+    }
+}
+
+impl TestDaemon {
+    #[cfg(target_os = "linux")]
+    fn executor_pids(&self) -> Vec<u32> {
+        let state = self.home.path().join("app-server-daemon");
+        let mut pids = Vec::new();
+        if let Ok(contents) = std::fs::read(state.join("exec-server.json"))
+            && let Ok(record) = serde_json::from_slice::<Value>(&contents)
+            && let Some(pid) = record["pid"].as_u64()
+        {
+            pids.push(pid as u32);
+        }
+        if let Ok(contents) = std::fs::read(state.join("exec-server-draining.json"))
+            && let Ok(records) = serde_json::from_slice::<Vec<Value>>(&contents)
+        {
+            pids.extend(
+                records
+                    .iter()
+                    .filter_map(|record| record["pid"].as_u64().map(|pid| pid as u32)),
+            );
+        }
+        pids.sort_unstable();
+        pids.dedup();
+        pids
+    }
+
+    #[cfg(target_os = "linux")]
+    fn is_fixture_executor(&self, pid: u32) -> bool {
+        let process = PathBuf::from(format!("/proc/{pid}"));
+        let Ok(executable) = std::fs::read_link(process.join("exe")) else {
+            return false;
+        };
+        let Ok(command_line) = std::fs::read(process.join("cmdline")) else {
+            return false;
+        };
+        executable.starts_with(self.home.path())
+            && command_line
+                .split(|byte| *byte == 0)
+                .any(|argument| argument == b"exec-server")
     }
 }
 
@@ -322,7 +379,11 @@ fn signal(pid: u32, signal: libc::c_int) -> Result<()> {
 }
 
 fn wait_for_exit(pid: u32) -> Result<()> {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    wait_for_exit_with_timeout(pid, Duration::from_secs(30))
+}
+
+fn wait_for_exit_with_timeout(pid: u32, timeout: Duration) -> Result<()> {
+    let deadline = Instant::now() + timeout;
     loop {
         let output = Command::new("/bin/ps")
             .args(["-p", &pid.to_string(), "-o", "stat="])
