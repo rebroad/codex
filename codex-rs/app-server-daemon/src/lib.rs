@@ -25,8 +25,10 @@ mod thread_recovery;
 mod update_loop;
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -45,6 +47,7 @@ use managed_install::managed_codex_version;
 use serde::Serialize;
 use settings::DaemonSettings;
 use settings::MAX_SHUTDOWN_GRACE_SECONDS;
+use tokio::process::Command;
 use tokio::time::sleep;
 
 const START_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -256,6 +259,23 @@ pub async fn run(command: LifecycleCommand) -> Result<LifecycleOutput> {
     Box::pin(Daemon::from_environment()?.run(command)).await
 }
 
+/// Restarts the managed app-server in a detached lifecycle worker.
+///
+/// The worker owns shutdown and replacement startup, so a TUI disconnect or
+/// exit cannot strand the daemon after the old server has stopped.
+pub async fn restart_detached(
+    feature_overrides: BTreeMap<String, bool>,
+) -> Result<LifecycleOutput> {
+    ensure_supported_platform()?;
+    #[cfg(windows)]
+    backend::windows::ensure_not_elevated()?;
+    let daemon = Daemon::from_environment()?;
+    daemon.spawn_restart_worker(&feature_overrides).await?;
+    let mut output = Daemon::from_environment()?.version().await?;
+    output.status = LifecycleStatus::Restarted;
+    Ok(output)
+}
+
 pub async fn bootstrap(options: BootstrapOptions) -> Result<BootstrapOutput> {
     ensure_supported_platform()?;
     #[cfg(windows)]
@@ -380,6 +400,106 @@ impl Daemon {
         }
     }
 
+    async fn spawn_restart_worker(&self, feature_overrides: &BTreeMap<String, bool>) -> Result<()> {
+        let state_dir = self
+            .pid_file
+            .parent()
+            .context("daemon pid path has no parent")?;
+        codex_uds::prepare_private_socket_directory(state_dir)
+            .await
+            .with_context(|| {
+                format!(
+                    "failed to prepare daemon state directory {}",
+                    state_dir.display()
+                )
+            })?;
+        let log_path = state_dir.join("restart-worker.log");
+        let mut log_options = std::fs::OpenOptions::new();
+        log_options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            log_options.mode(0o600);
+        }
+        let mut log = log_options
+            .open(&log_path)
+            .with_context(|| format!("failed to open restart worker log {}", log_path.display()))?;
+        let log_for_child = log.try_clone().with_context(|| {
+            format!("failed to clone restart worker log {}", log_path.display())
+        })?;
+        let executable = self
+            .invoking_codex_bin
+            .as_ref()
+            .context("failed to resolve the current Codex executable")?;
+        let mut command = Command::new(executable);
+        command
+            .args(["app-server", "daemon", "restart-worker"])
+            .arg(serde_json::to_string(feature_overrides)?)
+            .env_remove(crate::telemetry::HANDOFF_ENV)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log_for_child.try_clone()?))
+            .stderr(Stdio::from(log_for_child));
+        crate::background_command::set_working_directory(command.as_std_mut(), state_dir)?;
+
+        #[cfg(unix)]
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::System::Threading::CREATE_BREAKAWAY_FROM_JOB;
+            use windows_sys::Win32::System::Threading::DETACHED_PROCESS;
+            let workdir = state_dir.join("workdir");
+            std::fs::create_dir_all(&workdir).with_context(|| {
+                format!(
+                    "failed to create restart worker working directory {}",
+                    workdir.display()
+                )
+            })?;
+            command.current_dir(workdir);
+            command.creation_flags(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB);
+        }
+
+        writeln!(log, "restart worker launch requested")?;
+        log.flush()?;
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(err) => {
+                writeln!(log, "restart worker spawn failed: {err:#}")?;
+                log.flush()?;
+                return Err(err).with_context(|| {
+                    format!(
+                        "failed to spawn detached restart worker using {}",
+                        executable.display()
+                    )
+                });
+            }
+        };
+        let worker_pid = child
+            .id()
+            .context("restart worker did not report a process ID")?;
+        writeln!(log, "restart worker launched pid={worker_pid}")?;
+        log.flush()?;
+
+        let status = child
+            .wait()
+            .await
+            .context("failed while waiting for detached restart worker")?;
+        if !status.success() {
+            anyhow::bail!(
+                "detached restart worker pid {worker_pid} failed with {status}; see {}",
+                log_path.display()
+            );
+        }
+        Ok(())
+    }
+
     fn recovery_file(&self) -> Result<PathBuf> {
         Ok(codex_app_server_transport::daemon_recovery_file_path(
             self.settings_file
@@ -490,6 +610,7 @@ impl Daemon {
     }
 
     async fn restart_with_settings(&self, settings: DaemonSettings) -> Result<LifecycleOutput> {
+        self.diagnostic(format_args!("restart phase=prepare_install"));
         if client::probe(&self.socket_path).await.is_ok()
             && self.running_backend(&settings).await?.is_none()
         {
@@ -501,6 +622,7 @@ impl Daemon {
         let mut managed = self.clone();
         managed.managed_codex_bin = self.current_managed_codex_bin()?;
         if !settings.auto_update_enabled {
+            self.diagnostic(format_args!("restart phase=stop_updater"));
             backend::pid_update_loop_backend(self.backend_paths(&settings))
                 .stop()
                 .await?;
@@ -508,12 +630,14 @@ impl Daemon {
 
         managed.ensure_managed_codex_bin()?;
         if let Some(backend) = self.running_backend_instance(&settings).await? {
+            self.diagnostic(format_args!("restart phase=stop_app_server"));
             if let Err(err) = thread_recovery::discard_pending(self) {
                 eprintln!("warning: failed to clear stale daemon recovery before restart: {err}");
             }
             backend
                 .stop_with_grace(settings.shutdown_grace_seconds)
                 .await?;
+            self.diagnostic(format_args!("restart phase=app_server_stopped"));
             #[cfg(unix)]
             managed.rotate_managed_executor().await?;
         }
@@ -521,10 +645,14 @@ impl Daemon {
         // Persist changed launch settings only after the old process has stopped.
         // A failed or interrupted drain must not make an unapplied change look current.
         if self.load_settings().await? != settings {
+            self.diagnostic(format_args!("restart phase=persist_settings"));
             settings.save(&self.settings_file).await?;
         }
+        self.diagnostic(format_args!("restart phase=launch_replacement"));
         let pid = managed.start_managed_backend(&settings).await?;
+        self.diagnostic(format_args!("restart phase=wait_until_ready"));
         let info = self.wait_until_ready().await?;
+        self.diagnostic(format_args!("restart phase=replacement_ready"));
         if let Err(err) = managed.ensure_managed_updater(&settings).await {
             eprintln!(
                 "warning: failed to ensure managed updater after app-server restart: {err:#}"

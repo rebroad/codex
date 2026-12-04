@@ -156,6 +156,59 @@ fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
 }
 
 #[test]
+fn managed_daemon_restart_worker_survives_launcher_exit() -> Result<()> {
+    let daemon = TestDaemon::new()?;
+    daemon.lifecycle("start")?;
+    let old_pid = daemon.pid("app-server.pid")?;
+    let mut launcher = daemon
+        .command()
+        .args(["app-server", "daemon", "restart"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let log_path = daemon
+        .home
+        .path()
+        .join("app-server-daemon/restart-worker.log");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+        if log.contains("restart worker launched pid=") {
+            launcher.kill()?;
+            launcher.wait()?;
+            break;
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "restart worker was not launched; log: {log}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let mut replacement_pid = None;
+    loop {
+        if let Ok(pid) = daemon.pid("app-server.pid")
+            && pid != old_pid
+        {
+            replacement_pid = Some(pid);
+            let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+            if log.contains("restart worker completed managed app-server replacement") {
+                break;
+            }
+        }
+        let log = std::fs::read_to_string(&log_path).unwrap_or_default();
+        ensure!(
+            Instant::now() < deadline,
+            "detached restart worker did not finish; log: {log}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(replacement_pid.is_some());
+    assert_eq!(daemon.lifecycle("version")?["status"], "running");
+    Ok(())
+}
+
+#[test]
 fn explicit_restart_applies_feature_overrides_and_preserves_saved_settings() -> Result<()> {
     let daemon = TestDaemon::new()?;
     let settings_path = daemon.home.path().join("app-server-daemon/settings.json");

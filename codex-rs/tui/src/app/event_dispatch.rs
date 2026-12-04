@@ -167,11 +167,10 @@ impl App {
                 if self.chat_widget.remote_connection.as_ref().is_some_and(|connection| connection.is_managed_daemon)
                     && self.daemon_restart.is_none()
                 {
-                    self.daemon_restart = Some(tokio::spawn(codex_app_server_daemon::run(
-                        codex_app_server_daemon::LifecycleCommand::Restart {
-                            feature_overrides: Default::default(),
-                        },
-                    )));
+                    self.daemon_restart =
+                        Some(tokio::spawn(codex_app_server_daemon::restart_detached(
+                            Default::default(),
+                        )));
                 }
             }
             AppEvent::ConfirmDaemonUpdate(source) => self.confirm_daemon_update(source),

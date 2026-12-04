@@ -710,6 +710,14 @@ enum AppServerDaemonSubcommand {
     /// Restart the local app server daemon.
     Restart,
 
+    /// [internal] Execute a managed-daemon restart from its detached worker.
+    #[clap(hide = true)]
+    RestartWorker {
+        /// Serialized feature overrides for the requested restart.
+        #[arg(hide = true)]
+        feature_overrides_json: String,
+    },
+
     /// Gracefully restart after active turns have finished.
     RestartIfIdle,
 
@@ -1442,10 +1450,20 @@ async fn cli_main(
                             })?;
                             feature_overrides.insert(feature.key().to_string(), enabled);
                         }
+                        let output =
+                            codex_app_server_daemon::restart_detached(feature_overrides).await?;
+                        println!("{}", serde_json::to_string(&output)?);
+                    }
+                    AppServerDaemonSubcommand::RestartWorker {
+                        feature_overrides_json,
+                    } => {
+                        let feature_overrides = serde_json::from_str(&feature_overrides_json)?;
+                        eprintln!("restart worker starting managed app-server replacement");
                         print_app_server_daemon_output(AppServerLifecycleCommand::Restart {
                             feature_overrides,
                         })
                         .await?;
+                        eprintln!("restart worker completed managed app-server replacement");
                     }
                     AppServerDaemonSubcommand::RestartIfIdle => {
                         print_app_server_daemon_output(AppServerLifecycleCommand::RestartIfIdle)
@@ -2469,6 +2487,7 @@ fn app_server_subcommand_name(subcommand: Option<&AppServerSubcommand>) -> &'sta
             AppServerDaemonSubcommand::Bootstrap(_) => "app-server daemon bootstrap",
             AppServerDaemonSubcommand::Start => "app-server daemon start",
             AppServerDaemonSubcommand::Restart => "app-server daemon restart",
+            AppServerDaemonSubcommand::RestartWorker { .. } => "app-server daemon restart-worker",
             AppServerDaemonSubcommand::RestartIfIdle => "app-server daemon restart-if-idle",
             AppServerDaemonSubcommand::Update { .. } => "app-server daemon update",
             AppServerDaemonSubcommand::EnableRemoteControl => {

@@ -606,7 +606,7 @@ pub(crate) struct App {
     /// Set when the user confirms an update; propagated on exit.
     daemon_cli_executable: Option<AbsolutePathBuf>,
     pub(crate) pending_update_action: Option<UpdateAction>,
-    /// Retained through all loop exits so shutdown cannot interrupt stop followed by start.
+    /// Tracks the detached restart worker through loop exits and reports worker failures.
     daemon_restart: Option<JoinHandle<anyhow::Result<codex_app_server_daemon::LifecycleOutput>>>,
 
     /// Tracks the thread we intentionally shut down while exiting the app.
