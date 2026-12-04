@@ -197,10 +197,12 @@ impl TestDaemon {
         let Ok(executable) = std::fs::read_link(process.join("exe")) else {
             return false;
         };
+        let fixture_home = std::fs::canonicalize(self.home.path())
+            .unwrap_or_else(|_| self.home.path().to_path_buf());
         let Ok(command_line) = std::fs::read(process.join("cmdline")) else {
             return false;
         };
-        executable.starts_with(self.home.path())
+        executable.starts_with(fixture_home)
             && command_line
                 .split(|byte| *byte == 0)
                 .any(|argument| argument == b"exec-server")
