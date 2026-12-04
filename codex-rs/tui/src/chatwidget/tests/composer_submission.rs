@@ -2013,6 +2013,28 @@ async fn default_shortcuts_edit_most_recent_queued_message() {
 }
 
 #[tokio::test]
+async fn editing_queued_message_then_enter_does_not_leave_a_duplicate_queued() {
+    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.thread_id = Some(ThreadId::new());
+    handle_turn_started(&mut chat, "turn-1");
+    chat.bottom_pane
+        .set_composer_text("queued prompt".to_string(), Vec::new(), Vec::new());
+
+    chat.handle_key_event(KeyEvent::from(KeyCode::Tab));
+    assert_eq!(chat.queued_user_message_texts(), vec!["queued prompt"]);
+
+    chat.handle_key_event(KeyEvent::from(KeyCode::Up));
+    assert_eq!(chat.bottom_pane.composer_text(), "queued prompt");
+    assert!(chat.queued_user_message_texts().is_empty());
+
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+
+    assert!(chat.queued_user_message_texts().is_empty());
+    assert_eq!(chat.input_queue.pending_steers.len(), 1);
+    assert!(matches!(next_submit_op(&mut op_rx), Op::UserTurn { .. }));
+}
+
+#[tokio::test]
 async fn unbound_queued_message_edit_does_not_fall_back_to_alt_up() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     let mut config = codex_config::types::TuiKeymap::default();
