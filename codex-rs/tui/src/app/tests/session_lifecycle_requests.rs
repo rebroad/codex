@@ -4721,7 +4721,11 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
     assert_eq!(app.config.cwd, trusted.clone().abs());
     let configured = app.primary_session_configured.as_ref().expect("session");
     let source = codex_utils_path_uri::PathUri::from_abs_path(&agents.abs());
-    assert!(configured.instruction_source_paths.contains(&source));
+    assert!(
+        configured.instruction_source_paths.contains(&source),
+        "expected instruction source {source:?}; got {:?}",
+        configured.instruction_source_paths
+    );
     assert_eq!(configured.approvals_reviewer, ApprovalsReviewer::AutoReview);
     let (cwd, result) = (current.clone(), Err("stale skills".into()));
     let skills = AppEvent::SkillsListLoaded { cwd, result };
