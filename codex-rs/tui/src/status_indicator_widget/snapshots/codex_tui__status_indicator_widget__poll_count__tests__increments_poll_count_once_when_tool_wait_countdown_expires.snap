@@ -1,0 +1,6 @@
+---
+source: tui/src/status_indicator_widget/poll_count_tests.rs
+assertion_line: 53
+expression: terminal.backend()
+---
+"Waiting for tool (1 poll • 0s • esc to interrupt)                               "
