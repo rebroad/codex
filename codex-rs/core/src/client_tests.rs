@@ -683,6 +683,7 @@ async fn responses_request_includes_internal_metadata_for_provider_grant_or_firs
         .provider = create_model_provider(provider, /*auth_manager*/ None);
     let mut model = test_model_info();
     model.slug = "gpt-6-luna".to_string();
+    model.use_responses_lite = false;
     let request = client.build_responses_request(
         &prompt,
         &model,
@@ -699,6 +700,18 @@ async fn responses_request_includes_internal_metadata_for_provider_grant_or_firs
             ttl: codex_api::PromptCacheTtl::TwelveHours,
         })
     );
+
+    model.use_responses_lite = true;
+    let request = client.build_responses_request(
+        &prompt,
+        &model,
+        /*effort*/ None,
+        codex_protocol::config_types::ReasoningSummary::None,
+        /*service_tier*/ None,
+        &responses_metadata,
+        /*include_internal*/ true,
+    )?;
+    assert_eq!(request.prompt_cache_options, None);
 
     model.slug = "gpt-5.5".to_string();
     let request = client.build_responses_request(

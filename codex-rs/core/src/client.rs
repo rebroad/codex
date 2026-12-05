@@ -1143,6 +1143,7 @@ impl ModelClient {
         let prompt_cache_key = Some(self.prompt_cache_key(responses_metadata));
         let prompt_cache_options = (is_openai
             && self.state.provider.info().base_url.is_none()
+            && !model_info.use_responses_lite
             && (model_info.slug.starts_with("gpt-5.6") || model_info.slug.starts_with("gpt-6")))
         .then_some(PromptCacheOptions {
             mode: PromptCacheMode::Implicit,
