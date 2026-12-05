@@ -117,6 +117,14 @@ async fn external_writer_fork_shortcut_respects_input_ownership() -> Result<()> 
 
 #[tokio::test]
 async fn external_writer_fork_opens_editable_thread_without_taking_source_lease() -> Result<()> {
+    crate::test_support::boxed_future!(
+        external_writer_fork_opens_editable_thread_without_taking_source_lease_scenario()
+    )
+    .await
+}
+
+async fn external_writer_fork_opens_editable_thread_without_taking_source_lease_scenario()
+-> Result<()> {
     let (mut app, mut events, _operations) = make_test_app_with_channels().await;
     let codex_home = tempdir()?;
     app.config.codex_home = codex_home.path().to_path_buf().abs();

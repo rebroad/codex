@@ -9,6 +9,10 @@ use serde_json::json;
 
 #[tokio::test]
 async fn reasoning_defaults_reach_responses() -> Result<()> {
+    crate::test_support::boxed_future!(reasoning_defaults_reach_responses_scenario()).await
+}
+
+async fn reasoning_defaults_reach_responses_scenario() -> Result<()> {
     for (settings, summary, stream_options, mode) in [
         (
             "",

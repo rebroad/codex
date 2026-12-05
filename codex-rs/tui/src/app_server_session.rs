@@ -4036,6 +4036,13 @@ mod tests {
 
     #[tokio::test]
     async fn side_fork_uses_one_request_for_long_paginated_history() -> Result<()> {
+        crate::test_support::boxed_future!(
+            side_fork_uses_one_request_for_long_paginated_history_scenario()
+        )
+        .await
+    }
+
+    async fn side_fork_uses_one_request_for_long_paginated_history_scenario() -> Result<()> {
         let codex_home = tempfile::tempdir().expect("tempdir");
         let mut config = build_config(&codex_home).await;
         config.terminal_resize_reflow.max_rows =

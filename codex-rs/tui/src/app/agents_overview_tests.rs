@@ -1600,6 +1600,10 @@ async fn failed_root_switch_keeps_background_requests_on_the_active_session() ->
 
 #[tokio::test]
 async fn root_switch_preserves_vim_line_yank() -> Result<()> {
+    crate::test_support::boxed_future!(root_switch_preserves_vim_line_yank_scenario()).await
+}
+
+async fn root_switch_preserves_vim_line_yank_scenario() -> Result<()> {
     // Keep the large setup and root-switch futures off the test thread's stack.
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(

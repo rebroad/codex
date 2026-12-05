@@ -9,6 +9,13 @@ use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn browsing_loads_before_the_oldest_prompt_after_a_partial_answer() -> Result<()> {
+    crate::test_support::boxed_future!(
+        browsing_loads_before_the_oldest_prompt_after_a_partial_answer_scenario()
+    )
+    .await
+}
+
+async fn browsing_loads_before_the_oldest_prompt_after_a_partial_answer_scenario() -> Result<()> {
     for cancel_before_completion in [false, true] {
         let (mut app, _codex_home, thread_id) =
             completed_history_app(&["Oldest", "Middle", "Newest"]).await?;

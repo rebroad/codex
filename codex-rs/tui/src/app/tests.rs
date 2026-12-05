@@ -8372,6 +8372,13 @@ async fn in_app_resume_uses_configured_or_explicit_cwd() -> Result<()> {
 
 #[tokio::test]
 async fn remembered_current_cwd_stays_at_launch_across_in_app_resumes() -> Result<()> {
+    crate::test_support::boxed_future!(
+        remembered_current_cwd_stays_at_launch_across_in_app_resumes_scenario()
+    )
+    .await
+}
+
+async fn remembered_current_cwd_stays_at_launch_across_in_app_resumes_scenario() -> Result<()> {
     let temp_dir = tempdir()?;
     let codex_home = temp_dir.path().join("codex-home");
     let launch_cwd = temp_dir.path().join("launch");

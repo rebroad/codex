@@ -2679,6 +2679,13 @@ async fn older_pagination_reconciles_review_prompts_across_page_boundaries() -> 
 
 #[tokio::test]
 async fn transcript_alt_beginning_loads_every_older_history_page() -> Result<()> {
+    crate::test_support::boxed_future!(
+        transcript_alt_beginning_loads_every_older_history_page_scenario()
+    )
+    .await
+}
+
+async fn transcript_alt_beginning_loads_every_older_history_page_scenario() -> Result<()> {
     let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
     let codex_home = tempdir()?;
     app.config.codex_home = codex_home.path().to_path_buf().abs();

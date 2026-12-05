@@ -248,6 +248,14 @@ async fn history_hydration_metadata_tracks_missing_turns_and_stale_completions_k
 
 #[tokio::test]
 async fn history_hydration_archived_retry_uses_first_attempt_runtime_settings() -> Result<()> {
+    crate::test_support::boxed_future!(
+        history_hydration_archived_retry_uses_first_attempt_runtime_settings_scenario()
+    )
+    .await
+}
+
+async fn history_hydration_archived_retry_uses_first_attempt_runtime_settings_scenario()
+-> Result<()> {
     for action in [
         SessionStartAction::Resume(
             crate::app_server_session::ResumeModelSettings::RestoreFromThread,

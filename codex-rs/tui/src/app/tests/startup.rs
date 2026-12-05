@@ -1570,6 +1570,10 @@ async fn startup_thread_started_does_not_replay_resolved_approval() -> Result<()
 
 #[tokio::test]
 async fn subagent_approval_respects_root_ownership() -> Result<()> {
+    crate::test_support::boxed_future!(subagent_approval_respects_root_ownership_scenario()).await
+}
+
+async fn subagent_approval_respects_root_ownership_scenario() -> Result<()> {
     check_subagent_approval_routing(ApprovalRouting::OwnedApprovalFirst).await?;
     check_subagent_approval_routing(ApprovalRouting::OwnedAfterMcp).await?;
     check_subagent_approval_routing(ApprovalRouting::ForeignAfterMcp).await

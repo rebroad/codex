@@ -135,6 +135,13 @@ async fn background_voice_closes_with_its_owner_not_the_visible_thread() -> Resu
 
 #[tokio::test]
 async fn lifecycle_actions_stop_parked_voice_before_removing_owner() -> Result<()> {
+    crate::test_support::boxed_future!(
+        lifecycle_actions_stop_parked_voice_before_removing_owner_scenario()
+    )
+    .await
+}
+
+async fn lifecycle_actions_stop_parked_voice_before_removing_owner_scenario() -> Result<()> {
     use crate::app_event::AgentsOverviewAction;
     for (action, slash_command) in [
         (AgentsOverviewAction::Archive, false),

@@ -16,6 +16,13 @@ async fn remote_fork_dispatch_preserves_server_workspace_roots() -> Result<()> {
 
 #[tokio::test]
 async fn local_daemon_fork_dispatch_preserves_idle_source_and_children() -> Result<()> {
+    crate::test_support::boxed_future!(
+        local_daemon_fork_dispatch_preserves_idle_source_and_children_scenario()
+    )
+    .await
+}
+
+async fn local_daemon_fork_dispatch_preserves_idle_source_and_children_scenario() -> Result<()> {
     check_fork_dispatch(ThreadParamsMode::Embedded).await
 }
 

@@ -703,6 +703,14 @@ async fn rejected_delete_preserves_a_live_attachment_and_draft() -> Result<()> {
 #[tokio::test]
 async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard() -> Result<()>
 {
+    crate::test_support::boxed_future!(
+        lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard_scenario()
+    )
+    .await
+}
+
+async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard_scenario()
+-> Result<()> {
     for (action, snapshot, attach_child) in [
         (AgentsOverviewAction::Archive, "archive_task", false),
         (AgentsOverviewAction::Delete, "delete_task", false),

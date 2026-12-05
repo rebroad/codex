@@ -4121,6 +4121,14 @@ requires_openai_auth = {requires_openai_auth}
     #[tokio::test]
     async fn resume_picker_loads_complete_paginated_and_legacy_transcripts()
     -> color_eyre::Result<()> {
+        crate::test_support::boxed_future!(
+            resume_picker_loads_complete_paginated_and_legacy_transcripts_scenario()
+        )
+        .await
+    }
+
+    async fn resume_picker_loads_complete_paginated_and_legacy_transcripts_scenario()
+    -> color_eyre::Result<()> {
         let temp_dir = TempDir::new()?;
         let mut config = build_config(&temp_dir).await?;
         config.terminal_resize_reflow.max_rows =

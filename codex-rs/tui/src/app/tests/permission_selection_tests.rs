@@ -323,6 +323,14 @@ async fn custom_permission_selection_uses_server_definition_and_preserves_state_
 
 #[tokio::test]
 async fn accepted_permissions_survive_directory_change_before_notification() -> Result<()> {
+    crate::test_support::boxed_future!(
+        accepted_permissions_survive_directory_change_before_notification_scenario()
+    )
+    .await
+}
+
+async fn accepted_permissions_survive_directory_change_before_notification_scenario() -> Result<()>
+{
     for preserve_history in [false, true] {
         let (mut app, _events, _ops) = make_test_app_with_channels().await;
         app.config.ephemeral = false;

@@ -482,6 +482,13 @@ async fn rollout_maintenance_contention_disables_cached_legacy_resume_shortcut()
 
 #[tokio::test]
 async fn stale_legacy_history_mode_is_revalidated_before_resume() -> Result<()> {
+    crate::test_support::boxed_future!(
+        stale_legacy_history_mode_is_revalidated_before_resume_scenario()
+    )
+    .await
+}
+
+async fn stale_legacy_history_mode_is_revalidated_before_resume_scenario() -> Result<()> {
     let codex_home = tempfile::tempdir().expect("tempdir");
     let config = build_config(&codex_home).await;
     let thread_id = ThreadId::from_string(

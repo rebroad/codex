@@ -668,6 +668,11 @@ async fn wait_threads_preserves_snapshots_and_rejects_self_wait() -> color_eyre:
 
 #[tokio::test]
 async fn task_creation_and_followup_start_background_turns() -> color_eyre::Result<()> {
+    crate::test_support::boxed_future!(task_creation_and_followup_start_background_turns_scenario())
+        .await
+}
+
+async fn task_creation_and_followup_start_background_turns_scenario() -> color_eyre::Result<()> {
     let (_codex_home, server, source, target) = test_server(json!({})).await?;
 
     for (tool, arguments) in [

@@ -393,6 +393,14 @@ async fn returning_to_latest_retains_pending_pages_without_continuing_to_the_beg
 #[tokio::test]
 async fn stale_history_completions_preserve_the_current_request_and_failure_can_retry() -> Result<()>
 {
+    crate::test_support::boxed_future!(
+        stale_history_completions_preserve_the_current_request_and_failure_can_retry_scenario()
+    )
+    .await
+}
+
+async fn stale_history_completions_preserve_the_current_request_and_failure_can_retry_scenario()
+-> Result<()> {
     let (mut app, _codex_home, thread_id) =
         completed_history_app(&["Oldest", "Middle", "Newest"]).await?;
     let (mut app_server, _requests, proxy) = start_recording_app_server(
