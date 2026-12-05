@@ -703,14 +703,51 @@ async fn rejected_delete_preserves_a_live_attachment_and_draft() -> Result<()> {
 #[tokio::test]
 async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard() -> Result<()>
 {
-    crate::test_support::boxed_future!(
-        lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard_scenario()
-    )
+    crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_scenario(
+        AgentsOverviewAction::Archive,
+        "archive_task",
+        false,
+    ))
     .await
 }
 
-async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashboard_scenario()
--> Result<()> {
+#[tokio::test]
+async fn lifecycle_deletes_background_and_current_tasks_without_losing_the_dashboard() -> Result<()>
+{
+    crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_scenario(
+        AgentsOverviewAction::Delete,
+        "delete_task",
+        false,
+    ))
+    .await
+}
+
+#[tokio::test]
+async fn lifecycle_archives_background_and_child_tasks_without_losing_the_dashboard() -> Result<()>
+{
+    crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_scenario(
+        AgentsOverviewAction::Archive,
+        "archive_task",
+        true,
+    ))
+    .await
+}
+
+#[tokio::test]
+async fn lifecycle_deletes_background_and_child_tasks_without_losing_the_dashboard() -> Result<()> {
+    crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_scenario(
+        AgentsOverviewAction::Delete,
+        "delete_task",
+        true,
+    ))
+    .await
+}
+
+async fn lifecycle_removes_background_and_current_tasks_scenario(
+    action: AgentsOverviewAction,
+    snapshot: &str,
+    attach_child: bool,
+) -> Result<()> {
     async fn lifecycle_removes_background_and_current_tasks_case(
         action: AgentsOverviewAction,
         snapshot: &str,
@@ -1095,19 +1132,12 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
         Ok(())
     }
 
-    for (action, snapshot, attach_child) in [
-        (AgentsOverviewAction::Archive, "archive_task", false),
-        (AgentsOverviewAction::Delete, "delete_task", false),
-        (AgentsOverviewAction::Archive, "archive_task", true),
-        (AgentsOverviewAction::Delete, "delete_task", true),
-    ] {
-        crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_case(
-            action,
-            snapshot,
-            attach_child
-        ))
-        .await?;
-    }
+    crate::test_support::boxed_future!(lifecycle_removes_background_and_current_tasks_case(
+        action,
+        snapshot,
+        attach_child
+    ))
+    .await?;
     Ok(())
 }
 
