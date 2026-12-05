@@ -5,7 +5,7 @@ export JUST_SHELL := justfile_directory() / "scripts/just-shell.py"
 set shell := ["python3", "-c", 'import os, runpy; runpy.run_path(os.environ.get("JUST_SHELL", "../scripts/just-shell.py"), run_name="__main__")']
 set windows-shell := ["python", "-c", 'import os, runpy; runpy.run_path(os.environ.get("JUST_SHELL", "../scripts/just-shell.py"), run_name="__main__")']
 
-rust_min_stack := "8388608" # 8 MiB
+rust_min_stack := "16777216" # 16 MiB
 cargo_incremental := env_var_or_default("CARGO_INCREMENTAL", "0")
 python := if os_family() == "windows" { "python" } else { "python3" }
 source_repo := shell(python + " " + quote(justfile_directory() / "scripts/resolve_source_repo.py") + " " + quote(justfile_directory()))
