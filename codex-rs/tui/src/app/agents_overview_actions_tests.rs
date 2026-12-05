@@ -824,20 +824,19 @@ async fn lifecycle_removes_background_and_current_tasks_scenario(
                 )
                 .expect("materialize child session"),
             )?;
-            let state_db = codex_state::StateRuntime::init(
+            let state_db = crate::test_support::boxed_future!(codex_state::StateRuntime::init(
                 codex_state::SqliteConfig::new_for_testing(app.config.codex_home.clone()),
                 app.config.model_provider_id.clone(),
-            )
+            ))
             .await
             .expect("initialize spawn state");
-            state_db
-                .upsert_thread_spawn_edge(
-                    id,
-                    child,
-                    codex_state::DirectionalThreadSpawnEdgeStatus::Open,
-                )
-                .await
-                .expect("persist spawn edge");
+            crate::test_support::boxed_future!(state_db.upsert_thread_spawn_edge(
+                id,
+                child,
+                codex_state::DirectionalThreadSpawnEdgeStatus::Open,
+            ))
+            .await
+            .expect("persist spawn edge");
             app.agents_overview.threads.insert(
                 child,
                 Some(overview_thread(
@@ -858,8 +857,10 @@ async fn lifecycle_removes_background_and_current_tasks_scenario(
             crate::app_server_session::ResumeModelSettings::PreserveExistingThread,
         ))
         .await?;
-        app.enqueue_primary_thread_session(resumed.session, resumed.turns)
-            .await?;
+        crate::test_support::boxed_future!(
+            app.enqueue_primary_thread_session(resumed.session, resumed.turns)
+        )
+        .await?;
         app.agents_overview.threads.insert(
             id,
             Some(overview_thread(
