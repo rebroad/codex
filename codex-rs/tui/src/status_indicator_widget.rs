@@ -37,6 +37,8 @@ use crate::wrapping::word_wrap_lines;
 
 mod timer;
 pub(crate) use timer::StatusTimer;
+mod poll_count;
+use poll_count::ToolWaitPollCounter;
 
 #[path = "summary_shimmer.rs"]
 mod summary_shimmer;
@@ -67,7 +69,7 @@ pub(crate) struct StatusIndicatorWidget {
 
     waiting_duration: Option<Duration>,
     waiting_started_at: Instant,
-    poll_count: usize,
+    poll_count: ToolWaitPollCounter,
     app_event_tx: AppEventSender,
     frame_requester: FrameRequester,
     animations_enabled: bool,
@@ -109,7 +111,7 @@ impl StatusIndicatorWidget {
             interrupt_binding: Some(key_hint::plain(KeyCode::Esc).into()),
             waiting_duration: None,
             waiting_started_at: Instant::now(),
-            poll_count: 0,
+            poll_count: ToolWaitPollCounter::default(),
             app_event_tx,
             frame_requester,
             animations_enabled,
@@ -139,6 +141,7 @@ impl StatusIndicatorWidget {
     }
 
     fn set_waiting_at(&mut self, header: String, duration: Duration, now: Instant) {
+        self.poll_count.set_waiting_header(&header);
         self.update_header(header);
         self.waiting_duration = Some(duration);
         self.waiting_started_at = now;
@@ -151,6 +154,7 @@ impl StatusIndicatorWidget {
 
     pub(crate) fn clear_waiting(&mut self) {
         self.waiting_duration = None;
+        self.poll_count.clear_waiting();
     }
 
     /// Update the details text shown below the header.
@@ -214,13 +218,9 @@ impl StatusIndicatorWidget {
         })
     }
 
-    pub(crate) fn increment_poll_count(&mut self) {
-        self.poll_count = self.poll_count.saturating_add(1);
-    }
-
     #[cfg(test)]
     pub(crate) fn poll_count(&self) -> usize {
-        self.poll_count
+        self.poll_count.count()
     }
 
     /// Wrap the details text into a fixed width and return the lines, truncating if necessary.
@@ -270,6 +270,8 @@ impl StatusIndicator<'_> {
 
     fn lines_at(&self, width: u16, now: Instant) -> Vec<Line<'static>> {
         let row = self.row;
+        row.poll_count
+            .record_expiration(row.waiting_duration_at(now));
         let elapsed_duration = self.timer.display_started_at.map_or_else(
             || self.timer.elapsed_at(now),
             |started_at| now.saturating_duration_since(started_at),
@@ -286,7 +288,7 @@ impl StatusIndicator<'_> {
             MotionMode::from_animations_enabled(row.animations_enabled && row.effects.progress);
         let shimmer =
             MotionMode::from_animations_enabled(row.animations_enabled && row.effects.shimmer);
-        let poll_count = row.poll_count;
+        let poll_count = row.poll_count.count();
         let poll_prefix = (poll_count > 0).then(|| {
             let label = if poll_count == 1 { "poll" } else { "polls" };
             format!("{poll_count} {label} • ")
