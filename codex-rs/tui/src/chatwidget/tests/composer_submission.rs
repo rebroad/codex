@@ -2035,6 +2035,55 @@ async fn editing_queued_message_then_enter_does_not_leave_a_duplicate_queued() {
 }
 
 #[tokio::test]
+async fn editing_pending_steer_replaces_it_instead_of_sending_both_versions() {
+    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.thread_id = Some(ThreadId::new());
+    chat.on_task_started();
+    chat.on_agent_message_delta("Assistant is running".to_string());
+    chat.bottom_pane
+        .set_composer_text("old text".to_string(), Vec::new(), Vec::new());
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+    let Op::UserTurn {
+        client_user_message_id: original_client_id,
+        ..
+    } = next_submit_op(&mut op_rx)
+    else {
+        panic!("expected initial steer");
+    };
+
+    assert_eq!(
+        chat.input_queue.pending_steers[0].client_id,
+        original_client_id
+    );
+    chat.handle_key_event(KeyEvent::from(KeyCode::Up));
+    assert_eq!(chat.bottom_pane.composer_text(), "old text");
+    assert!(chat.input_queue.pending_steers[0].is_being_edited);
+
+    chat.bottom_pane
+        .set_composer_text("new text".to_string(), Vec::new(), Vec::new());
+    chat.handle_key_event(KeyEvent::from(KeyCode::Enter));
+    let Op::UserTurn {
+        client_user_message_id: edited_client_id,
+        ..
+    } = next_submit_op(&mut op_rx)
+    else {
+        panic!("expected edited steer");
+    };
+
+    assert_eq!(chat.input_queue.pending_steers.len(), 1);
+    assert_eq!(
+        chat.input_queue.pending_steers[0].client_id,
+        original_client_id
+    );
+    assert_eq!(edited_client_id, original_client_id);
+    assert_eq!(
+        chat.input_queue.pending_steers[0].user_message.text,
+        "new text"
+    );
+    assert!(!chat.input_queue.pending_steers[0].is_being_edited);
+}
+
+#[tokio::test]
 async fn unbound_queued_message_edit_does_not_fall_back_to_alt_up() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     let mut config = codex_config::types::TuiKeymap::default();

@@ -205,6 +205,8 @@ pub(crate) struct PendingSteer {
     pub(super) history_record: UserMessageHistoryRecord,
     pub(super) source: UserMessageSource,
     pub(super) compare_key: PendingSteerCompareKey,
+    /// The composer is editing this accepted steer and will replace it on submit.
+    pub(super) is_being_edited: bool,
 }
 
 pub(crate) fn create_initial_user_message(

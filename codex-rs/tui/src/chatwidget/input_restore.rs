@@ -285,6 +285,15 @@ impl ChatWidget {
         }
     }
 
+    pub(super) fn latest_pending_steer_composer_state(&mut self) -> Option<ThreadComposerState> {
+        let steer = self.input_queue.pending_steers.back_mut()?;
+        steer.is_being_edited = true;
+        Some(Self::composer_state_from_user_message(
+            user_message_for_restore(steer.user_message.clone(), &steer.history_record),
+            Vec::new(),
+        ))
+    }
+
     pub(crate) fn enqueue_rejected_steer(&mut self) -> bool {
         let Some(pending_steer) = self.input_queue.pending_steers.pop_front() else {
             tracing::warn!(

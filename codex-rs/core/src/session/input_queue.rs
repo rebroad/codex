@@ -480,7 +480,9 @@ impl InputQueue {
     ) {
         {
             let mut turn_state = turn_state.lock().await;
-            turn_state.pending_input.items.extend(input);
+            turn_state
+                .pending_input
+                .extend_or_replace_user_inputs(input);
             turn_state.accept_mailbox_delivery_for_current_turn();
         }
         self.activity_tx.send_replace(InputQueueActivity::Steer);
@@ -491,7 +493,11 @@ impl InputQueue {
         turn_state: &Mutex<TurnState>,
         input: Vec<TurnInput>,
     ) {
-        turn_state.lock().await.pending_input.items.extend(input);
+        turn_state
+            .lock()
+            .await
+            .pending_input
+            .extend_or_replace_user_inputs(input);
     }
 
     pub(crate) async fn take_pending_input_for_turn_state(
@@ -600,6 +606,28 @@ fn merge_mailbox_start_options<'a>(
 }
 
 impl TurnInputQueue {
+    fn extend_or_replace_user_inputs(&mut self, inputs: Vec<TurnInput>) {
+        for input in inputs {
+            let existing_index = match &input {
+                TurnInput::UserInput {
+                    client_id: Some(client_id),
+                    ..
+                } => self.items.iter().position(|existing| {
+                    matches!(existing, TurnInput::UserInput {
+                        client_id: Some(existing_client_id),
+                        ..
+                    } if existing_client_id == client_id)
+                }),
+                _ => None,
+            };
+            if let Some(existing_index) = existing_index {
+                self.items[existing_index] = input;
+            } else {
+                self.items.push(input);
+            }
+        }
+    }
+
     fn has_user_input(&self) -> bool {
         self.items
             .iter()
@@ -688,6 +716,30 @@ mod tests {
             panic!("expected response item");
         };
         assert!(envelope.metadata.is_none());
+    }
+
+    #[test]
+    fn pending_user_input_with_same_client_id_is_replaced_in_place() {
+        let mut queue = TurnInputQueue::default();
+        let input = |client_id: &str, text: &str| TurnInput::UserInput {
+            content: vec![UserInput::Text {
+                text: text.to_string(),
+                text_elements: Vec::new(),
+            }],
+            client_id: Some(client_id.to_string()),
+            metadata: Default::default(),
+        };
+
+        queue.extend_or_replace_user_inputs(vec![
+            input("edit-me", "old text"),
+            input("later", "later text"),
+        ]);
+        queue.extend_or_replace_user_inputs(vec![input("edit-me", "new text")]);
+
+        assert_eq!(
+            queue.items,
+            vec![input("edit-me", "new text"), input("later", "later text")]
+        );
     }
 
     fn make_mail(

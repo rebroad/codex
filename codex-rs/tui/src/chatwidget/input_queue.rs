@@ -146,6 +146,7 @@ mod tests {
                 message: "pending".to_string(),
                 image_count: 0,
             },
+            is_being_edited: false,
         });
 
         assert_eq!(

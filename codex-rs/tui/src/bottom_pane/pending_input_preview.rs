@@ -166,7 +166,7 @@ impl PendingInputPreview {
             }
         }
 
-        if !self.queued_messages.is_empty()
+        if (!self.queued_messages.is_empty() || !self.pending_steers.is_empty())
             && !has_questions
             && let Some(edit_binding) = self.edit_binding
         {

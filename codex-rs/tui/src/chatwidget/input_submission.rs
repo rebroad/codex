@@ -433,7 +433,13 @@ impl ChatWidget {
         };
         let submitted_image_display = (render_in_history && !local_images.is_empty())
             .then(|| Self::user_message_display_from_inputs(&items));
-        let client_user_message_id = uuid::Uuid::new_v4().to_string();
+        let client_user_message_id = self
+            .input_queue
+            .pending_steers
+            .iter()
+            .find(|steer| steer.is_being_edited)
+            .map(|steer| steer.client_id.clone())
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         crate::startup_recovery::bind_submission(&text, &client_user_message_id);
         let pending_steer = (!render_in_history).then(|| PendingSteer {
             client_id: client_user_message_id.clone(),
@@ -447,6 +453,7 @@ impl ChatWidget {
             history_record: history_record.clone(),
             source,
             compare_key: Self::pending_steer_compare_key_from_items(&items),
+            is_being_edited: false,
         });
         let service_tier = self.service_tier_update_for_core();
         let active_permission_profile = self.config.permissions.active_permission_profile();
@@ -540,7 +547,16 @@ impl ChatWidget {
         }
 
         if let Some(pending_steer) = pending_steer {
-            self.input_queue.pending_steers.push_back(pending_steer);
+            if let Some(existing) = self
+                .input_queue
+                .pending_steers
+                .iter_mut()
+                .find(|steer| steer.client_id == pending_steer.client_id)
+            {
+                *existing = pending_steer;
+            } else {
+                self.input_queue.pending_steers.push_back(pending_steer);
+            }
             self.transcript.saw_plan_item_this_turn = false;
             self.refresh_pending_input_preview();
         }
