@@ -157,6 +157,10 @@ async fn lifecycle_shortcuts_target_filtered_task_in_any_state() {
 
 #[tokio::test]
 async fn archiving_selects_the_next_displayed_task() -> Result<()> {
+    crate::test_support::boxed_future!(archiving_selects_the_next_displayed_task_scenario()).await
+}
+
+async fn archiving_selects_the_next_displayed_task_scenario() -> Result<()> {
     for action in [AgentsOverviewAction::Archive, AgentsOverviewAction::Delete] {
         let mut selections = Vec::new();
         for grouping in [
