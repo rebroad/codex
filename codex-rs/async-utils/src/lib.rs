@@ -3,10 +3,20 @@ mod backoff;
 pub use backoff::backoff;
 
 use std::future::Future;
+use std::pin::Pin;
 use tokio_util::sync::CancellationToken;
 
 /// Stack budget for threads that poll Codex async work.
 pub const THREAD_STACK_SIZE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Constructs a future in a separate call frame and returns it on the heap.
+///
+/// Use this for large futures when constructing them directly in the current
+/// poll frame can exceed the thread's stack budget.
+#[inline(never)]
+pub fn boxed_future<F: Future>(create: impl FnOnce() -> F) -> Pin<Box<F>> {
+    Box::pin(create())
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CancelErr {

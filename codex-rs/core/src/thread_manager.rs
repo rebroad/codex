@@ -1092,9 +1092,11 @@ impl ThreadManager {
     }
 
     pub async fn start_thread(&self, options: StartThreadOptions) -> CodexResult<NewThread> {
-        Box::pin(self.start_thread_inner(
-            options, /*forked_from_thread_id*/ None, /*startup*/ None,
-        ))
+        codex_async_utils::boxed_future(|| {
+            self.start_thread_inner(
+                options, /*forked_from_thread_id*/ None, /*startup*/ None,
+            )
+        })
         .await
     }
 
@@ -1209,7 +1211,7 @@ impl ThreadManager {
             request
         };
         request.startup = startup;
-        Box::pin(self.state.spawn_thread(request)).await
+        codex_async_utils::boxed_future(|| self.state.spawn_thread(request)).await
     }
 
     // TODO(jif) merge with fork_agent
