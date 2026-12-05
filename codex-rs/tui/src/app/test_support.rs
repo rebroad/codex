@@ -11,7 +11,11 @@ use crate::test_support::boxed_future;
 use codex_models_manager::test_support::construct_model_info_offline_for_tests;
 use codex_models_manager::test_support::get_model_offline_for_tests;
 
-pub(crate) async fn make_test_app() -> Box<App> {
+pub(crate) fn make_test_app() -> impl std::future::Future<Output = Box<App>> {
+    crate::test_support::box_future(make_test_app_future)
+}
+
+async fn make_test_app_future() -> Box<App> {
     let (mut chat_widget, app_event_tx, _rx, _op_rx) =
         boxed_future!(make_chatwidget_manual_with_sender()).await;
     let test_codex_home = chat_widget.test_codex_home.take();

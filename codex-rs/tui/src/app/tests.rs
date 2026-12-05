@@ -6230,7 +6230,11 @@ async fn ctrl_l_clears_owned_history_and_preserves_the_draft() -> Result<()> {
     Ok(())
 }
 
-async fn make_test_app() -> Box<App> {
+fn make_test_app() -> impl std::future::Future<Output = Box<App>> {
+    crate::test_support::box_future(make_test_app_future)
+}
+
+async fn make_test_app_future() -> Box<App> {
     let (mut chat_widget, app_event_tx, _rx, _op_rx) =
         boxed_future!(make_chatwidget_manual_with_sender()).await;
     let test_codex_home = chat_widget.test_codex_home.take();
@@ -6350,7 +6354,17 @@ async fn make_test_app() -> Box<App> {
     })
 }
 
-pub(super) async fn make_test_app_with_channels() -> (
+pub(super) fn make_test_app_with_channels() -> impl std::future::Future<
+    Output = (
+        Box<App>,
+        tokio::sync::mpsc::UnboundedReceiver<AppEvent>,
+        tokio::sync::mpsc::UnboundedReceiver<Op>,
+    ),
+> {
+    crate::test_support::box_future(make_test_app_with_channels_future)
+}
+
+async fn make_test_app_with_channels_future() -> (
     Box<App>,
     tokio::sync::mpsc::UnboundedReceiver<AppEvent>,
     tokio::sync::mpsc::UnboundedReceiver<Op>,
