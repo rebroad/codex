@@ -123,7 +123,7 @@ test *args:
     @cd "{{ cargo_working_directory }}" && export CODEX_CARGO_PURPOSE=just-test CODEX_DENY_WARNINGS=1 CARGO_INCREMENTAL={{ cargo_incremental }}; {{ cargo_setup }} RUST_MIN_STACK={{ rust_min_stack }}; export CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_DEV_CODEGEN_UNITS CARGO_TARGET_DIR RUST_MIN_STACK RUSTY_V8_ARCHIVE RUSTY_V8_SRC_BINDING_PATH; bash "{{ source_repo }}/scripts/build_test_cli_if_needed.sh" "$@" || exit $?; bash "{{ voice_cargo_wrapper }}" --build-repo "{{ build_repo }}" -- bash "{{ source_repo }}/scripts/codex_test_runner.sh" "$@"
 [windows]
 test *args:
-    @bash "{{ sync_build_tree }}" "{{ source_repo }}" "{{ build_repo }}"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Set-Location "{{ cargo_working_directory }}"; $env:RUST_MIN_STACK = "{{ rust_min_stack }}"; $env:NEXTEST_PROFILE = "local"; bash "{{ source_repo }}/scripts/build_test_cli_if_needed.sh" @($args | Select-Object -Skip 1); if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo nextest run --locked --no-fail-fast --test-threads 1 @($args | Select-Object -Skip 1)
+    @bash "{{ sync_build_tree }}" "{{ source_repo }}" "{{ build_repo }}"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; Set-Location "{{ cargo_working_directory }}"; $env:RUST_MIN_STACK = "{{ rust_min_stack }}"; $env:NEXTEST_PROFILE = "local"; bash "{{ source_repo }}/scripts/build_test_cli_if_needed.sh" @($args | Select-Object -Skip 1); if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo nextest run --locked --no-fail-fast @($args | Select-Object -Skip 1)
 
 # Run from the repository root so scripts that resolve paths from `cwd` see
 # the same layout they use in GitHub Actions.

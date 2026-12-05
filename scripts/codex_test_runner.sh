@@ -13,6 +13,4 @@ if [[ "${host_target}" == *-linux-android ]]; then
 fi
 
 export NEXTEST_PROFILE=local
-# App-server integration tests each start socket servers and subprocesses. Keep
-# the repo runner serial so host file-descriptor pressure cannot scale with CPUs.
-exec cargo nextest run --locked --no-fail-fast --test-threads 1 "$@"
+exec cargo nextest run --locked --no-fail-fast "$@"
