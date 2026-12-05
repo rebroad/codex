@@ -677,6 +677,40 @@ async fn responses_request_includes_internal_metadata_for_provider_grant_or_firs
             assert_eq!(prompt.input, vec![output.clone(), omitted_output.clone()]);
         }
     }
+    provider.base_url = None;
+    Arc::get_mut(&mut client.state)
+        .expect("test client should have unique session state")
+        .provider = create_model_provider(provider, /*auth_manager*/ None);
+    let mut model = test_model_info();
+    model.slug = "gpt-6-luna".to_string();
+    let request = client.build_responses_request(
+        &prompt,
+        &model,
+        /*effort*/ None,
+        codex_protocol::config_types::ReasoningSummary::None,
+        /*service_tier*/ None,
+        &responses_metadata,
+        /*include_internal*/ true,
+    )?;
+    assert_eq!(
+        request.prompt_cache_options,
+        Some(codex_api::PromptCacheOptions {
+            mode: codex_api::PromptCacheMode::Implicit,
+            ttl: codex_api::PromptCacheTtl::TwelveHours,
+        })
+    );
+
+    model.slug = "gpt-5.5".to_string();
+    let request = client.build_responses_request(
+        &prompt,
+        &model,
+        /*effort*/ None,
+        codex_protocol::config_types::ReasoningSummary::None,
+        /*service_tier*/ None,
+        &responses_metadata,
+        /*include_internal*/ true,
+    )?;
+    assert_eq!(request.prompt_cache_options, None);
     responses_metadata.mcp_attribution = Some(McpAttribution {
         status: McpAttributionStatus::AttributionError,
         error_reason: Some(

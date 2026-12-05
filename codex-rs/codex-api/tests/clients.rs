@@ -358,6 +358,10 @@ async fn responses_client_stream_request_preserves_item_ids() -> Result<()> {
         include: Vec::new(),
         service_tier: None,
         prompt_cache_key: None,
+        prompt_cache_options: Some(codex_api::PromptCacheOptions {
+            mode: codex_api::PromptCacheMode::Implicit,
+            ttl: codex_api::PromptCacheTtl::TwelveHours,
+        }),
         text: None,
         client_metadata: None,
         access_programs: None,
@@ -377,6 +381,10 @@ async fn responses_client_stream_request_preserves_item_ids() -> Result<()> {
         serde_json::from_slice(prepared.body.as_deref().expect("body should be JSON"))?;
     assert_eq!(body, expected);
     assert_eq!(body["input"][0]["id"], "msg_1");
+    assert_eq!(
+        body["prompt_cache_options"],
+        serde_json::json!({"mode": "implicit", "ttl": "12h"})
+    );
     assert_eq!(body.get("service_tier"), None);
     assert_eq!(
         prepared.headers.get(http::header::CONTENT_TYPE),
@@ -414,6 +422,7 @@ async fn responses_client_stream_request_sends_routing_fields_ahead_of_large_inp
         include: Vec::new(),
         service_tier: Some("priority".into()),
         prompt_cache_key: None,
+        prompt_cache_options: None,
         text: None,
         client_metadata: None,
         access_programs: None,
@@ -504,6 +513,7 @@ async fn streaming_client_retries_on_transport_error() -> Result<()> {
         include: Vec::new(),
         service_tier: None,
         prompt_cache_key: None,
+        prompt_cache_options: None,
         text: None,
         client_metadata: None,
         access_programs: None,
@@ -626,6 +636,7 @@ async fn azure_store_sends_ids_and_headers() -> Result<()> {
         include: Vec::new(),
         service_tier: None,
         prompt_cache_key: None,
+        prompt_cache_options: None,
         text: None,
         client_metadata: None,
         access_programs: None,
