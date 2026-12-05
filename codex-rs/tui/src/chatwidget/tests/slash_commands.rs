@@ -518,7 +518,10 @@ async fn queued_settings_selection_applies_before_next_input() {
     while let Ok(event) = rx.try_recv() {
         match event {
             AppEvent::OpenReasoningPopup { model } => chat.open_reasoning_popup(model),
-            AppEvent::UpdateModel(model) => chat.set_model(&model),
+            AppEvent::UpdateModelProvider { model, provider_id } => {
+                chat.set_model(&model);
+                chat.config.model_provider_id = provider_id.unwrap_or_default();
+            }
             AppEvent::UpdateReasoningEffort(effort) => chat.set_reasoning_effort(effort),
             AppEvent::SettingsSelectionClosed => {
                 chat.app_event_tx.send(AppEvent::SettingsSelectionSettled);

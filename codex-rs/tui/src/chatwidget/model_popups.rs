@@ -123,18 +123,7 @@ impl ChatWidget {
         let mut model_ids: Vec<String> = auto_presets
             .iter()
             .map(|preset| {
-                if duplicate_models
-                    .get(preset.model.as_str())
-                    .is_some_and(|count| *count > 1)
-                {
-                    format!(
-                        "{} ({})",
-                        preset.display_name,
-                        preset.provider_name.as_deref().unwrap_or("provider")
-                    )
-                } else {
-                    preset.display_name.clone()
-                }
+                Self::model_popup_selection_key(&preset.model, preset.provider_id.as_deref())
             })
             .collect();
         let mut items: Vec<SelectionItem> = auto_presets
@@ -216,7 +205,7 @@ impl ChatWidget {
             .collect();
 
         if !other_presets.is_empty() {
-            model_ids.push("All models".to_string());
+            model_ids.push("action:all-models".to_string());
             let actions: Vec<SelectionAction> = vec![Box::new(|tx| {
                 tx.send(AppEvent::OpenAllModelsPopup);
             })];
@@ -249,6 +238,10 @@ impl ChatWidget {
                 ..SelectionViewParams::picker()
             },
         );
+    }
+
+    pub(super) fn model_popup_selection_key(model: &str, provider_id: Option<&str>) -> String {
+        format!("model:{model}:{provider_id:?}")
     }
 
     pub(super) fn is_auto_model(model: &str) -> bool {
@@ -307,18 +300,7 @@ impl ChatWidget {
         let model_ids = presets
             .iter()
             .map(|preset| {
-                if counts
-                    .get(preset.model.as_str())
-                    .is_some_and(|count| *count > 1)
-                {
-                    format!(
-                        "{} ({})",
-                        preset.display_name,
-                        preset.provider_name.as_deref().unwrap_or("provider")
-                    )
-                } else {
-                    preset.display_name.clone()
-                }
+                Self::model_popup_selection_key(&preset.model, preset.provider_id.as_deref())
             })
             .collect();
         for preset in presets.into_iter() {
