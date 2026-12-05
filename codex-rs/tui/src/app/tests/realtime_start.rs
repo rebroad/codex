@@ -186,7 +186,7 @@ async fn lifecycle_actions_stop_parked_voice_before_removing_owner_scenario() ->
         let mut tui = crate::tui::test_support::make_test_tui()?;
         tui.pause_events();
         if slash_command {
-            Box::pin(server.resume_thread(
+            crate::test_support::boxed_future!(server.resume_thread(
                 &app.local_settings,
                 app.config.clone(),
                 owner,
@@ -199,14 +199,26 @@ async fn lifecycle_actions_stop_parked_voice_before_removing_owner_scenario() ->
             };
             match action {
                 AgentsOverviewAction::Archive => {
-                    Box::pin(app.archive_current_thread(&mut tui, &mut server)).await?;
+                    crate::test_support::boxed_future!(
+                        app.archive_current_thread(&mut tui, &mut server)
+                    )
+                    .await?;
                 }
                 AgentsOverviewAction::Delete => {
-                    Box::pin(app.delete_current_thread(&mut tui, &mut server)).await?;
+                    crate::test_support::boxed_future!(
+                        app.delete_current_thread(&mut tui, &mut server)
+                    )
+                    .await?;
                 }
             }
         } else {
-            Box::pin(app.run_agents_overview_action(&mut tui, &mut server, owner, action)).await?;
+            crate::test_support::boxed_future!(app.run_agents_overview_action(
+                &mut tui,
+                &mut server,
+                owner,
+                action
+            ))
+            .await?;
         }
         assert_eq!(app.voice_owner_thread_id(), None);
         assert_eq!(

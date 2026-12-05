@@ -1574,9 +1574,18 @@ async fn subagent_approval_respects_root_ownership() -> Result<()> {
 }
 
 async fn subagent_approval_respects_root_ownership_scenario() -> Result<()> {
-    check_subagent_approval_routing(ApprovalRouting::OwnedApprovalFirst).await?;
-    check_subagent_approval_routing(ApprovalRouting::OwnedAfterMcp).await?;
-    check_subagent_approval_routing(ApprovalRouting::ForeignAfterMcp).await
+    crate::test_support::boxed_future!(check_subagent_approval_routing(
+        ApprovalRouting::OwnedApprovalFirst
+    ))
+    .await?;
+    crate::test_support::boxed_future!(check_subagent_approval_routing(
+        ApprovalRouting::OwnedAfterMcp
+    ))
+    .await?;
+    crate::test_support::boxed_future!(check_subagent_approval_routing(
+        ApprovalRouting::ForeignAfterMcp
+    ))
+    .await
 }
 
 enum ApprovalRouting {
@@ -1591,7 +1600,10 @@ async fn check_subagent_approval_routing(routing: ApprovalRouting) -> Result<()>
     let codex_home = tempdir()?;
     app.config.codex_home = codex_home.path().to_path_buf().abs();
     app.config.sqlite = codex_state::SqliteConfig::new_for_testing(codex_home.path().abs());
-    let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
+    let mut app_server = crate::test_support::boxed_future!(
+        crate::start_embedded_app_server_for_picker(&app.config)
+    )
+    .await?;
     let parent = app_server.start_thread(&app.config).await?;
     let parent_thread_id = if owned_parent {
         parent.session.thread_id

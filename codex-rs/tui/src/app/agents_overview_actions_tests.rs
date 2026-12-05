@@ -722,7 +722,8 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
             AgentsOverviewAction::Delete => KeyCode::Backspace.into(),
         };
         let (mut app, mut rx, _op_rx) =
-            Box::pin(crate::app::tests::make_test_app_with_channels()).await;
+            crate::test_support::boxed_future!(crate::app::tests::make_test_app_with_channels())
+                .await;
         let (release, gate) = tokio::sync::oneshot::channel();
         let (server, _completions) = start_streaming_sse_server(vec![vec![
             StreamingSseChunk {
@@ -749,8 +750,10 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
             .with_model_provider("lifecycle-test")
             .with_provider_name("Lifecycle test")
             .write(app.config.codex_home.as_path())?;
-        let mut app_server =
-            Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
+        let mut app_server = crate::test_support::boxed_future!(
+            crate::start_embedded_app_server_for_picker(&app.config)
+        )
+        .await?;
         let id = ThreadId::from_string(
             &app_test_support::create_fake_rollout(
                 &app.config.codex_home,
@@ -812,7 +815,7 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
         } else {
             id
         };
-        let resumed = Box::pin(app_server.resume_thread(
+        let resumed = crate::test_support::boxed_future!(app_server.resume_thread(
             &app.local_settings,
             app.config.clone(),
             primary,
@@ -851,7 +854,13 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
                 .join("archived_sessions")
                 .join(rollout.file_name().unwrap());
             std::fs::create_dir_all(&blocked_archive)?;
-            Box::pin(app.run_agents_overview_action(&mut tui, &mut app_server, id, action)).await?;
+            crate::test_support::boxed_future!(app.run_agents_overview_action(
+                &mut tui,
+                &mut app_server,
+                id,
+                action
+            ))
+            .await?;
             assert_eq!(
                 (app.primary_thread_id, app.chat_widget.thread_id()),
                 (None, None)
@@ -874,7 +883,7 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
                     .is_some()
             );
             std::fs::remove_dir(&blocked_archive)?;
-            let resumed = Box::pin(app_server.resume_thread(
+            let resumed = crate::test_support::boxed_future!(app_server.resume_thread(
                 &app.local_settings,
                 app.config.clone(),
                 primary,
@@ -917,8 +926,13 @@ async fn lifecycle_removes_background_and_current_tasks_without_losing_the_dashb
         let request_id = Uuid::new_v4();
         app.agents_overview.request_id = Some(request_id);
         let stale_threads = app.agents_overview.threads.clone();
-        Box::pin(app.run_agents_overview_action(&mut tui, &mut app_server, background, action))
-            .await?;
+        crate::test_support::boxed_future!(app.run_agents_overview_action(
+            &mut tui,
+            &mut app_server,
+            background,
+            action,
+        ))
+        .await?;
         app.apply_agents_overview_thread_refresh(
             &app_server,
             request_id,

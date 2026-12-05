@@ -1223,24 +1223,27 @@ async fn external_transport_registers_dynamic_tools_and_finds_task_mentions() ->
 async fn external_transport_registers_dynamic_tools_and_finds_task_mentions_scenario() -> Result<()>
 {
     let (app, _codex_home) = make_history_test_app().await?;
-    let (mut app_server, requests, proxy) = Box::pin(start_recording_app_server(
-        &app.config,
-        /*blocked_thread_list*/ None,
-        /*failed_thread_name*/ None,
-    ))
-    .await?;
+    let (mut app_server, requests, proxy) =
+        crate::test_support::boxed_future!(start_recording_app_server(
+            &app.config,
+            /*blocked_thread_list*/ None,
+            /*failed_thread_name*/ None,
+        ))
+        .await?;
 
     let started = app_server.start_thread(&app.config).await?;
     assert!(started.task_tools_available);
     assert!(app_server.task_tools_available(started.session.thread_id));
-    let startup = crate::app_server_session::start_thread_with_request_handle(
-        app_server.request_handle(),
-        &app.local_settings,
-        app.config.clone(),
-        crate::app_server_session::ThreadParamsMode::Embedded,
-        /*remote_cwd_override*/ None,
-        app_server.thread_tool_transport(),
-        crate::app_server_session::StartupLaunchChoices::default(),
+    let startup = crate::test_support::boxed_future!(
+        crate::app_server_session::start_thread_with_request_handle(
+            app_server.request_handle(),
+            &app.local_settings,
+            app.config.clone(),
+            crate::app_server_session::ThreadParamsMode::Embedded,
+            /*remote_cwd_override*/ None,
+            app_server.thread_tool_transport(),
+            crate::app_server_session::StartupLaunchChoices::default(),
+        )
     )
     .await?;
     assert!(startup.task_tools_available);
@@ -1277,13 +1280,13 @@ async fn external_transport_registers_dynamic_tools_and_finds_task_mentions_scen
     app_server.shutdown().await?;
     proxy.await??;
     let (mut restarted_app_server, _restarted_requests, restarted_proxy) =
-        Box::pin(start_recording_app_server(
+        crate::test_support::boxed_future!(start_recording_app_server(
             &app.config,
             /*blocked_thread_list*/ None,
             /*failed_thread_name*/ None,
         ))
         .await?;
-    let resumed = Box::pin(restarted_app_server.resume_thread(
+    let resumed = crate::test_support::boxed_future!(restarted_app_server.resume_thread(
         &app.local_settings,
         app.config.clone(),
         target_id,
@@ -1292,7 +1295,7 @@ async fn external_transport_registers_dynamic_tools_and_finds_task_mentions_scen
     .await?;
     assert!(resumed.task_tools_available);
     assert!(restarted_app_server.task_tools_available(target_id));
-    let forked = Box::pin(restarted_app_server.fork_thread(
+    let forked = crate::test_support::boxed_future!(restarted_app_server.fork_thread(
         &app.local_settings,
         app.config.clone(),
         target_id,
@@ -4422,7 +4425,10 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
 
 async fn changing_directory_preserves_project_trust_permissions_history_and_hooks_scenario()
 -> Result<()> {
-    Box::pin(changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()).await
+    crate::test_support::boxed_future!(
+        changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()
+    )
+    .await
 }
 
 async fn changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()
@@ -4601,7 +4607,12 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
         app.handle_event(&mut tui, &mut server, change(thread_id, path))
             .await?;
         if let Some(pending) = app.pending_working_directory_change.take() {
-            Box::pin(app.finish_working_directory_change(&mut tui, &mut server, pending)).await;
+            crate::test_support::boxed_future!(app.finish_working_directory_change(
+                &mut tui,
+                &mut server,
+                pending
+            ))
+            .await;
         }
         assert_eq!(
             app.chat_widget.thread_id(),
@@ -4694,7 +4705,12 @@ async fn changing_directory_preserves_project_trust_permissions_history_and_hook
         .pending_working_directory_change
         .take()
         .expect("valid /cd queued");
-    Box::pin(app.finish_working_directory_change(&mut tui, &mut server, pending)).await;
+    crate::test_support::boxed_future!(app.finish_working_directory_change(
+        &mut tui,
+        &mut server,
+        pending
+    ))
+    .await;
     assert_eq!(app.chat_widget.thread_id(), Some(original));
     let expected_rollout = rollout.canonicalize()?;
     assert_eq!(
