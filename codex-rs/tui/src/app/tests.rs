@@ -2984,6 +2984,13 @@ async fn refresh_agent_picker_thread_liveness_prunes_closed_metadata_only_thread
 
 #[tokio::test]
 async fn handle_start_side_seeds_navigation_before_thread_started() -> Result<()> {
+    crate::test_support::boxed_future!(
+        handle_start_side_seeds_navigation_before_thread_started_scenario()
+    )
+    .await
+}
+
+async fn handle_start_side_seeds_navigation_before_thread_started_scenario() -> Result<()> {
     let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
     let config = app.chat_widget.config_ref().clone();
     let parent_thread_id = ThreadId::from_string(
@@ -6162,6 +6169,13 @@ async fn clear_ui_after_long_transcript_snapshots_fresh_header_only() {
 
 #[tokio::test]
 async fn ctrl_l_clears_owned_history_and_preserves_the_draft() -> Result<()> {
+    crate::test_support::boxed_future!(
+        ctrl_l_clears_owned_history_and_preserves_the_draft_scenario()
+    )
+    .await
+}
+
+async fn ctrl_l_clears_owned_history_and_preserves_the_draft_scenario() -> Result<()> {
     let (mut app, _codex_home, thread_id) =
         pagination_completion_tests::completed_history_app(&["Oldest", "Newest"]).await?;
     let mut tui = crate::tui::test_support::make_test_tui()?;
@@ -8124,6 +8138,13 @@ async fn in_app_resume_session_cwd_without_metadata_is_non_fatal() -> Result<()>
 
 #[tokio::test]
 async fn remote_resume_keeps_server_only_cwd_out_of_local_config() -> Result<()> {
+    crate::test_support::boxed_future!(
+        remote_resume_keeps_server_only_cwd_out_of_local_config_scenario()
+    )
+    .await
+}
+
+async fn remote_resume_keeps_server_only_cwd_out_of_local_config_scenario() -> Result<()> {
     // Keep the large setup and resume futures off the Windows test stack.
     let (mut app, _app_event_rx, _op_rx) = Box::pin(make_test_app_with_channels()).await;
     let local_cwd = app.config.cwd.to_path_buf();

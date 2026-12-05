@@ -11,6 +11,13 @@ use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn remote_fork_dispatch_preserves_server_workspace_roots() -> Result<()> {
+    crate::test_support::boxed_future!(
+        remote_fork_dispatch_preserves_server_workspace_roots_scenario()
+    )
+    .await
+}
+
+async fn remote_fork_dispatch_preserves_server_workspace_roots_scenario() -> Result<()> {
     check_fork_dispatch(ThreadParamsMode::Remote).await
 }
 

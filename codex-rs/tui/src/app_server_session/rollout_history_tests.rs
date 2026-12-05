@@ -330,6 +330,14 @@ fn only_active_writer_failures_offer_read_only_view() {
 
 #[tokio::test]
 async fn legacy_resume_preserves_history_mode_after_picker_server_replacement() -> Result<()> {
+    crate::test_support::boxed_future!(
+        legacy_resume_preserves_history_mode_after_picker_server_replacement_scenario()
+    )
+    .await
+}
+
+async fn legacy_resume_preserves_history_mode_after_picker_server_replacement_scenario()
+-> Result<()> {
     let codex_home = tempfile::tempdir().expect("tempdir");
     let config = build_config(&codex_home).await;
     let thread_id = ThreadId::from_string(
@@ -370,6 +378,14 @@ async fn legacy_resume_preserves_history_mode_after_picker_server_replacement() 
 
 #[tokio::test]
 async fn cached_legacy_resume_revalidates_history_across_migration_settings() -> Result<()> {
+    crate::test_support::boxed_future!(
+        cached_legacy_resume_revalidates_history_across_migration_settings_scenario()
+    )
+    .await
+}
+
+async fn cached_legacy_resume_revalidates_history_across_migration_settings_scenario() -> Result<()>
+{
     for (startup_enabled, workspace_enabled) in
         [(false, false), (false, true), (true, false), (true, true)]
     {
@@ -434,6 +450,14 @@ async fn cached_legacy_resume_revalidates_history_across_migration_settings() ->
 
 #[tokio::test]
 async fn rollout_maintenance_contention_disables_cached_legacy_resume_shortcut() -> Result<()> {
+    crate::test_support::boxed_future!(
+        rollout_maintenance_contention_disables_cached_legacy_resume_shortcut_scenario()
+    )
+    .await
+}
+
+async fn rollout_maintenance_contention_disables_cached_legacy_resume_shortcut_scenario()
+-> Result<()> {
     let codex_home = tempfile::tempdir().expect("tempdir");
     let config = build_config(&codex_home).await;
     let thread_id = ThreadId::from_string(

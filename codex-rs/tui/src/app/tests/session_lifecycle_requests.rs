@@ -299,6 +299,13 @@ async fn complete_managed_worktree_creation(
 
 #[tokio::test]
 async fn same_thread_retry_keeps_subscription_and_restores_draft() -> Result<()> {
+    crate::test_support::boxed_future!(
+        same_thread_retry_keeps_subscription_and_restores_draft_scenario()
+    )
+    .await
+}
+
+async fn same_thread_retry_keeps_subscription_and_restores_draft_scenario() -> Result<()> {
     let (mut app, codex_home) = make_history_test_app().await?;
     let thread_id = ThreadId::from_string(
         &create_fake_rollout(
@@ -1028,6 +1035,10 @@ async fn in_app_remote_resume_picker_preserves_remote_cwd_filter() -> Result<()>
 
 #[tokio::test]
 async fn delete_current_thread_navigates_only_after_success() -> Result<()> {
+    crate::test_support::boxed_future!(delete_current_thread_navigates_only_after_success_scenario()).await
+}
+
+async fn delete_current_thread_navigates_only_after_success_scenario() -> Result<()> {
     let endpoint = crate::resolve_remote_addr("ws://127.0.0.1:4500")?;
     for target in [
         AppServerTarget::Embedded,
@@ -1203,6 +1214,14 @@ fn spawn_approved_task_tool_call(
 
 #[tokio::test]
 async fn external_transport_registers_dynamic_tools_and_finds_task_mentions() -> Result<()> {
+    crate::test_support::boxed_future!(
+        external_transport_registers_dynamic_tools_and_finds_task_mentions_scenario()
+    )
+    .await
+}
+
+async fn external_transport_registers_dynamic_tools_and_finds_task_mentions_scenario() -> Result<()>
+{
     let (app, _codex_home) = make_history_test_app().await?;
     let (mut app_server, requests, proxy) = Box::pin(start_recording_app_server(
         &app.config,
@@ -1349,6 +1368,13 @@ async fn archive_current_thread_reports_success_only_after_archiving() -> Result
 
 #[tokio::test]
 async fn archive_current_thread_returns_shared_servers_to_agents() -> Result<()> {
+    crate::test_support::boxed_future!(
+        archive_current_thread_returns_shared_servers_to_agents_scenario()
+    )
+    .await
+}
+
+async fn archive_current_thread_returns_shared_servers_to_agents_scenario() -> Result<()> {
     let endpoint = crate::resolve_remote_addr("ws://127.0.0.1:4500")?;
     for (target, attachment, side_exists) in [
         AppServerTarget::LocalDaemon {
@@ -2477,6 +2503,14 @@ async fn check_dynamic_tool_requests(
 
 #[tokio::test]
 async fn older_pagination_reconciles_review_prompts_across_page_boundaries() -> Result<()> {
+    crate::test_support::boxed_future!(
+        older_pagination_reconciles_review_prompts_across_page_boundaries_scenario()
+    )
+    .await
+}
+
+async fn older_pagination_reconciles_review_prompts_across_page_boundaries_scenario() -> Result<()>
+{
     let (mut app, codex_home) = make_history_test_app().await?;
     // The inline scrollback row cap fixes the page boundary around the review marker.
     app.local_settings.transcript_mode = crate::transcript_mode::TranscriptMode::Terminal;
@@ -3064,11 +3098,25 @@ async fn remote_legacy_history_resume_retries_generic_method_not_found() -> Resu
 
 #[tokio::test]
 async fn remote_legacy_history_fork_avoids_unsupported_fields() -> Result<()> {
+    crate::test_support::boxed_future!(
+        remote_legacy_history_fork_avoids_unsupported_fields_scenario()
+    )
+    .await
+}
+
+async fn remote_legacy_history_fork_avoids_unsupported_fields_scenario() -> Result<()> {
     assert_remote_legacy_history_retry(LegacyHistoryRequest::Fork).await
 }
 
 #[tokio::test]
 async fn paginated_fork_survives_post_response_hydration_failure() -> Result<()> {
+    crate::test_support::boxed_future!(
+        paginated_fork_survives_post_response_hydration_failure_scenario()
+    )
+    .await
+}
+
+async fn paginated_fork_survives_post_response_hydration_failure_scenario() -> Result<()> {
     let (app, _codex_home) = Box::pin(make_history_test_app()).await?;
     let parent_thread_id = create_history_rollout(
         &app.config,
@@ -3108,6 +3156,14 @@ async fn paginated_fork_survives_post_response_hydration_failure() -> Result<()>
 
 #[tokio::test]
 async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcript() -> Result<()> {
+    crate::test_support::boxed_future!(
+        underfilled_scrollback_fetches_older_pages_without_opening_the_transcript_scenario()
+    )
+    .await
+}
+
+async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcript_scenario()
+-> Result<()> {
     let (mut app, mut app_event_rx, _op_rx) = make_test_app_with_channels().await;
     let codex_home = tempdir()?;
     app.config.codex_home = codex_home.path().to_path_buf().abs();
@@ -3301,6 +3357,13 @@ async fn underfilled_scrollback_fetches_older_pages_without_opening_the_transcri
 
 #[tokio::test]
 async fn paginated_workflows_never_request_full_thread_history() -> Result<()> {
+    crate::test_support::boxed_future!(
+        paginated_workflows_never_request_full_thread_history_scenario()
+    )
+    .await
+}
+
+async fn paginated_workflows_never_request_full_thread_history_scenario() -> Result<()> {
     let (app, _codex_home) = make_history_test_app().await?;
     let paginated_thread_id = create_history_rollout(
         &app.config,
@@ -3576,6 +3639,14 @@ async fn agents_overview_stop_uses_full_history_after_legacy_negotiation() -> Re
 
 #[tokio::test]
 async fn cold_paginated_subagent_transcript_excludes_inherited_parent_history() -> Result<()> {
+    crate::test_support::boxed_future!(
+        cold_paginated_subagent_transcript_excludes_inherited_parent_history_scenario()
+    )
+    .await
+}
+
+async fn cold_paginated_subagent_transcript_excludes_inherited_parent_history_scenario()
+-> Result<()> {
     let (app, codex_home) = make_history_test_app().await?;
     let parent_thread_id = create_history_rollout(
         &app.config,
@@ -4343,6 +4414,14 @@ terminal_visualization_instructions = true
 
 #[tokio::test]
 async fn changing_directory_preserves_project_trust_permissions_history_and_hooks() -> Result<()> {
+    crate::test_support::boxed_future!(
+        changing_directory_preserves_project_trust_permissions_history_and_hooks_scenario()
+    )
+    .await
+}
+
+async fn changing_directory_preserves_project_trust_permissions_history_and_hooks_scenario()
+-> Result<()> {
     Box::pin(changing_directory_preserves_project_trust_permissions_history_and_hooks_inner()).await
 }
 
@@ -5198,6 +5277,13 @@ async fn external_writer_escape_preserves_snapshot_and_explicit_quits() -> Resul
 
 #[tokio::test]
 async fn command_center_read_only_open_requests_and_failure_preservation() -> Result<()> {
+    crate::test_support::boxed_future!(
+        command_center_read_only_open_requests_and_failure_preservation_scenario()
+    )
+    .await
+}
+
+async fn command_center_read_only_open_requests_and_failure_preservation_scenario() -> Result<()> {
     for (history_capabilities, saved_turn_count) in [
         (HistoryCapabilities::Current, 0usize),
         (HistoryCapabilities::ReadAfterResumeFails, 0),

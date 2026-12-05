@@ -3890,6 +3890,13 @@ mod tests {
 
     #[tokio::test]
     async fn persisted_resume_does_not_forward_implicit_service_tier() -> Result<()> {
+        crate::test_support::boxed_future!(
+            persisted_resume_does_not_forward_implicit_service_tier_scenario()
+        )
+        .await
+    }
+
+    async fn persisted_resume_does_not_forward_implicit_service_tier_scenario() -> Result<()> {
         let codex_home = tempfile::tempdir().expect("tempdir");
         let mut config = build_config(&codex_home).await;
         config.model = Some("gpt-5.5".to_string());

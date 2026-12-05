@@ -1659,6 +1659,11 @@ async fn root_switch_preserves_vim_line_yank_scenario() -> Result<()> {
 
 #[tokio::test]
 async fn root_switch_loads_local_preferences_from_disk() -> Result<()> {
+    crate::test_support::boxed_future!(root_switch_loads_local_preferences_from_disk_scenario())
+        .await
+}
+
+async fn root_switch_loads_local_preferences_from_disk_scenario() -> Result<()> {
     // Keep the large setup and root-switch futures off the test thread's stack.
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(
@@ -1697,6 +1702,13 @@ async fn root_switch_loads_local_preferences_from_disk() -> Result<()> {
 
 #[tokio::test]
 async fn root_switch_preserves_idle_root_with_running_subagent() -> Result<()> {
+    crate::test_support::boxed_future!(
+        root_switch_preserves_idle_root_with_running_subagent_scenario()
+    )
+    .await
+}
+
+async fn root_switch_preserves_idle_root_with_running_subagent_scenario() -> Result<()> {
     let mut app = make_test_app().await;
     trust_fixture_folders(&mut app).await?;
     let mut app_server = Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
@@ -1768,6 +1780,14 @@ async fn root_switch_preserves_idle_root_with_running_subagent() -> Result<()> {
 
 #[tokio::test]
 async fn overview_selection_applies_user_permissions_only_to_unloaded_threads() -> Result<()> {
+    crate::test_support::boxed_future!(
+        overview_selection_applies_user_permissions_only_to_unloaded_threads_scenario()
+    )
+    .await
+}
+
+async fn overview_selection_applies_user_permissions_only_to_unloaded_threads_scenario()
+-> Result<()> {
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(
         app.config.codex_home.join("config.toml"),
@@ -1976,6 +1996,13 @@ async fn overview_selection_applies_user_permissions_only_to_unloaded_threads() 
 
 #[tokio::test]
 async fn overview_cold_resume_honors_working_directory_selection() -> Result<()> {
+    crate::test_support::boxed_future!(
+        overview_cold_resume_honors_working_directory_selection_scenario()
+    )
+    .await
+}
+
+async fn overview_cold_resume_honors_working_directory_selection_scenario() -> Result<()> {
     for (mode, cli_cwd, runtime_cwd) in [
         ("current", false, false),
         ("session", true, false),
@@ -2078,6 +2105,14 @@ async fn overview_cold_resume_honors_working_directory_selection() -> Result<()>
 
 #[tokio::test]
 async fn restored_server_permission_profile_survives_cd_without_turn_override() -> Result<()> {
+    crate::test_support::boxed_future!(
+        restored_server_permission_profile_survives_cd_without_turn_override_scenario()
+    )
+    .await
+}
+
+async fn restored_server_permission_profile_survives_cd_without_turn_override_scenario()
+-> Result<()> {
     let mut app = make_test_app().await;
     let destination = app.config.codex_home.join("destination");
     std::fs::create_dir(&destination)?;
@@ -2321,6 +2356,13 @@ async fn resume_failure_keeps_command_center_available() {
 
 #[tokio::test]
 async fn resume_picker_round_trip_preserves_each_threads_input() -> Result<()> {
+    crate::test_support::boxed_future!(
+        resume_picker_round_trip_preserves_each_threads_input_scenario()
+    )
+    .await
+}
+
+async fn resume_picker_round_trip_preserves_each_threads_input_scenario() -> Result<()> {
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(
         app.config.codex_home.join("config.toml"),
@@ -2421,6 +2463,11 @@ async fn resume_picker_round_trip_preserves_each_threads_input() -> Result<()> {
 
 #[tokio::test]
 async fn command_center_handles_resume_failure_and_success() -> Result<()> {
+    crate::test_support::boxed_future!(command_center_handles_resume_failure_and_success_scenario())
+        .await
+}
+
+async fn command_center_handles_resume_failure_and_success_scenario() -> Result<()> {
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(
         app.config.codex_home.join("config.toml"),
@@ -2493,6 +2540,13 @@ async fn command_center_handles_resume_failure_and_success() -> Result<()> {
 
 #[tokio::test]
 async fn command_center_attach_conflict_opens_read_only_and_retries() -> Result<()> {
+    crate::test_support::boxed_future!(
+        command_center_attach_conflict_opens_read_only_and_retries_scenario()
+    )
+    .await
+}
+
+async fn command_center_attach_conflict_opens_read_only_and_retries_scenario() -> Result<()> {
     let mut app = Box::pin(make_test_app()).await;
     std::fs::write(
         app.config.codex_home.join("config.toml"),
@@ -2843,6 +2897,11 @@ async fn overview_fork_preserves_an_open_side_conversation() -> Result<()> {
 
 #[tokio::test]
 async fn overview_fork_keeps_idle_source_input_queued() -> Result<()> {
+    crate::test_support::boxed_future!(overview_fork_keeps_idle_source_input_queued_scenario())
+        .await
+}
+
+async fn overview_fork_keeps_idle_source_input_queued_scenario() -> Result<()> {
     for cached_primary in [false, true] {
         let (app, mut events, _) = make_test_app_with_channels().await;
         let mut app = Box::pin(app);

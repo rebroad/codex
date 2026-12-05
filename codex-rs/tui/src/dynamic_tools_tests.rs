@@ -403,6 +403,14 @@ fn activity_metadata_is_retained_without_including_outputs() -> color_eyre::Resu
 
 #[tokio::test]
 async fn task_management_tools_use_existing_app_server_operations() -> color_eyre::Result<()> {
+    crate::test_support::boxed_future!(
+        task_management_tools_use_existing_app_server_operations_scenario()
+    )
+    .await
+}
+
+async fn task_management_tools_use_existing_app_server_operations_scenario()
+-> color_eyre::Result<()> {
     let (codex_home, server, source, target) = test_server(json!({})).await?;
 
     let listed = response_json(call_tool(&server, &source, "list_threads", json!({})).await);
@@ -576,6 +584,14 @@ async fn task_management_tools_use_existing_app_server_operations() -> color_eyr
 
 #[tokio::test]
 async fn wait_threads_preserves_snapshots_and_rejects_self_wait() -> color_eyre::Result<()> {
+    crate::test_support::boxed_future!(
+        wait_threads_preserves_snapshots_and_rejects_self_wait_scenario()
+    )
+    .await
+}
+
+async fn wait_threads_preserves_snapshots_and_rejects_self_wait_scenario() -> color_eyre::Result<()>
+{
     let (_codex_home, server, source, target) = test_server(json!({})).await?;
 
     let snapshot = response_json(

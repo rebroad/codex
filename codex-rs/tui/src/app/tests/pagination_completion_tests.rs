@@ -125,6 +125,14 @@ pub(super) async fn completed_history_app(
 #[tokio::test]
 async fn older_pagination_completion_footers_follow_answers_without_overlap_duplicates()
 -> Result<()> {
+    crate::test_support::boxed_future!(
+        older_pagination_completion_footers_follow_answers_without_overlap_duplicates_scenario()
+    )
+    .await
+}
+
+async fn older_pagination_completion_footers_follow_answers_without_overlap_duplicates_scenario()
+-> Result<()> {
     let (mut app, _codex_home, thread_id) =
         completed_history_app(&["Oldest", "Middle", "Newest"]).await?;
     let (mut app_server, _requests, proxy) = start_recording_app_server(
@@ -191,6 +199,13 @@ async fn older_pagination_completion_footers_follow_answers_without_overlap_dupl
 
 #[tokio::test]
 async fn beginning_navigation_holds_the_view_until_the_last_page_arrives() -> Result<()> {
+    crate::test_support::boxed_future!(
+        beginning_navigation_holds_the_view_until_the_last_page_arrives_scenario()
+    )
+    .await
+}
+
+async fn beginning_navigation_holds_the_view_until_the_last_page_arrives_scenario() -> Result<()> {
     for initial_scroll in [0, -1] {
         let (mut app, _codex_home, thread_id) =
             completed_history_app(&["Oldest", "Middle", "Newest"]).await?;
@@ -311,6 +326,14 @@ async fn beginning_navigation_holds_the_view_until_the_last_page_arrives() -> Re
 
 #[tokio::test]
 async fn returning_to_latest_retains_pending_pages_without_continuing_to_the_beginning()
+-> Result<()> {
+    crate::test_support::boxed_future!(
+        returning_to_latest_retains_pending_pages_without_continuing_to_the_beginning_scenario()
+    )
+    .await
+}
+
+async fn returning_to_latest_retains_pending_pages_without_continuing_to_the_beginning_scenario()
 -> Result<()> {
     let (mut app, _codex_home, thread_id) =
         completed_history_app(&["Oldest", "Middle", "Newest"]).await?;
