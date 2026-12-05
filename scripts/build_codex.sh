@@ -1657,8 +1657,11 @@ install_target() {
   fi
   BUILD_TIMING_TARGET="${target}"
   if [[ "${target}" == localhost ]]; then
-    target_mode=native
-    echo "Installing to localhost ($(native_target_host), native)..." >&2
+    case "${TARGET_MODE}" in
+      native|musl) target_mode="${TARGET_MODE}" ;;
+      *) die "--install localhost requires --target native/glibc or musl (got ${TARGET_MODE})" ;;
+    esac
+    echo "Installing to localhost ($(native_target_host), ${target_mode})..." >&2
     binary="$(cargo_build "${MODE}" "${target_mode}" "${CARGO_PROFILE}")" || return $?
     install_binary "${binary}" "${VERSION}" || return $?
     install_apply_patch_aliases || return $?
