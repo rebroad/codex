@@ -45,9 +45,6 @@ use codex_api::Compression;
 use codex_api::MemoriesClient as ApiMemoriesClient;
 use codex_api::MemorySummarizeInput as ApiMemorySummarizeInput;
 use codex_api::MemorySummarizeOutput as ApiMemorySummarizeOutput;
-use codex_api::PromptCacheMode;
-use codex_api::PromptCacheOptions;
-use codex_api::PromptCacheTtl;
 use codex_api::Provider as ApiProvider;
 use codex_api::RawMemory as ApiRawMemory;
 use codex_api::RealtimeCallClient as ApiRealtimeCallClient;
@@ -460,7 +457,6 @@ fn responses_request_properties_mismatch(
         include: previous_include,
         service_tier: previous_service_tier,
         prompt_cache_key: previous_prompt_cache_key,
-        prompt_cache_options: _,
         text: previous_text,
         client_metadata: _,
         access_programs: _,
@@ -478,7 +474,6 @@ fn responses_request_properties_mismatch(
         include: current_include,
         service_tier: current_service_tier,
         prompt_cache_key: current_prompt_cache_key,
-        prompt_cache_options: _,
         text: current_text,
         client_metadata: _,
         access_programs: _,
@@ -1141,14 +1136,6 @@ impl ModelClient {
             prompt.output_schema_strict,
         );
         let prompt_cache_key = Some(self.prompt_cache_key(responses_metadata));
-        let prompt_cache_options = (is_openai
-            && self.state.provider.info().base_url.is_none()
-            && !model_info.use_responses_lite
-            && (model_info.slug.starts_with("gpt-5.6") || model_info.slug.starts_with("gpt-6")))
-        .then_some(PromptCacheOptions {
-            mode: PromptCacheMode::Implicit,
-            ttl: PromptCacheTtl::TwelveHours,
-        });
         let service_tier = model_info
             .service_tier_for_request(service_tier)
             .filter(|tier| {
@@ -1179,7 +1166,6 @@ impl ModelClient {
             include,
             service_tier,
             prompt_cache_key,
-            prompt_cache_options,
             text,
             client_metadata: Some(client_metadata),
             access_programs: None,
