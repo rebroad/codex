@@ -1920,10 +1920,17 @@ async fn run_sampling_request(
                     if let Some(rate_limits) = rate_limits {
                         sess.update_rate_limits(&turn_context, *rate_limits).await;
                     }
-                    if !fallback_retry_attempted
-                        && (sess.services.auth_manager.fallback_auth_is_active()
-                            || sess.services.auth_manager.switch_to_fallback_auth().await)
-                    {
+                    let fallback_was_active = sess.services.auth_manager.fallback_auth_is_active();
+                    let fallback_available = fallback_was_active
+                        || (!fallback_retry_attempted
+                            && sess.services.auth_manager.switch_to_fallback_auth().await);
+                    tracing::info!(
+                        fallback_retry_attempted,
+                        fallback_was_active,
+                        fallback_available,
+                        "usage limit reached; checking auth2.json failover"
+                    );
+                    if !fallback_retry_attempted && fallback_available {
                         fallback_retry_attempted = true;
                         let input = prompt.input.clone();
                         original_input.get_or_insert(input.clone());

@@ -206,6 +206,13 @@ struct ChatgptAuthState {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct AuthFileFingerprint {
+    link: Option<PathBuf>,
+    link_len: Option<u64>,
+    link_modified: Option<std::time::SystemTime>,
+    #[cfg(unix)]
+    link_device: Option<u64>,
+    #[cfg(unix)]
+    link_inode: Option<u64>,
     len: u64,
     modified: Option<std::time::SystemTime>,
     #[cfg(unix)]
@@ -220,6 +227,13 @@ impl AuthFileFingerprint {
         use std::os::unix::fs::MetadataExt;
 
         Self {
+            link: None,
+            link_len: None,
+            link_modified: None,
+            #[cfg(unix)]
+            link_device: None,
+            #[cfg(unix)]
+            link_inode: None,
             len: metadata.len(),
             modified: metadata.modified().ok(),
             #[cfg(unix)]
@@ -227,6 +241,27 @@ impl AuthFileFingerprint {
             #[cfg(unix)]
             inode: metadata.ino(),
         }
+    }
+
+    fn from_path(path: &Path) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+
+        let metadata = std::fs::metadata(path).ok()?;
+        let mut fingerprint = Self::from_metadata(&metadata);
+        if let Ok(link_metadata) = std::fs::symlink_metadata(path)
+            && link_metadata.file_type().is_symlink()
+        {
+            fingerprint.link = std::fs::read_link(path).ok();
+            fingerprint.link_len = Some(link_metadata.len());
+            fingerprint.link_modified = link_metadata.modified().ok();
+            #[cfg(unix)]
+            {
+                fingerprint.link_device = Some(link_metadata.dev());
+                fingerprint.link_inode = Some(link_metadata.ino());
+            }
+        }
+        Some(fingerprint)
     }
 }
 
@@ -2647,6 +2682,10 @@ impl AuthManager {
             }
             match self.load_file_auth_from(self.auth_file.as_deref()).await {
                 Ok(Some(auth)) => {
+                    if let Err(error) = Self::remove_auth_failover_marker(&self.codex_home) {
+                        tracing::warn!(error = %error, "failed to remove auth failover marker");
+                        return;
+                    }
                     self.set_cached_auth(Some(auth));
                     self.fallback_auth_active.store(false, Ordering::Release);
                     if let Ok(mut stored) = self.auth_file_fingerprint.lock() {
@@ -2709,18 +2748,38 @@ impl AuthManager {
     /// Switches to `auth2.json` after the primary credentials can no longer be used.
     /// The fallback is only available for the default file-backed auth source.
     pub async fn switch_to_fallback_auth(&self) -> bool {
-        if self.auth_file.is_some()
-            || self.auth_credentials_store_mode != AuthCredentialsStoreMode::File
-            || self.has_external_auth()
-            || self.fallback_auth_active.load(Ordering::Acquire)
-        {
+        if self.auth_file.is_some() {
+            tracing::warn!(
+                reason = "explicit_auth_file",
+                "auth2.json failover is unavailable"
+            );
+            return false;
+        }
+        if self.auth_credentials_store_mode != AuthCredentialsStoreMode::File {
+            tracing::warn!(
+                reason = "non_file_auth_storage",
+                "auth2.json failover is unavailable"
+            );
+            return false;
+        }
+        if self.has_external_auth() {
+            tracing::warn!(
+                reason = "external_auth",
+                "auth2.json failover is unavailable"
+            );
+            return false;
+        }
+        if self.fallback_auth_active.load(Ordering::Acquire) {
+            tracing::debug!("auth2.json failover is already active");
             return false;
         }
         let fallback_path = self.codex_home.join("auth2.json");
         if !fallback_path.is_file() {
+            tracing::warn!(path = %fallback_path.display(), "auth2.json failover unavailable because the file is missing");
             return false;
         }
         let Ok(_refresh_guard) = self.refresh_lock.acquire().await else {
+            tracing::warn!("auth2.json failover unavailable because the refresh lock is closed");
             return false;
         };
         if self.fallback_auth_active.load(Ordering::Acquire) {
@@ -2733,15 +2792,22 @@ impl AuthManager {
         }
         match self.load_file_auth_from(Some(&fallback_path)).await {
             Ok(Some(auth)) => {
-                self.set_cached_auth(Some(auth));
+                if let Err(error) = Self::write_auth_failover_marker(&self.codex_home) {
+                    tracing::warn!(error = %error, "failed to create auth failover marker");
+                    return false;
+                }
+                let auth_changed = self.set_cached_auth(Some(auth));
                 self.fallback_auth_active.store(true, Ordering::Release);
-                tracing::info!("Primary auth is unusable; switched auth to auth2.json");
+                tracing::info!(
+                    auth_changed,
+                    "Primary auth is unusable; switched auth to auth2.json"
+                );
                 drop(_refresh_guard);
                 self.wait_for_application_network_policy().await;
                 true
             }
             Ok(None) => {
-                tracing::warn!("auth2.json exists but contains no usable credentials");
+                tracing::warn!(path = %fallback_path.display(), "auth2.json exists but contains no usable credentials");
                 false
             }
             Err(error) => {
@@ -2775,9 +2841,23 @@ impl AuthManager {
         let path = auth_file
             .map(Path::to_path_buf)
             .unwrap_or_else(|| codex_home.join("auth.json"));
-        std::fs::metadata(path)
-            .ok()
-            .map(|metadata| AuthFileFingerprint::from_metadata(&metadata))
+        AuthFileFingerprint::from_path(&path)
+    }
+
+    fn auth_failover_marker(codex_home: &Path) -> PathBuf {
+        codex_home.join(".authfailover")
+    }
+
+    fn write_auth_failover_marker(codex_home: &Path) -> std::io::Result<()> {
+        std::fs::write(Self::auth_failover_marker(codex_home), b"")
+    }
+
+    fn remove_auth_failover_marker(codex_home: &Path) -> std::io::Result<()> {
+        match std::fs::remove_file(Self::auth_failover_marker(codex_home)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     async fn reload_if_account_id_matches(

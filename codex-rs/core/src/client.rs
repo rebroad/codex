@@ -1752,14 +1752,28 @@ impl ModelClientSession {
                 }
                 Err(err) => {
                     let err = provider.map_api_error(err);
-                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_))
-                        && let Some(auth_manager) = auth_manager.as_ref()
-                        && !fallback_retry_attempted
-                        && (auth_manager.fallback_auth_is_active()
-                            || auth_manager.switch_to_fallback_auth().await)
-                    {
-                        fallback_retry_attempted = true;
-                        continue;
+                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_)) {
+                        let fallback_was_active = auth_manager
+                            .as_ref()
+                            .is_some_and(|auth_manager| auth_manager.fallback_auth_is_active());
+                        let fallback_available = if fallback_retry_attempted {
+                            fallback_was_active
+                        } else if let Some(auth_manager) = auth_manager.as_ref() {
+                            fallback_was_active || auth_manager.switch_to_fallback_auth().await
+                        } else {
+                            false
+                        };
+                        tracing::info!(
+                            transport = "http",
+                            fallback_retry_attempted,
+                            fallback_was_active,
+                            fallback_available,
+                            "usage limit reached; checking auth2.json failover"
+                        );
+                        if !fallback_retry_attempted && fallback_available {
+                            fallback_retry_attempted = true;
+                            continue;
+                        }
                     }
                     return Err(err);
                 }
@@ -2069,16 +2083,33 @@ impl ResponsesHttpExecutor<'_> {
                         response_debug_context.request_id.as_deref(),
                         /*output_items*/ &[],
                     );
-                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_))
-                        && let Some(auth_manager) = auth_manager.as_ref()
-                        && !fallback_retry_attempted
-                        && (auth_manager.fallback_auth_is_active()
-                            || auth_manager.switch_to_fallback_auth().await)
-                    {
-                        fallback_retry_attempted = true;
-                        let _ = auth_manager.auth().await;
-                        expected_auth_owner = self.client.auth_owner_generation();
-                        continue;
+                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_)) {
+                        let fallback_was_active = auth_manager
+                            .as_ref()
+                            .is_some_and(|auth_manager| auth_manager.fallback_auth_is_active());
+                        let fallback_available = if fallback_retry_attempted {
+                            fallback_was_active
+                        } else if let Some(auth_manager) = auth_manager.as_ref() {
+                            fallback_was_active || auth_manager.switch_to_fallback_auth().await
+                        } else {
+                            false
+                        };
+                        tracing::info!(
+                            transport = "websocket",
+                            fallback_retry_attempted,
+                            fallback_was_active,
+                            fallback_available,
+                            "usage limit reached; checking auth2.json failover"
+                        );
+                        if !fallback_retry_attempted
+                            && fallback_available
+                            && let Some(auth_manager) = auth_manager.as_ref()
+                        {
+                            fallback_retry_attempted = true;
+                            let _ = auth_manager.auth().await;
+                            expected_auth_owner = self.client.auth_owner_generation();
+                            continue;
+                        }
                     }
                     return Err(err);
                 }
@@ -2216,14 +2247,28 @@ impl ModelClientSession {
                 }
                 Err(err) => {
                     let err = provider.map_api_error(err);
-                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_))
-                        && let Some(auth_manager) = auth_manager.as_ref()
-                        && !fallback_retry_attempted
-                        && (auth_manager.fallback_auth_is_active()
-                            || auth_manager.switch_to_fallback_auth().await)
-                    {
-                        fallback_retry_attempted = true;
-                        continue;
+                    if matches!(err.details(), CodexErrorDetails::UsageLimitReached(_)) {
+                        let fallback_was_active = auth_manager
+                            .as_ref()
+                            .is_some_and(|auth_manager| auth_manager.fallback_auth_is_active());
+                        let fallback_available = if fallback_retry_attempted {
+                            fallback_was_active
+                        } else if let Some(auth_manager) = auth_manager.as_ref() {
+                            fallback_was_active || auth_manager.switch_to_fallback_auth().await
+                        } else {
+                            false
+                        };
+                        tracing::info!(
+                            transport = "websocket",
+                            fallback_retry_attempted,
+                            fallback_was_active,
+                            fallback_available,
+                            "usage limit reached; checking auth2.json failover"
+                        );
+                        if !fallback_retry_attempted && fallback_available {
+                            fallback_retry_attempted = true;
+                            continue;
+                        }
                     }
                     return Err(err);
                 }

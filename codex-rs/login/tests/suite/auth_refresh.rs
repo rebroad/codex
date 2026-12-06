@@ -879,6 +879,53 @@ async fn auth_reloads_replaced_disk_auth_before_refresh_window() -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[serial_test::serial(auth_env)]
+#[tokio::test]
+async fn auth_reloads_when_auth_symlink_is_replaced() -> Result<()> {
+    let server = MockServer::start().await;
+    let ctx = RefreshTokenTestContext::new(&server).await?;
+    let primary = AuthDotJson {
+        auth_mode: Some(AuthMode::Chatgpt),
+        openai_api_key: None,
+        tokens: Some(build_tokens("symlink-primary", "symlink-primary-refresh")),
+        last_refresh: Some(Utc::now()),
+        agent_identity: None,
+        personal_access_token: None,
+        bedrock_api_key: None,
+        bedrock_access_keys: None,
+    };
+    ctx.write_auth(&primary).await?;
+
+    let auth_path = ctx.codex_home.path().join("auth.json");
+    let first_target = ctx.codex_home.path().join("first-auth.json");
+    let second_target = ctx.codex_home.path().join("second-auth.json");
+    std::fs::rename(&auth_path, &first_target)?;
+    std::os::unix::fs::symlink(&first_target, &auth_path)?;
+    std::fs::write(
+        &second_target,
+        serde_json::to_vec(&AuthDotJson {
+            tokens: Some(build_tokens(
+                "symlink-replacement",
+                "symlink-replacement-refresh",
+            )),
+            ..primary
+        })?,
+    )?;
+
+    let replacement = ctx.codex_home.path().join("replacement-link");
+    std::os::unix::fs::symlink(&second_target, &replacement)?;
+    std::fs::rename(replacement, &auth_path)?;
+
+    let auth = ctx
+        .auth_manager
+        .auth()
+        .await
+        .context("auth should reload through replaced symlink")?;
+    assert_eq!(auth.get_token_data()?.access_token, "symlink-replacement");
+    Ok(())
+}
+
 #[serial_test::serial(auth_env)]
 #[tokio::test]
 async fn refresh_token_returns_permanent_error_for_expired_refresh_token() -> Result<()> {
@@ -1495,6 +1542,7 @@ async fn usage_limit_switches_to_auth2_until_auth_json_changes() -> Result<()> {
     )?;
 
     assert!(ctx.auth_manager.switch_to_fallback_auth().await);
+    assert!(ctx.codex_home.path().join(".authfailover").is_file());
     assert_eq!(
         ctx.auth_manager
             .auth_cached()
@@ -1528,6 +1576,7 @@ async fn usage_limit_switches_to_auth2_until_auth_json_changes() -> Result<()> {
             .access_token,
         "updated-primary"
     );
+    assert!(!ctx.codex_home.path().join(".authfailover").exists());
     Ok(())
 }
 
