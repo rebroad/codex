@@ -39,6 +39,7 @@ MODE="debug"
 CARGO_PROFILE="debug"
 TARGET_MODE="musl"
 TARGET_MODE_EXPLICIT="false"
+ALLOW_GLIBC_LOCAL_INSTALL="false"
 ARMV7_BUILD_ENV="${CODEX_ARMV7_BUILD_ENV:-host}"
 PUBLISH="false"
 SKIP_BUILD="false"
@@ -118,6 +119,8 @@ Options:
   --install TARGETS        Build and install to targets (SSH hosts or localhost), optionally
                            with per-target profiles: localhost:dev,pi3:dev-small
                            Defaults: localhost=dev, SSH targets=dev-small
+  --allow-glibc-local-install
+                           Permit installing a glibc build to localhost
   -h, --help               Show this help
 EOF
 }
@@ -1658,7 +1661,12 @@ install_target() {
   BUILD_TIMING_TARGET="${target}"
   if [[ "${target}" == localhost ]]; then
     case "${TARGET_MODE}" in
-      native|musl) target_mode="${TARGET_MODE}" ;;
+      native)
+        [[ "${ALLOW_GLIBC_LOCAL_INSTALL}" == true ]] \
+          || die "refusing to install a glibc build to localhost without --allow-glibc-local-install"
+        target_mode="${TARGET_MODE}"
+        ;;
+      musl) target_mode="${TARGET_MODE}" ;;
       *) die "--install localhost requires --target native/glibc or musl (got ${TARGET_MODE})" ;;
     esac
     echo "Installing to localhost ($(native_target_host), ${target_mode})..." >&2
@@ -1880,6 +1888,7 @@ while (($#)); do
     --preflight-only) PREFLIGHT_ONLY=true; shift ;;
     --no-sync) NO_SYNC=1; shift ;;
     --allow-concurrent-build) ALLOW_CONCURRENT_BUILD=true; shift ;;
+    --allow-glibc-local-install) ALLOW_GLIBC_LOCAL_INSTALL=true; shift ;;
     --restart) RESTART_APP_SERVER=restart; shift ;;
     --restart-if-idle) RESTART_APP_SERVER=restart-if-idle; shift ;;
     --jobs) CARGO_BUILD_JOBS="${2:-}"; shift 2 ;;
