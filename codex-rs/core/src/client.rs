@@ -153,7 +153,6 @@ fn request_cache_component<T: serde::Serialize>(
 fn request_cache_diagnostics(
     request: &ResponsesApiRequest,
     response_session_id: Option<String>,
-    estimated_input_tokens: u64,
 ) -> Option<RequestCacheDiagnostics> {
     let components = vec![
         request_cache_component("input", &request.input)?,
@@ -172,31 +171,27 @@ fn request_cache_diagnostics(
         response_session_id,
         prefix_fingerprint: blake3::hash(&prefix).to_hex().to_string(),
         components,
-        estimated_input_tokens: Some(estimated_input_tokens),
+        estimated_input_tokens: Some(estimate_request_input_tokens(request)),
         estimated_output_tokens: None,
     })
 }
 
-fn estimate_prompt_input_tokens(prompt: &Prompt) -> u64 {
-    let input_tokens = prompt
+fn estimate_request_input_tokens(request: &ResponsesApiRequest) -> u64 {
+    let input_tokens = request
         .input
         .iter()
-        .map(codex_guardian_context::estimate_input_tokens)
+        .map(crate::usage_estimate::response_item_tokens)
         .fold(0usize, usize::saturating_add);
-    let instruction_tokens = codex_utils_string::approx_token_count(&prompt.base_instructions.text);
-    let tools_tokens = serde_json::to_string(&prompt.tools)
+    let tools_tokens = serde_json::to_string(&request.tools)
         .map(|text| codex_utils_string::approx_token_count(&text))
         .unwrap_or_default();
-    let schema_tokens = prompt
-        .output_schema
-        .as_ref()
-        .and_then(|schema| serde_json::to_string(schema).ok())
+    let formatting_tokens = serde_json::to_string(&request.text)
+        .ok()
         .map(|text| codex_utils_string::approx_token_count(&text))
         .unwrap_or_default();
     let total = input_tokens
-        .saturating_add(instruction_tokens)
         .saturating_add(tools_tokens)
-        .saturating_add(schema_tokens);
+        .saturating_add(formatting_tokens);
     u64::try_from(total).unwrap_or(u64::MAX)
 }
 
@@ -2019,11 +2014,7 @@ impl ResponsesHttpExecutor<'_> {
                 }
                 request.input = input;
             }
-            let cache_diagnostics = request_cache_diagnostics(
-                &request,
-                options.session_id.clone(),
-                estimate_prompt_input_tokens(prompt),
-            );
+            let cache_diagnostics = request_cache_diagnostics(&request, options.session_id.clone());
             inference_trace_attempt.record_started(&request);
             let client = ApiResponsesClient::new(
                 transport,
@@ -2433,7 +2424,6 @@ impl ModelClientSession {
                 request_cache_diagnostics(
                     &request,
                     Some(self.client.responses_session_id(responses_metadata)),
-                    estimate_prompt_input_tokens(prompt),
                 )
             };
             self.websocket_session.last_request = Some(request);
@@ -2822,11 +2812,7 @@ where
                     );
                     let estimated_output_tokens = items_added
                         .iter()
-                        .map(|item| {
-                            serde_json::to_string(item)
-                                .map(|text| codex_utils_string::approx_token_count(&text))
-                                .unwrap_or_default()
-                        })
+                        .map(crate::usage_estimate::response_item_tokens)
                         .fold(0usize, usize::saturating_add);
                     if let Some(sender) = tx_last_response.take() {
                         let _ = sender.send(LastResponse {
