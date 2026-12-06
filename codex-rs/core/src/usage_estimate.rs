@@ -6,10 +6,10 @@ use serde_json::Value;
 const ENCRYPTED_REASONING_OVERHEAD_BYTES: usize = 4_000;
 const ENCRYPTED_REASONING_BYTES_PER_TOKEN_NUMERATOR: usize = 63;
 const ENCRYPTED_REASONING_BYTES_PER_TOKEN_DENOMINATOR: usize = 5;
-const IMAGE_TOKEN_RESERVATION: usize = 10_000;
+// Matches the shared history estimate's 7,373-byte standard image reservation.
+const IMAGE_TOKEN_RESERVATION: usize = 1_844;
 
-/// Estimate tokens from model-visible content, excluding Codex-only metadata
-/// and treating encrypted reasoning as an opaque token stream rather than text.
+/// Estimate tokens from item content, excluding its JSON envelope and Codex-only metadata.
 pub(crate) fn response_item_tokens(item: &ResponseItem) -> usize {
     if matches!(
         item,
@@ -18,67 +18,117 @@ pub(crate) fn response_item_tokens(item: &ResponseItem) -> usize {
         return codex_guardian_context::estimate_input_tokens(item);
     }
 
-    let Ok(mut value) = serde_json::to_value(item) else {
+    let Ok(value) = serde_json::to_value(item) else {
         return codex_guardian_context::estimate_input_tokens(item);
     };
-    let encrypted_reasoning_tokens = sanitize_item(&mut value, /*root*/ true);
+    let encrypted_reasoning_tokens = encrypted_payload_tokens(&value);
     let image_count = input_image_count(&value);
-    let Ok(sanitized_item) = serde_json::from_value::<ResponseItem>(value) else {
-        return codex_guardian_context::estimate_input_tokens(item);
-    };
-
-    let image_tokens = if matches!(item, ResponseItem::Message { .. }) {
-        // The shared estimator already reserves the image patch budget for
-        // message content while accounting for the cleaned wire framing.
-        0
-    } else {
-        image_count.saturating_mul(IMAGE_TOKEN_RESERVATION)
-    };
-    codex_guardian_context::estimate_input_tokens(&sanitized_item)
+    content_tokens(&value)
+        .saturating_add(item_framing_tokens(&value))
         .saturating_add(encrypted_reasoning_tokens)
-        .saturating_add(image_tokens)
+        .saturating_add(image_count.saturating_mul(IMAGE_TOKEN_RESERVATION))
 }
 
-fn sanitize_item(value: &mut Value, root: bool) -> usize {
+fn item_framing_tokens(value: &Value) -> usize {
+    1usize.saturating_add(usize::from(
+        value.get("role").and_then(Value::as_str) == Some("assistant"),
+    ))
+}
+
+fn content_tokens(value: &Value) -> usize {
     match value {
         Value::Array(values) => values
-            .iter_mut()
-            .map(|value| sanitize_item(value, /*root*/ false))
+            .iter()
+            .map(content_tokens)
+            .fold(0usize, usize::saturating_add),
+        Value::Object(object) => object
+            .iter()
+            .map(|(key, value)| {
+                if key == "tools" {
+                    return serialized_tokens(value, /*bytes_per_token*/ 4);
+                }
+                content_field_tokens(key, value)
+            })
+            .fold(0usize, usize::saturating_add),
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+    }
+}
+
+fn content_field_tokens(key: &str, value: &Value) -> usize {
+    match (key, value) {
+        ("text" | "input" | "output" | "query" | "revised_prompt", Value::String(text)) => {
+            text_content_tokens(text)
+        }
+        ("arguments", Value::String(arguments)) => arguments.len().div_ceil(2),
+        ("name", Value::String(text)) => codex_utils_string::approx_token_count(text),
+        ("arguments", value @ (Value::Array(_) | Value::Object(_))) => {
+            serialized_tokens(value, /*bytes_per_token*/ 2)
+        }
+        (_, value) => content_tokens(value),
+    }
+}
+
+fn text_content_tokens(text: &str) -> usize {
+    let mut remaining = text;
+    let mut tokens = 0usize;
+    while let Some(image_start) = remaining.find("data:image/") {
+        tokens = tokens.saturating_add(codex_utils_string::approx_token_count(
+            &remaining[..image_start],
+        ));
+        let image = &remaining[image_start..];
+        let Some(payload_start) = image.find(";base64,").map(|index| index + ";base64,".len())
+        else {
+            return tokens.saturating_add(codex_utils_string::approx_token_count(image));
+        };
+        tokens = tokens.saturating_add(IMAGE_TOKEN_RESERVATION);
+        let payload = &image[payload_start..];
+        let payload_end = payload
+            .char_indices()
+            .find_map(|(index, ch)| {
+                (!ch.is_ascii_alphanumeric() && !matches!(ch, '+' | '/' | '=' | '-' | '_'))
+                    .then_some(index)
+            })
+            .unwrap_or(payload.len());
+        if payload_end == 0 {
+            return tokens.saturating_add(codex_utils_string::approx_token_count(image));
+        }
+        remaining = &payload[payload_end..];
+    }
+    tokens.saturating_add(codex_utils_string::approx_token_count(remaining))
+}
+
+fn serialized_tokens(value: &Value, bytes_per_token: usize) -> usize {
+    serde_json::to_vec(value)
+        .map(|serialized| serialized.len().div_ceil(bytes_per_token))
+        .unwrap_or_default()
+}
+
+fn encrypted_payload_tokens(value: &Value) -> usize {
+    match value {
+        Value::Array(values) => values
+            .iter()
+            .map(encrypted_payload_tokens)
             .fold(0usize, usize::saturating_add),
         Value::Object(object) => {
-            let mut opaque_tokens = 0usize;
-            if root {
-                for key in [
-                    "id",
-                    "call_id",
-                    "status",
-                    "internal_chat_message_metadata_passthrough",
-                ] {
-                    object.remove(key);
-                }
-                if let Some(Value::Array(encrypted_args)) = object.remove("encrypted_function_args")
-                {
-                    opaque_tokens = encrypted_args
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(encrypted_reasoning_token_estimate)
-                        .fold(opaque_tokens, usize::saturating_add);
-                }
-            }
-            if let Some(Value::String(encrypted)) = object.remove("encrypted_content") {
-                opaque_tokens =
-                    opaque_tokens.saturating_add(encrypted_reasoning_token_estimate(&encrypted));
-            }
-            if let Some(Value::String(image_url)) = object.get_mut("image_url") {
-                *image_url = "data:image/png;base64,".to_string();
-            }
-            for value in object.values_mut() {
-                opaque_tokens =
-                    opaque_tokens.saturating_add(sanitize_item(value, /*root*/ false));
-            }
-            opaque_tokens
+            let encrypted_content = object
+                .get("encrypted_content")
+                .and_then(Value::as_str)
+                .map(encrypted_reasoning_token_estimate)
+                .unwrap_or_default();
+            let encrypted_args = object
+                .get("encrypted_function_args")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(encrypted_reasoning_token_estimate)
+                .fold(0usize, usize::saturating_add);
+            object.values().map(encrypted_payload_tokens).fold(
+                encrypted_content.saturating_add(encrypted_args),
+                usize::saturating_add,
+            )
         }
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => 0,
     }
 }
 

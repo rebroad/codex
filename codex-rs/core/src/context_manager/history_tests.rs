@@ -3262,6 +3262,20 @@ fn encrypted_compactions_use_replay_cache_estimate() {
 }
 
 #[test]
+fn embedded_image_data_uses_image_estimate_in_tool_output() {
+    let short = custom_tool_call_output("screenshot", "Screenshot: data:image/png;base64,AAAA");
+    let long = custom_tool_call_output(
+        "screenshot",
+        &format!("Screenshot: data:image/png;base64,{}", "A".repeat(200_000)),
+    );
+
+    assert_eq!(
+        estimate_item_token_count(&long),
+        estimate_item_token_count(&short)
+    );
+}
+
+#[test]
 fn encrypted_function_output_uses_plaintext_byte_estimate() {
     let encrypted_content = "A".repeat(1_868);
     let item = ResponseItem::FunctionCallOutput {

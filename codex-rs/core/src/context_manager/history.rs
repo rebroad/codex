@@ -1214,7 +1214,39 @@ fn estimate_response_item_model_visible_bytes(item: &ResponseItem) -> i64 {
 }
 
 fn text_bytes(text: &str) -> i64 {
-    i64::try_from(text.len()).unwrap_or(i64::MAX)
+    let mut remaining = text;
+    let mut bytes = 0i64;
+    while let Some(image_start) = remaining.find("data:image/") {
+        bytes = bytes.saturating_add(i64::try_from(image_start).unwrap_or(i64::MAX));
+        let image = &remaining[image_start..];
+        let Some(comma_index) = image.find(',') else {
+            return bytes.saturating_add(i64::try_from(image.len()).unwrap_or(i64::MAX));
+        };
+        let metadata = &image[..comma_index];
+        if !metadata
+            .split(';')
+            .any(|part| part.eq_ignore_ascii_case("base64"))
+        {
+            return bytes.saturating_add(i64::try_from(image.len()).unwrap_or(i64::MAX));
+        }
+        let payload = &image[comma_index + 1..];
+        let payload_len = payload
+            .char_indices()
+            .find_map(|(index, ch)| {
+                (!ch.is_ascii_alphanumeric() && !matches!(ch, '+' | '/' | '=' | '-' | '_'))
+                    .then_some(index)
+            })
+            .unwrap_or(payload.len());
+        if payload_len == 0 {
+            return bytes.saturating_add(i64::try_from(image.len()).unwrap_or(i64::MAX));
+        }
+        bytes = bytes.saturating_add(estimate_image_bytes(
+            &image[..comma_index + 1 + payload_len],
+            None,
+        ));
+        remaining = &payload[payload_len..];
+    }
+    bytes.saturating_add(i64::try_from(remaining.len()).unwrap_or(i64::MAX))
 }
 
 fn json_content_bytes(value: &(impl serde::Serialize + ?Sized)) -> i64 {

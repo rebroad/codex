@@ -3271,7 +3271,14 @@ async fn try_run_sampling_request(
                         super::TokenUsageContext::Sampling,
                     )
                     .await;
-                should_emit_token_count = true;
+                if token_usage.is_none() {
+                    // Some compatible providers omit usage. Re-estimate the current context
+                    // from the recorded history so auto-compaction can still enforce its limit.
+                    sess.recompute_token_usage(&turn_context).await;
+                    should_emit_token_count = false;
+                } else {
+                    should_emit_token_count = true;
+                }
                 should_emit_turn_diff = true;
                 if let Err(err) = budget_result {
                     break Err(err);

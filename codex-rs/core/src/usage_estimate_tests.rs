@@ -60,3 +60,40 @@ fn inline_image_estimate_ignores_base64_payload_size() {
         response_item_tokens(&image(&"A".repeat(200_000)))
     );
 }
+
+#[test]
+fn plain_message_estimate_counts_content_without_json_envelope() {
+    let input: ResponseItem = serde_json::from_value(json!({
+        "type": "message",
+        "role": "user",
+        "content": [{ "type": "input_text", "text": "Reply exactly: usage probe received" }],
+    }))
+    .expect("valid input message");
+    let output: ResponseItem = serde_json::from_value(json!({
+        "type": "message",
+        "role": "assistant",
+        "content": [{ "type": "output_text", "text": "usage probe received" }],
+    }))
+    .expect("valid output message");
+
+    assert_eq!(response_item_tokens(&input), 10);
+    assert_eq!(response_item_tokens(&output), 7);
+}
+
+#[test]
+fn embedded_image_data_is_not_counted_as_text() {
+    let short: ResponseItem = serde_json::from_value(json!({
+        "type": "custom_tool_call_output",
+        "call_id": "screenshot",
+        "output": [{ "type": "input_text", "text": "Screenshot: data:image/png;base64,AAAA" }],
+    }))
+    .expect("valid short image output");
+    let long: ResponseItem = serde_json::from_value(json!({
+        "type": "custom_tool_call_output",
+        "call_id": "screenshot",
+        "output": [{ "type": "input_text", "text": format!("Screenshot: data:image/png;base64,{}", "A".repeat(200_000)) }],
+    }))
+    .expect("valid long image output");
+
+    assert_eq!(response_item_tokens(&long), response_item_tokens(&short));
+}

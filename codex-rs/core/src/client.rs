@@ -2800,6 +2800,7 @@ where
                     end_turn,
                     ..
                 }) => {
+                    let completed_items = std::mem::take(&mut items_added);
                     feedback_tags!(last_model_response_id = &response_id);
                     if let Some(usage) = &token_usage {
                         session_telemetry.sse_event_completed(usage, ttft_ms);
@@ -2808,16 +2809,16 @@ where
                         &response_id,
                         upstream_request_id,
                         &token_usage,
-                        &items_added,
+                        &completed_items,
                     );
-                    let estimated_output_tokens = items_added
+                    let estimated_output_tokens = completed_items
                         .iter()
                         .map(crate::usage_estimate::response_item_tokens)
                         .fold(0usize, usize::saturating_add);
                     if let Some(sender) = tx_last_response.take() {
                         let _ = sender.send(LastResponse {
                             response_id: response_id.clone(),
-                            items_added: std::mem::take(&mut items_added),
+                            items_added: completed_items,
                         });
                     }
                     let mut request_cache_diagnostics = request_cache_diagnostics.clone();

@@ -1709,6 +1709,77 @@ async fn response_stream_records_last_model_feedback_ids() {
 }
 
 #[tokio::test]
+async fn output_estimate_only_counts_items_for_each_completion() {
+    let diagnostics = codex_api::RequestCacheDiagnostics {
+        model: "gpt-test".to_string(),
+        prompt_cache_key: None,
+        response_session_id: None,
+        prefix_fingerprint: String::new(),
+        components: Vec::new(),
+        estimated_input_tokens: Some(0),
+        estimated_output_tokens: None,
+    };
+    let large_item = output_message("large", &"x".repeat(4_000));
+    let small_item = output_message("small", "x");
+    let expected = vec![
+        crate::usage_estimate::response_item_tokens(&large_item) as u64,
+        crate::usage_estimate::response_item_tokens(&small_item) as u64,
+        crate::usage_estimate::response_item_tokens(&small_item) as u64,
+    ];
+    let api_stream = futures::stream::iter([
+        Ok(ResponseEvent::OutputItemDone(large_item)),
+        Ok(ResponseEvent::Completed {
+            response_id: "resp-1".to_string(),
+            token_usage: None,
+            usage_metadata: None,
+            request_cache_diagnostics: Some(diagnostics.clone()),
+            end_turn: Some(false),
+        }),
+        Ok(ResponseEvent::OutputItemDone(small_item.clone())),
+        Ok(ResponseEvent::Completed {
+            response_id: "resp-2".to_string(),
+            token_usage: None,
+            usage_metadata: None,
+            request_cache_diagnostics: Some(diagnostics.clone()),
+            end_turn: Some(false),
+        }),
+        Ok(ResponseEvent::OutputItemDone(small_item)),
+        Ok(ResponseEvent::Completed {
+            response_id: "resp-3".to_string(),
+            token_usage: None,
+            usage_metadata: None,
+            request_cache_diagnostics: Some(diagnostics),
+            end_turn: Some(true),
+        }),
+    ]);
+    let (mut stream, _) = super::map_response_events(
+        /*upstream_request_id*/ None,
+        api_stream,
+        test_session_telemetry(),
+        InferenceTraceAttempt::disabled(),
+        test_model_provider(),
+        None,
+    );
+
+    let mut estimates = Vec::new();
+    while let Some(event) = stream.next().await {
+        if let ResponseEvent::Completed {
+            request_cache_diagnostics: Some(diagnostics),
+            ..
+        } = event.expect("mapped response event")
+        {
+            estimates.push(
+                diagnostics
+                    .estimated_output_tokens
+                    .expect("output estimate"),
+            );
+        }
+    }
+
+    assert_eq!(estimates, expected);
+}
+
+#[tokio::test]
 async fn bedrock_unauthorized_error_uses_provider_mapping() {
     let provider = create_model_provider(
         ModelProviderInfo::create_amazon_bedrock_provider(/*aws*/ None),
