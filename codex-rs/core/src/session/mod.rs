@@ -5158,6 +5158,8 @@ impl Session {
                 None,
                 None,
                 None,
+                None,
+                None,
             )
             .await;
         }
@@ -5210,6 +5212,12 @@ impl Session {
             }),
         )
         .await;
+        let estimated_input_tokens = request_cache_diagnostics
+            .as_ref()
+            .and_then(|diagnostics| diagnostics.estimated_input_tokens);
+        let estimated_output_tokens = request_cache_diagnostics
+            .as_ref()
+            .and_then(|diagnostics| diagnostics.estimated_output_tokens);
         if let Some(diagnostics) = request_cache_diagnostics {
             let record = serde_json::json!({
                 "schema_version": 1,
@@ -5246,6 +5254,8 @@ impl Session {
             turn_context,
             response_id,
             usage,
+            estimated_input_tokens,
+            estimated_output_tokens,
             response_effective_model,
             usage_metadata,
             account_id,
@@ -5258,11 +5268,15 @@ impl Session {
         turn_context: &TurnContext,
         response_id: &str,
         usage: Option<&TokenUsage>,
+        estimated_input_tokens: Option<u64>,
+        estimated_output_tokens: Option<u64>,
         response_effective_model: Option<String>,
         usage_metadata: Option<&ResponseUsageMetadata>,
         account_id: Option<String>,
     ) {
         if usage.is_none()
+            && estimated_input_tokens.is_none()
+            && estimated_output_tokens.is_none()
             && usage_metadata
                 .and_then(|metadata| metadata.amount.as_ref())
                 .is_none()
@@ -5279,6 +5293,8 @@ impl Session {
                 .unwrap_or_else(|| turn_context.sub_id.clone()),
             response_id.to_string(),
             usage,
+            estimated_input_tokens,
+            estimated_output_tokens,
             response_effective_model,
             usage_metadata.cloned(),
             account_id,

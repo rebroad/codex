@@ -153,6 +153,7 @@ fn request_cache_component<T: serde::Serialize>(
 fn request_cache_diagnostics(
     request: &ResponsesApiRequest,
     response_session_id: Option<String>,
+    estimated_input_tokens: u64,
 ) -> Option<RequestCacheDiagnostics> {
     let components = vec![
         request_cache_component("input", &request.input)?,
@@ -171,7 +172,32 @@ fn request_cache_diagnostics(
         response_session_id,
         prefix_fingerprint: blake3::hash(&prefix).to_hex().to_string(),
         components,
+        estimated_input_tokens: Some(estimated_input_tokens),
+        estimated_output_tokens: None,
     })
+}
+
+fn estimate_prompt_input_tokens(prompt: &Prompt) -> u64 {
+    let input_tokens = prompt
+        .input
+        .iter()
+        .map(codex_guardian_context::estimate_input_tokens)
+        .fold(0usize, usize::saturating_add);
+    let instruction_tokens = codex_utils_string::approx_token_count(&prompt.base_instructions.text);
+    let tools_tokens = serde_json::to_string(&prompt.tools)
+        .map(|text| codex_utils_string::approx_token_count(&text))
+        .unwrap_or_default();
+    let schema_tokens = prompt
+        .output_schema
+        .as_ref()
+        .and_then(|schema| serde_json::to_string(schema).ok())
+        .map(|text| codex_utils_string::approx_token_count(&text))
+        .unwrap_or_default();
+    let total = input_tokens
+        .saturating_add(instruction_tokens)
+        .saturating_add(tools_tokens)
+        .saturating_add(schema_tokens);
+    u64::try_from(total).unwrap_or(u64::MAX)
 }
 
 use crate::attestation::AttestationContext;
@@ -1979,7 +2005,11 @@ impl ResponsesHttpExecutor<'_> {
                 }
                 request.input = input;
             }
-            let cache_diagnostics = request_cache_diagnostics(&request, options.session_id.clone());
+            let cache_diagnostics = request_cache_diagnostics(
+                &request,
+                options.session_id.clone(),
+                estimate_prompt_input_tokens(prompt),
+            );
             inference_trace_attempt.record_started(&request);
             let client = ApiResponsesClient::new(
                 transport,
@@ -2358,6 +2388,7 @@ impl ModelClientSession {
                 request_cache_diagnostics(
                     &request,
                     Some(self.client.responses_session_id(responses_metadata)),
+                    estimate_prompt_input_tokens(prompt),
                 )
             };
             self.websocket_session.last_request = Some(request);
@@ -2744,11 +2775,24 @@ where
                         &token_usage,
                         &items_added,
                     );
+                    let estimated_output_tokens = items_added
+                        .iter()
+                        .map(|item| {
+                            serde_json::to_string(item)
+                                .map(|text| codex_utils_string::approx_token_count(&text))
+                                .unwrap_or_default()
+                        })
+                        .fold(0usize, usize::saturating_add);
                     if let Some(sender) = tx_last_response.take() {
                         let _ = sender.send(LastResponse {
                             response_id: response_id.clone(),
                             items_added: std::mem::take(&mut items_added),
                         });
+                    }
+                    let mut request_cache_diagnostics = request_cache_diagnostics.clone();
+                    if let Some(diagnostics) = &mut request_cache_diagnostics {
+                        diagnostics.estimated_output_tokens =
+                            Some(u64::try_from(estimated_output_tokens).unwrap_or(u64::MAX));
                     }
                     if tx_event
                         .send(Ok(ResponseEvent::Completed {
@@ -2756,7 +2800,7 @@ where
                             token_usage,
                             usage_metadata,
                             end_turn,
-                            request_cache_diagnostics: request_cache_diagnostics.clone(),
+                            request_cache_diagnostics,
                         }))
                         .await
                         .is_err()

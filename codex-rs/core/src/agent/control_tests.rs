@@ -2684,6 +2684,8 @@ async fn spawn_agent_fork_sanitizes_inherited_compaction_metadata() {
         usage_metadata: None,
         account_id: None,
         usage: parent_usage.clone(),
+        estimated_input_tokens: None,
+        estimated_output_tokens: None,
         turn_token_usage: parent_usage.clone(),
         thread_token_usage: parent_usage,
     };
@@ -2831,6 +2833,8 @@ async fn spawn_agent_fork_sanitizes_inherited_compaction_metadata() {
             }),
             account_id: Some("account_id".to_string()),
             usage: child_usage.clone(),
+            estimated_input_tokens: None,
+            estimated_output_tokens: None,
             turn_token_usage: child_usage.clone(),
             thread_token_usage: child_usage,
         })

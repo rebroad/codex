@@ -228,6 +228,8 @@ impl SessionState {
         root_turn_id: String,
         response_id: String,
         usage: Option<&TokenUsage>,
+        estimated_input_tokens: Option<u64>,
+        estimated_output_tokens: Option<u64>,
         effective_model: Option<String>,
         usage_metadata: Option<codex_protocol::ResponseUsageMetadata>,
         account_id: Option<String>,
@@ -261,6 +263,8 @@ impl SessionState {
             usage_metadata,
             account_id,
             usage: usage.cloned().unwrap_or_default(),
+            estimated_input_tokens,
+            estimated_output_tokens,
             turn_token_usage,
             thread_token_usage,
         };

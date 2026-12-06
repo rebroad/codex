@@ -29,6 +29,8 @@ async fn record_token_usage_continues_restored_totals() {
         usage_metadata: None,
         account_id: None,
         usage: usage(30),
+        estimated_input_tokens: Some(12),
+        estimated_output_tokens: Some(3),
         turn_token_usage: usage(30),
         thread_token_usage: usage(230),
     });
@@ -39,6 +41,8 @@ async fn record_token_usage_continues_restored_totals() {
         "root-turn".to_string(),
         "response-d".to_string(),
         Some(&usage(20)),
+        Some(123),
+        Some(17),
         None,
         None,
         None,
@@ -55,6 +59,8 @@ async fn record_token_usage_continues_restored_totals() {
             usage_metadata: None,
             account_id: None,
             usage: usage(20),
+            estimated_input_tokens: Some(123),
+            estimated_output_tokens: Some(17),
             turn_token_usage: usage(50),
             thread_token_usage: usage(250),
         }

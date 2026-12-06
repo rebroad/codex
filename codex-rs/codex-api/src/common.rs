@@ -85,6 +85,10 @@ pub struct RequestCacheDiagnostics {
     pub response_session_id: Option<String>,
     pub prefix_fingerprint: String,
     pub components: Vec<RequestCacheComponentFingerprint>,
+    /// Coarse input estimate attached to the request that produced this response.
+    pub estimated_input_tokens: Option<u64>,
+    /// Coarse output estimate filled by the response stream mapper.
+    pub estimated_output_tokens: Option<u64>,
 }
 
 /// Fingerprint and size of one cache-relevant request component.

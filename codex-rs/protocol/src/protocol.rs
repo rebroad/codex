@@ -2436,6 +2436,12 @@ pub struct TokenUsageRecord {
     /// Backend account that produced this response, when available.
     pub account_id: Option<String>,
     pub usage: TokenUsage,
+    /// Coarse estimate of input tokens for this backend request, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_input_tokens: Option<u64>,
+    /// Coarse estimate of output tokens for this backend response, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_output_tokens: Option<u64>,
     pub turn_token_usage: TokenUsage,
     pub thread_token_usage: TokenUsage,
 }

@@ -3447,6 +3447,8 @@ fn latest_token_usage_record_stops_at_compaction_checkpoint() {
         usage_metadata: None,
         account_id: None,
         usage: TokenUsage::default(),
+        estimated_input_tokens: None,
+        estimated_output_tokens: None,
         turn_token_usage: TokenUsage::default(),
         thread_token_usage: TokenUsage::default(),
     };
@@ -4087,6 +4089,8 @@ async fn start_new_context_window_persists_checkpoint_state() {
         usage_metadata: None,
         account_id: None,
         usage: TokenUsage::default(),
+        estimated_input_tokens: None,
+        estimated_output_tokens: None,
         turn_token_usage: TokenUsage::default(),
         thread_token_usage: TokenUsage::default(),
     };
