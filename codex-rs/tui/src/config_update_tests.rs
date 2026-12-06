@@ -9,6 +9,17 @@ use color_eyre::eyre::WrapErr;
 use pretty_assertions::assert_eq;
 use std::path::Path;
 
+fn trust_test_tempdir() -> Result<tempfile::TempDir> {
+    #[cfg(unix)]
+    {
+        tempfile::tempdir_in("/tmp").map_err(Into::into)
+    }
+    #[cfg(not(unix))]
+    {
+        tempfile::tempdir().map_err(Into::into)
+    }
+}
+
 #[test]
 fn app_scoped_key_path_quotes_dotted_app_ids() {
     assert_eq!(
@@ -31,7 +42,7 @@ fn trusted_project_edit_targets_project_trust_level() {
 
 #[tokio::test]
 async fn local_projectless_child_of_trusted_folder_requires_own_trust() -> Result<()> {
-    let temp_dir = tempfile::tempdir()?;
+    let temp_dir = trust_test_tempdir()?;
     let codex_home = temp_dir.path().join("codex-home");
     let home = temp_dir.path().join("home");
     let bin = home.join("bin");
@@ -55,14 +66,17 @@ async fn local_projectless_child_of_trusted_folder_requires_own_trust() -> Resul
         None
     );
 
+    let local_trust_target = resolve_root_git_project_for_trust(
+        LOCAL_FS.as_ref(),
+        &AbsolutePathBuf::from_absolute_path(&bin)?,
+    )
+    .await
+    .map(|root| PathBuf::from(project_trust_key(root.as_path())))
+    .unwrap_or_else(|| bin.clone());
     let undecided_local = Some(RemoteProjectTrust {
         trust_level: None,
         cwd: bin.clone(),
-        trust_target: if Path::new("/.git").exists() {
-            PathBuf::from("/")
-        } else {
-            bin.clone()
-        },
+        trust_target: local_trust_target,
     });
     let undecided_remote = Some(RemoteProjectTrust {
         trust_level: None,
@@ -94,7 +108,7 @@ async fn local_projectless_child_of_trusted_folder_requires_own_trust() -> Resul
 #[tokio::test]
 async fn remote_project_trust_guards_thread_start_and_preserves_repository_decisions() -> Result<()>
 {
-    let temp_dir = tempfile::tempdir()?;
+    let temp_dir = trust_test_tempdir()?;
     let codex_home = temp_dir.path().join("codex-home");
     let project_root = temp_dir
         .path()
@@ -345,11 +359,13 @@ async fn remote_project_trust_guards_thread_start_and_preserves_repository_decis
             RemoteProjectTrust {
                 trust_level: None,
                 cwd: canonical_project_cwd.clone(),
-                trust_target: if Path::new("/.git").exists() {
-                    PathBuf::from("/")
-                } else {
-                    canonical_project_cwd.clone()
-                },
+                trust_target: resolve_root_git_project_for_trust(
+                    LOCAL_FS.as_ref(),
+                    &AbsolutePathBuf::from_absolute_path(&canonical_project_cwd)?,
+                )
+                .await
+                .map(|root| PathBuf::from(project_trust_key(root.as_path())))
+                .unwrap_or_else(|| canonical_project_cwd.clone()),
             }
         };
         assert_eq!(
