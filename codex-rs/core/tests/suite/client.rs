@@ -3680,6 +3680,87 @@ async fn usage_limit_error_emits_rate_limit_event() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn auth_file_replacement_is_used_for_next_request_in_same_turn() -> anyhow::Result<()> {
+    skip_if_no_network!(Ok(()));
+    let server = start_mock_server().await;
+    let home = Arc::new(TempDir::new()?);
+    let auth_json = |access_token: &str| {
+        json!({
+            "auth_mode": "chatgpt",
+            "tokens": {
+                "id_token": "e30.e30.signature",
+                "access_token": access_token,
+                "refresh_token": format!("{access_token}-refresh"),
+                "account_id": "workspace-one"
+            },
+            "last_refresh": chrono::Utc::now()
+        })
+    };
+    let auth_path = home.path().join("auth.json");
+    std::fs::write(&auth_path, serde_json::to_vec(&auth_json("initial-token"))?)?;
+    let auth = AuthManager::shared(
+        home.path().to_path_buf(),
+        /*enable_codex_api_key_env*/ false,
+        AuthCredentialsStoreMode::File,
+        /*forced_chatgpt_workspace_id*/ None,
+        /*chatgpt_base_url*/ None,
+        AuthKeyringBackendKind::default(),
+        codex_login::test_support::transport_default_auth_route_config(),
+    )
+    .await;
+
+    let replacement_auth = serde_json::to_vec(&auth_json("replacement-token"))?;
+    Mock::given(method("POST"))
+        .and(path("/v1/responses"))
+        .and(header("authorization", "Bearer initial-token"))
+        .respond_with(move |_request: &wiremock::Request| {
+            std::fs::write(&auth_path, &replacement_auth).unwrap();
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_raw(
+                    sse(vec![
+                        ev_response_created("initial-response"),
+                        ev_function_call("unsupported-call", "unsupported_tool", "{}"),
+                        ev_completed("initial-response"),
+                    ]),
+                    "text/event-stream",
+                )
+        })
+        .expect(1)
+        .mount(&server)
+        .await;
+    mount_sse_once_match(
+        &server,
+        header("authorization", "Bearer replacement-token"),
+        sse(vec![
+            ev_response_created("replacement-response"),
+            ev_completed("replacement-response"),
+        ]),
+    )
+    .await;
+
+    let mut builder = test_codex().with_home(home).with_auth_manager(auth.clone());
+    let test = builder.build_with_auto_env(&server).await?;
+    test.codex
+        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
+            text: "continue after auth.json changes".into(),
+            text_elements: Vec::new(),
+        }]))
+        .await?;
+    wait_for_event(&test.codex, |event| {
+        matches!(event, EventMsg::TurnComplete(_))
+    })
+    .await;
+
+    assert_eq!(
+        auth.auth_cached().unwrap().get_token_data()?.access_token,
+        "replacement-token"
+    );
+    server.verify().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn usage_limit_retries_with_auth2_json() -> anyhow::Result<()> {
     skip_if_no_network!(Ok(()));
     let server = start_mock_server().await;
