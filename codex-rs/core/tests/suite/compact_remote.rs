@@ -1190,7 +1190,7 @@ async fn remote_compact_v2_retries_failures_with_stream_retry_budget() -> Result
             .with_auth(CodexAuth::create_dummy_chatgpt_auth_for_testing())
             .with_config(|config| {
                 config.model_provider.request_max_retries = Some(0);
-                config.model_provider.stream_max_retries = Some(2);
+                config.model_provider.stream_max_retries = Some(5);
             }),
     )
     .await?;
@@ -1203,7 +1203,12 @@ async fn remote_compact_v2_retries_failures_with_stream_retry_budget() -> Result
                 responses::ev_assistant_message("m1", "FIRST_REMOTE_REPLY"),
                 responses::ev_completed("resp-1"),
             ])),
-            ResponseTemplate::new(500).set_body_string("first compact open failed"),
+            ResponseTemplate::new(500)
+                .insert_header("Retry-After", "0")
+                .set_body_string("first compact open failed"),
+            ResponseTemplate::new(500)
+                .insert_header("Retry-After", "0")
+                .set_body_string("second compact open failed"),
             responses::sse_response(responses::sse(vec![serde_json::json!({
                 "type": "response.output_item.done",
                 "item": {
@@ -1211,6 +1216,9 @@ async fn remote_compact_v2_retries_failures_with_stream_retry_budget() -> Result
                     "encrypted_content": "FAILED_COMPACT_SUMMARY",
                 }
             })])),
+            ResponseTemplate::new(500)
+                .insert_header("Retry-After", "0")
+                .set_body_string("fourth compact attempt failed"),
             responses::sse_response(responses::sse(vec![
                 serde_json::json!({
                     "type": "response.output_item.done",
@@ -1250,11 +1258,11 @@ async fn remote_compact_v2_retries_failures_with_stream_retry_budget() -> Result
 
     let response_requests = responses_mock.requests();
     assert_eq!(
-        5,
+        7,
         response_requests.len(),
-        "expected initial turn, failed open, failed stream, compact retry, and follow-up turn"
+        "expected initial turn, four failed compact attempts, successful retry, and follow-up turn"
     );
-    for compact_request in &response_requests[1..=3] {
+    for compact_request in &response_requests[1..=5] {
         assert_eq!("/v1/responses", compact_request.path());
         let compact_metadata: Value = serde_json::from_str(
             &compact_request
