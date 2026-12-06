@@ -875,6 +875,7 @@ impl Session {
         multi_agent_version: Option<MultiAgentVersion>,
         git_enrichment_policy: GitEnrichmentPolicy,
         windows_sandbox_proxy_settings_mode: codex_sandboxing::WindowsSandboxProxySettingsMode,
+        wait_for_environment_ready: bool,
     ) -> anyhow::Result<Arc<Self>> {
         debug!(
             "Configuring session: model={}; provider={:?}",
@@ -1545,10 +1546,12 @@ impl Session {
                 ShellSnapshot::disabled()
             };
             let inherited_environments = inherited_environments.unwrap_or_default();
-            // Reopening a saved thread must not keep the client waiting for an executor
-            // reconnect. Resolution continues in the background and execution can wait for it.
-            let non_blocking_snapshots = config.features.enabled(Feature::DeferredExecutor)
-                || matches!(&initial_history, InitialHistory::Resumed(_));
+            // Reopening a saved thread normally resolves executors in the background so the
+            // client can reattach promptly. An explicit config reload waits for the selected
+            // environment because its project instructions and effective policy are response data.
+            let non_blocking_snapshots = !wait_for_environment_ready
+                && (config.features.enabled(Feature::DeferredExecutor)
+                    || matches!(&initial_history, InitialHistory::Resumed(_)));
             let turn_environments = Arc::new(ThreadEnvironments::new(
                 environment_manager,
                 default_shell.clone(),

@@ -4022,7 +4022,7 @@ impl ThreadRequestProcessor {
 
         let ThreadResumeParams {
             thread_id,
-            reload_configuration: _,
+            reload_configuration,
             history,
             path,
             model,
@@ -4501,6 +4501,7 @@ impl ThreadRequestProcessor {
             .thread_manager
             .start_thread(StartThreadOptions {
                 initial_history: thread_history,
+                wait_for_environment_ready: reload_configuration,
                 parent_trace,
                 client_mcp_extensions,
                 ..StartThreadOptions::new(config)

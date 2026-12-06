@@ -282,6 +282,8 @@ pub struct StartThreadOptions {
     /// boundaries load its latest instructions.
     pub thread_instructions_provider: Option<Arc<dyn ThreadInstructionsProvider>>,
     pub allow_provider_model_fallback: bool,
+    /// Resolve environments before returning when a resume explicitly reloads config.
+    pub wait_for_environment_ready: bool,
     pub initial_history: InitialHistory,
     /// Parent captured for `start_thread`, including a parent not in the live registry.
     pub internal_parent: Option<InternalSessionParent>,
@@ -312,6 +314,7 @@ impl StartThreadOptions {
             config,
             thread_instructions_provider: None,
             allow_provider_model_fallback: false,
+            wait_for_environment_ready: false,
             initial_history: InitialHistory::New,
             internal_parent: None,
             history_mode: None,
@@ -2108,6 +2111,7 @@ impl ThreadManagerState {
             mut config,
             thread_instructions_provider,
             allow_provider_model_fallback,
+            wait_for_environment_ready,
             initial_history,
             internal_parent: _,
             history_mode,
@@ -2450,6 +2454,7 @@ impl ThreadManagerState {
                 GitEnrichmentPolicy::Fresh
             },
             windows_sandbox_proxy_settings_mode,
+            wait_for_environment_ready,
         })
         .await;
         if let Some(resumed_thread_id) = resumed_thread_id {
