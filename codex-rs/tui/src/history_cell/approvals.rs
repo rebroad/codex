@@ -295,11 +295,14 @@ pub(crate) fn new_guardian_review_decision(
     let mut lines = question
         .into_iter()
         .map(|question| {
-            let escalation = question.strip_prefix("Reason: ").unwrap_or(&question);
-            Line::from(vec![
-                Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
-                escalation.to_string().into(),
-            ])
+            if let Some(escalation) = question.strip_prefix("Reason: ") {
+                Line::from(vec![
+                    Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
+                    escalation.to_string().into(),
+                ])
+            } else {
+                Line::from(question)
+            }
         })
         .collect::<Vec<_>>();
     if let Some(command) = command.filter(|command| !command.is_empty()) {

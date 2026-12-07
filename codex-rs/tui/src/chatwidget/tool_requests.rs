@@ -200,15 +200,9 @@ impl ChatWidget {
 
         if ev.status == GuardianAssessmentStatus::TimedOut {
             let cell = if let Some(command) = guardian_command(&ev.action) {
-                let escalation =
-                    action_summary
-                        .and_then(|(question, _)| question)
-                        .map(|question| {
-                            question
-                                .strip_prefix("Reason: ")
-                                .unwrap_or(&question)
-                                .to_string()
-                        });
+                let escalation = action_summary
+                    .and_then(|(question, _)| question)
+                    .and_then(|question| question.strip_prefix("Reason: ").map(str::to_string));
                 if let Some(escalation) = escalation {
                     self.add_boxed_history(history_cell::new_guardian_escalation(escalation));
                 }
