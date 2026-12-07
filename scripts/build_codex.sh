@@ -1663,7 +1663,7 @@ install_target() {
     case "${TARGET_MODE}" in
       native)
         [[ "${ALLOW_GLIBC_LOCAL_INSTALL}" == true ]] \
-          || die "refusing to install a glibc build to localhost without --allow-glibc-local-install"
+          || die "refusing to install the glibc build to localhost because glibc Codex builds have used excessive memory here; the musl build is strongly recommended (pass --allow-glibc-local-install only to override)"
         target_mode="${TARGET_MODE}"
         ;;
       musl) target_mode="${TARGET_MODE}" ;;
