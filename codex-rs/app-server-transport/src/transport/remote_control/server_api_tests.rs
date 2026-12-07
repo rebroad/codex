@@ -201,6 +201,23 @@ fn remote_control_server_request_error_classifies_status_before_timeout() {
     }
 }
 
+#[test]
+fn mfa_requirement_response_explains_how_to_continue() {
+    assert_eq!(
+        remote_control_mfa_requirement_message(
+            StatusCode::FORBIDDEN,
+            br#"{"detail":"Multi-factor authentication required"}"#,
+        ),
+        Some(
+            "To pair this device, enable multi-factor authentication on your ChatGPT account, then run `codex-pairing-code` again."
+        )
+    );
+    assert_eq!(
+        remote_control_mfa_requirement_message(StatusCode::FORBIDDEN, br#"{"detail":"Forbidden"}"#,),
+        None
+    );
+}
+
 #[tokio::test]
 async fn request_timeout_before_response_headers_is_transient() {
     let err = timed_out_request(/*partial_response*/ None).await;

@@ -2,7 +2,7 @@
 
 This file is the durable authority for intentional behavioral and operational differences between this fork and `upstream/latest-alpha-cli`. It is meant for the person/agent resolving the next rebase, not as a complete inventory of every downstream commit. Keep it current whenever a deviation is added, removed, or materially changed.
 
-- Pairing can take up to 30 seconds in the remote-control transport. Give the app-server daemon client 35 seconds to receive `remoteControl/pairing/start` and the `codex-pairing-code` wrapper 40 seconds per CLI attempt, so the wrapper does not cancel a valid backend request before the response deadline.
+- Keep `remoteControl/pairing/start` and `codex-pairing-code` bounded to 10 seconds. The remote-control transport's 30-second backend deadline is longer than this client budget, so a response that exceeds 10 seconds must be diagnosed as a backend/network delay rather than hidden by increasing the user-facing timeout.
 
 ## Authority during rebases
 

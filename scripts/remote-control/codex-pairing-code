@@ -4,7 +4,7 @@ set -eu
 home_dir="${HOME:?HOME must be set}"
 codex_home="${CODEX_HOME:-$home_dir/.codex}"
 codex_bin="${CODEX_BIN:-}"
-timeout_seconds="${CODEX_REMOTE_PAIR_TIMEOUT:-40}"
+timeout_seconds="${CODEX_REMOTE_PAIR_TIMEOUT:-10}"
 max_attempts="${CODEX_REMOTE_PAIR_ATTEMPTS:-10}"
 retry_delay="${CODEX_REMOTE_PAIR_RETRY_DELAY:-3}"
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

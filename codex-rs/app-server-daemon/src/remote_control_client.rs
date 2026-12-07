@@ -31,7 +31,7 @@ use crate::client;
 
 const REMOTE_CONTROL_READY_TIMEOUT: Duration = Duration::from_secs(10);
 const CONFIG_RELOAD_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
-const REMOTE_CONTROL_PAIRING_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
+const REMOTE_CONTROL_PAIRING_RESPONSE_TIMEOUT: Duration = Duration::from_secs(10);
 const REMOTE_CONTROL_REQUEST_ID: RequestId = RequestId::Integer(2);
 const INVALID_PARAMS_ERROR_CODE: i64 = -32602;
 

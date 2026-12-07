@@ -324,6 +324,14 @@ where
     let body_preview = preview_remote_control_response_body(&body);
     if !status.is_success() {
         let headers_str = format_headers(&headers);
+        if let Some(message) = remote_control_mfa_requirement_message(status, &body) {
+            return Err(RemoteControlServerRequestError::io_error(
+                message.to_string(),
+                Some(status),
+                retry_at,
+                /*timed_out*/ false,
+            ));
+        }
         return Err(RemoteControlServerRequestError::io_error(
             format!(
                 "remote control {response_kind} failed at `{url}`: HTTP {status}, {headers_str}, body: {body_preview}"
@@ -340,6 +348,19 @@ where
             "failed to parse remote control {response_kind} response from `{url}`: HTTP {status}, {headers_str}, body: {body_preview}, decode error: {err}"
         ))
     })
+}
+
+fn remote_control_mfa_requirement_message(status: StatusCode, body: &[u8]) -> Option<&'static str> {
+    if status != StatusCode::FORBIDDEN {
+        return None;
+    }
+    let response: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let detail = response.get("detail")?.as_str()?;
+    detail
+        .eq_ignore_ascii_case("multi-factor authentication required")
+        .then_some(
+            "To pair this device, enable multi-factor authentication on your ChatGPT account, then run `codex-pairing-code` again.",
+        )
 }
 
 fn update_remote_control_server_token(
