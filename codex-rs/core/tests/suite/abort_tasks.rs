@@ -314,6 +314,109 @@ async fn interrupt_tool_records_history_entries() {
     codex.submit(Op::CleanBackgroundTerminals).await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn app_server_handoff_records_cancellation_reason_in_tool_output() {
+    let call_id = "call-handoff";
+    let args = json!({
+        "cmd": "sleep 60",
+        "yield_time_ms": 60_000
+    })
+    .to_string();
+    let server = start_mock_server().await;
+    mount_sse_once(
+        &server,
+        sse(vec![
+            ev_response_created("handoff_response"),
+            ev_function_call(call_id, "exec_command", &args),
+            ev_completed("handoff_response"),
+        ]),
+    )
+    .await;
+    let fixture = test_codex()
+        .with_model("gpt-5.4")
+        .with_config(|config| {
+            config
+                .permissions
+                .set_legacy_sandbox_policy(SandboxPolicy::DangerFullAccess, config.cwd.as_path())
+                .expect("test should allow full-access sandbox override");
+        })
+        .build(&server)
+        .await
+        .unwrap();
+    let codex = Arc::clone(&fixture.codex);
+    let submitted = codex
+        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
+            text: "start a command before handoff".into(),
+            text_elements: Vec::new(),
+        }]))
+        .await
+        .unwrap();
+    let codex_core::TurnInputSubmission::Started {
+        root_turn_id,
+        turn_id,
+    } = submitted
+    else {
+        panic!("expected a started turn");
+    };
+    wait_for_event(&codex, |event| {
+        matches!(event, EventMsg::ExecCommandBegin(_))
+    })
+    .await;
+    assert!(matches!(
+        codex.suspend_turn_and_shutdown().await.unwrap(),
+        SuspendTurnOutcome::Suspended { .. }
+    ));
+
+    let rollout_path = codex.rollout_path().expect("rollout path");
+    fixture
+        .thread_manager
+        .remove_thread(&fixture.session_configured.thread_id)
+        .await
+        .expect("unload the suspended root");
+    let recovery_server = start_mock_server().await;
+    let response_mock = mount_sse_once(
+        &recovery_server,
+        sse(vec![
+            ev_response_created("handoff_recovered"),
+            ev_completed("handoff_recovered"),
+        ]),
+    )
+    .await;
+    let resumed = test_codex()
+        .with_model("gpt-5.4")
+        .resume(&recovery_server, Arc::clone(&fixture.home), rollout_path)
+        .await
+        .expect("resume the suspended root on a replacement runtime");
+    assert_eq!(
+        resumed
+            .codex
+            .recover_turn_if_idle(codex_core::RecoverTurnRequest {
+                turn_id: turn_id.clone(),
+                thread_settings: Default::default(),
+                trace: None,
+                final_output_json_schema: None,
+                cyber_access_program: None,
+            })
+            .await
+            .unwrap(),
+        codex_core::StartIfIdleSubmission::Started {
+            root_turn_id,
+            turn_id,
+        },
+    );
+    wait_for_event(&resumed.codex, |event| {
+        matches!(event, EventMsg::TurnComplete(_))
+    })
+    .await;
+    let output = response_mock
+        .function_call_output_text(call_id)
+        .expect("handoff should record a function call output");
+    assert!(
+        output.ends_with("\ntool call interrupted because the app-server is restarting"),
+        "unexpected handoff output: {output}"
+    );
+}
+
 /// After an interrupt we persist a model-visible `<turn_aborted>` marker in the conversation
 /// history. This test asserts that the marker is included in the next `/responses` request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
