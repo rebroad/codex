@@ -1721,6 +1721,7 @@ async fn output_estimate_only_counts_items_for_each_completion() {
     };
     let large_item = output_message("large", &"x".repeat(4_000));
     let small_item = output_message("small", "x");
+    let stream_diagnostics = diagnostics.clone();
     let expected = vec![
         crate::usage_estimate::response_item_tokens(&large_item) as u64,
         crate::usage_estimate::response_item_tokens(&small_item) as u64,
@@ -1758,7 +1759,7 @@ async fn output_estimate_only_counts_items_for_each_completion() {
         test_session_telemetry(),
         InferenceTraceAttempt::disabled(),
         test_model_provider(),
-        None,
+        Some(stream_diagnostics),
     );
 
     let mut estimates = Vec::new();
