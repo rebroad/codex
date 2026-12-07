@@ -17,6 +17,7 @@ use crate::function_tool::FunctionCallError;
 use crate::function_tool::OrCancelToolExt;
 use crate::session::session::Session;
 use crate::session::step_context::StepContext;
+use crate::session::turn_cancellation::TurnCancellationReason;
 use crate::tools::call_trace;
 use crate::tools::context::AbortedToolOutput;
 use crate::tools::context::SharedTurnDiffTracker;
@@ -277,7 +278,11 @@ impl ToolCallRuntime {
                         match dispatch_handle.await {
                             Ok(result) => result,
                             Err(err) if err.is_cancelled() => {
-                                let response = Self::aborted_response(&call, secs);
+                                let response = Self::aborted_response(
+                                    &call,
+                                    secs,
+                                    abort_turn.cancellation_state.reason(),
+                                );
                                 call_trace::result_ready(
                                     thread_id,
                                     &abort_turn.sub_id,
@@ -318,6 +323,7 @@ impl ToolCallRuntime {
                 result = Ok(Self::aborted_response(
                     &call,
                     started.elapsed().as_secs_f32().max(0.1),
+                    abort_turn.cancellation_state.reason(),
                 ));
             }
             // Use one completion measurement for logging and response formatting.
@@ -366,22 +372,33 @@ impl ToolCallRuntime {
         }
     }
 
-    fn aborted_response(call: &ToolCall, secs: f32) -> AnyToolResult {
+    fn aborted_response(
+        call: &ToolCall,
+        secs: f32,
+        reason: Option<TurnCancellationReason>,
+    ) -> AnyToolResult {
         AnyToolResult {
             call_id: call.call_id.clone(),
             payload: call.payload.clone(),
             result: Box::new(AbortedToolOutput {
-                message: Self::abort_message(call, secs),
+                message: Self::abort_message(call, secs, reason),
             }),
             post_tool_use_payload: None,
         }
     }
 
-    fn abort_message(call: &ToolCall, secs: f32) -> String {
+    fn abort_message(call: &ToolCall, secs: f32, reason: Option<TurnCancellationReason>) -> String {
+        let reason = match reason {
+            Some(TurnCancellationReason::UserRequested) => "aborted by user",
+            Some(TurnCancellationReason::AppServerHandoff) => {
+                "tool call interrupted because the app-server is restarting"
+            }
+            None => "tool call interrupted",
+        };
         if call.tool_name.is_default_namespace() && call.tool_name.name == "exec_command" {
-            format!("Wall time: {secs:.1} seconds\naborted by user")
+            format!("Wall time: {secs:.1} seconds\n{reason}")
         } else {
-            format!("aborted by user after {secs:.1}s")
+            format!("{reason} after {secs:.1}s")
         }
     }
 }
@@ -513,6 +530,35 @@ mod tests {
     use tokio::sync::Notify;
     use tokio::sync::oneshot;
     use tracing_test::internal::MockWriter;
+
+    #[test]
+    fn aborted_tool_message_identifies_cancellation_cause() {
+        let call = ToolCall {
+            tool_name: codex_tools::ToolName::plain("test_tool"),
+            call_id: "call-1".to_string(),
+            payload: ToolPayload::Function {
+                arguments: "{}".to_string(),
+            },
+            encrypted_function_args: None,
+        };
+
+        assert_eq!(
+            ToolCallRuntime::abort_message(&call, 1.0, Some(TurnCancellationReason::UserRequested),),
+            "aborted by user after 1.0s"
+        );
+        assert_eq!(
+            ToolCallRuntime::abort_message(
+                &call,
+                1.0,
+                Some(TurnCancellationReason::AppServerHandoff),
+            ),
+            "tool call interrupted because the app-server is restarting after 1.0s"
+        );
+        assert_eq!(
+            ToolCallRuntime::abort_message(&call, 1.0, None),
+            "tool call interrupted after 1.0s"
+        );
+    }
 
     #[test]
     #[serial_test::serial(tracing)]

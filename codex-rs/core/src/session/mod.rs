@@ -274,6 +274,7 @@ mod thread_settings;
 pub(crate) mod time_reminder;
 mod token_budget;
 pub(crate) mod turn;
+pub(crate) mod turn_cancellation;
 pub(crate) mod turn_context;
 mod turn_input;
 mod turn_suspension;
@@ -5588,7 +5589,14 @@ impl Session {
 
     pub async fn interrupt_task(self: &Arc<Self>) {
         info!("interrupt received: abort current task, if any");
-        let had_active_turn = self.active_turn.lock().await.is_some();
+        let active_turn = self.active_turn.lock().await;
+        let had_active_turn = active_turn.is_some();
+        if let Some(task) = active_turn.as_ref().and_then(|turn| turn.task.as_ref()) {
+            task.turn_context
+                .cancellation_state
+                .record(turn_cancellation::TurnCancellationReason::UserRequested);
+        }
+        drop(active_turn);
         self.abort_all_tasks(TurnAbortReason::Interrupted).await;
         if !had_active_turn {
             self.cancel_mcp_startup();

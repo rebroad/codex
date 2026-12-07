@@ -1,5 +1,6 @@
 use super::handlers;
 use super::session::Session;
+use super::turn_cancellation::TurnCancellationReason;
 use crate::state::TaskKind;
 use codex_protocol::error::CodexErr;
 use codex_protocol::error::Result as CodexResult;
@@ -71,6 +72,9 @@ pub(super) async fn suspend_turn_and_shutdown(
     let turn_id = task.turn_context.sub_id.clone();
     // Normal shutdown records a terminal turn event, preventing another worker from
     // recovering this turn under its original ID. Cancel the task without that event.
+    task.turn_context
+        .cancellation_state
+        .record(TurnCancellationReason::AppServerHandoff);
     task.cancellation_token.cancel();
     task.turn_context
         .turn_metadata_state
