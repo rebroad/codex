@@ -352,9 +352,7 @@ async fn guardian_denied_exec_renders_warning_and_denied_request() {
 
     assert_chatwidget_snapshot!(
         "guardian_denied_exec_renders_warning_and_denied_request",
-        normalize_guardian_countdown(normalize_snapshot_paths(
-            term.backend().vt100().screen().contents(),
-        ))
+        normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
 }
 
@@ -507,9 +505,7 @@ async fn guardian_approved_request_permissions_clears_status_and_renders_history
 
     assert_chatwidget_snapshot!(
         "guardian_approved_request_permissions_clears_status_and_renders_history",
-        normalize_guardian_countdown(normalize_snapshot_paths(
-            term.backend().vt100().screen().contents(),
-        ))
+        normalize_snapshot_paths(term.backend().vt100().screen().contents())
     );
 }
 
@@ -652,7 +648,9 @@ async fn app_server_guardian_review_started_sets_review_status() {
 
     assert_chatwidget_snapshot!(
         "app_server_guardian_review_started_sets_review_status",
-        normalize_snapshot_paths(term.backend().vt100().screen().contents())
+        normalize_guardian_countdown(normalize_snapshot_paths(
+            term.backend().vt100().screen().contents(),
+        ))
     );
 }
 
