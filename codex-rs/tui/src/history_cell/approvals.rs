@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::style::accent_color;
+use ratatui::style::Color;
+use ratatui::style::Stylize;
 
 fn truncate_exec_snippet(full_cmd: &str) -> String {
     let mut snippet = match full_cmd.split_once('\n') {
@@ -294,7 +296,10 @@ pub(crate) fn new_guardian_review_decision(
         .into_iter()
         .map(|question| {
             let escalation = question.strip_prefix("Reason: ").unwrap_or(&question);
-            Line::from(vec!["Escalation: ".orange(), escalation.to_string().into()])
+            Line::from(vec![
+                Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
+                escalation.to_string().into(),
+            ])
         })
         .collect::<Vec<_>>();
     if let Some(command) = command.filter(|command| !command.is_empty()) {
@@ -325,7 +330,12 @@ pub(crate) fn new_guardian_timed_out_command(
 ) -> Box<dyn HistoryCell> {
     let mut lines = escalation
         .into_iter()
-        .map(|escalation| Line::from(vec!["Escalation: ".orange(), escalation.into()]))
+        .map(|escalation| {
+            Line::from(vec![
+                Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
+                escalation.into(),
+            ])
+        })
         .collect::<Vec<_>>();
     lines.push(Line::from(vec!["Review ".into(), "timed out".bold()]));
     let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
