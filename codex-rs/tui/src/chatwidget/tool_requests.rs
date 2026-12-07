@@ -125,6 +125,10 @@ impl ChatWidget {
             self.bottom_pane.ensure_status_indicator();
             self.bottom_pane
                 .set_interrupt_hint_visible(/*visible*/ true);
+            self.bottom_pane.set_status_waiting(
+                "Reviewing approval request".to_string(),
+                self.config.model_provider.guardian_review_timeout(),
+            );
             let mut details = question.iter().cloned().collect::<Vec<_>>();
             if let Some(command) = command {
                 details.push(format!("$ {command}"));
@@ -169,6 +173,9 @@ impl ChatWidget {
             } else if self.status_state.current_status.is_guardian_review() {
                 self.restore_reasoning_status_header();
             }
+            if self.status_state.pending_guardian_review_status.is_empty() {
+                self.bottom_pane.clear_status_waiting();
+            }
         } else if self.status_state.pending_guardian_review_status.is_empty()
             && self.status_state.current_status.is_guardian_review()
         {
@@ -187,11 +194,16 @@ impl ChatWidget {
 
         if ev.status == GuardianAssessmentStatus::TimedOut {
             let cell = if let Some(command) = guardian_command(&ev.action) {
-                history_cell::new_approval_decision_cell(
-                    history_cell::ApprovalDecisionSubject::Command(command),
-                    crate::history_cell::ReviewDecision::TimedOut,
-                    history_cell::ApprovalDecisionActor::Guardian,
-                )
+                let escalation =
+                    action_summary
+                        .and_then(|(question, _)| question)
+                        .map(|question| {
+                            question
+                                .strip_prefix("Reason: ")
+                                .unwrap_or(&question)
+                                .to_string()
+                        });
+                history_cell::new_guardian_timed_out_command(escalation, command)
             } else {
                 match &ev.action {
                     GuardianAssessmentAction::WriteStdin { .. } => {

@@ -290,7 +290,13 @@ pub(crate) fn new_guardian_review_decision(
     } else {
         "No".red().bold()
     };
-    let mut lines = question.into_iter().map(Line::from).collect::<Vec<_>>();
+    let mut lines = question
+        .into_iter()
+        .map(|question| {
+            let escalation = question.strip_prefix("Reason: ").unwrap_or(&question);
+            Line::from(vec!["Escalation: ".orange(), escalation.to_string().into()])
+        })
+        .collect::<Vec<_>>();
     if let Some(command) = command.filter(|command| !command.is_empty()) {
         let command = crate::exec_command::split_command_string(&command);
         let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
@@ -310,6 +316,23 @@ pub(crate) fn new_guardian_review_decision(
     {
         lines.push(Line::from(format!("  {rationale}")));
     }
+    Box::new(PlainHistoryCell { lines })
+}
+
+pub(crate) fn new_guardian_timed_out_command(
+    escalation: Option<String>,
+    command: Vec<String>,
+) -> Box<dyn HistoryCell> {
+    let mut lines = escalation
+        .into_iter()
+        .map(|escalation| Line::from(vec!["Escalation: ".orange(), escalation.into()]))
+        .collect::<Vec<_>>();
+    lines.push(Line::from(vec!["Review ".into(), "timed out".bold()]));
+    let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
+    if let Some(first) = command_lines.first_mut() {
+        first.spans.insert(0, "  ".into());
+    }
+    lines.extend(command_lines);
     Box::new(PlainHistoryCell { lines })
 }
 
