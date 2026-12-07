@@ -307,11 +307,12 @@ pub(crate) fn new_guardian_review_decision(
         .collect::<Vec<_>>();
     if let Some(command) = command.filter(|command| !command.is_empty()) {
         let command = crate::exec_command::split_command_string(&command);
-        let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
-        if let Some(last) = command_lines.last_mut() {
-            last.spans.extend(["  ".into(), decision]);
-        }
-        lines.extend(command_lines);
+        let snippet = non_empty_exec_snippet(&command).expect("non-empty command has a snippet");
+        lines.push(Line::from(vec![
+            Span::from(format!("$ {snippet}")).dim(),
+            "  ".into(),
+            decision,
+        ]));
     } else if let Some(last) = lines.last_mut() {
         last.spans.extend(["  ".into(), decision]);
     } else {
