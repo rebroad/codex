@@ -324,26 +324,13 @@ pub(crate) fn new_guardian_review_decision(
     Box::new(PlainHistoryCell { lines })
 }
 
-pub(crate) fn new_guardian_timed_out_command(
-    escalation: Option<String>,
-    command: Vec<String>,
-) -> Box<dyn HistoryCell> {
-    let mut lines = escalation
-        .into_iter()
-        .map(|escalation| {
-            Line::from(vec![
-                Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
-                escalation.into(),
-            ])
-        })
-        .collect::<Vec<_>>();
-    lines.push(Line::from(vec!["Review ".into(), "timed out".bold()]));
-    let mut command_lines = crate::exec_command::exec_command_header_lines(&command);
-    if let Some(first) = command_lines.first_mut() {
-        first.spans.insert(0, "  ".into());
-    }
-    lines.extend(command_lines);
-    Box::new(PlainHistoryCell { lines })
+pub(crate) fn new_guardian_escalation(escalation: String) -> Box<dyn HistoryCell> {
+    Box::new(PlainHistoryCell {
+        lines: vec![Line::from(vec![
+            Span::from("Escalation: ").fg(Color::Rgb(255, 165, 0)),
+            escalation.into(),
+        ])],
+    })
 }
 
 pub fn new_guardian_timed_out_patch_request(files: Vec<String>) -> Box<dyn HistoryCell> {

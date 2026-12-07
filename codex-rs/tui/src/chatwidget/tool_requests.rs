@@ -203,7 +203,14 @@ impl ChatWidget {
                                 .unwrap_or(&question)
                                 .to_string()
                         });
-                history_cell::new_guardian_timed_out_command(escalation, command)
+                if let Some(escalation) = escalation {
+                    self.add_boxed_history(history_cell::new_guardian_escalation(escalation));
+                }
+                history_cell::new_approval_decision_cell(
+                    history_cell::ApprovalDecisionSubject::Command(command),
+                    crate::history_cell::ReviewDecision::TimedOut,
+                    history_cell::ApprovalDecisionActor::Guardian,
+                )
             } else {
                 match &ev.action {
                     GuardianAssessmentAction::WriteStdin { .. } => {
