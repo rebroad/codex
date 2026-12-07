@@ -775,6 +775,12 @@ impl App {
                                 return Ok(true);
                             }
                             Err(error) => {
+                                if server_shutting_down_turn_steer_error(&error) {
+                                    if !self.chat_widget.enqueue_rejected_steer() {
+                                        self.chat_widget.add_error_message(error.to_string());
+                                    }
+                                    return Ok(true);
+                                }
                                 if let Some(turn_error) =
                                     active_turn_not_steerable_turn_error(&error)
                                 {

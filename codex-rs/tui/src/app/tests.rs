@@ -7771,6 +7771,20 @@ fn active_turn_steer_race_detects_missing_active_turn() {
 }
 
 #[test]
+fn server_shutdown_turn_steer_error_is_recognized_for_queue_recovery() {
+    let error = TypedRequestError::Server {
+        method: "turn/steer".to_string(),
+        source: JSONRPCErrorError {
+            code: -32600,
+            message: "Server is draining; retry after reconnecting".to_string(),
+            data: Some(serde_json::json!({ "reason": "serverShuttingDown" })),
+        },
+    };
+
+    assert!(server_shutting_down_turn_steer_error(&error));
+}
+
+#[test]
 fn active_turn_steer_race_extracts_actual_turn_id_from_mismatch() {
     let error = TypedRequestError::Server {
         method: "turn/steer".to_string(),
