@@ -8,7 +8,7 @@ expression: normalize_snapshot_paths(term.backend().vt100().screen().contents())
 
 
 
-Reason: May I remove the temporary Guardian test file?
+Escalation: May I remove the temporary Guardian test file?
 $ rm -f /tmp/guardian-approved.sqlite  Yes
 
 

@@ -134,7 +134,9 @@ async fn app_server_guardian_write_stdin_denial_preserves_child_action() {
     );
     assert_chatwidget_snapshot!(
         "guardian_write_stdin_review_status",
-        normalize_snapshot_paths(render_bottom_popup(&chat, /*width*/ 80))
+        normalize_guardian_countdown(normalize_snapshot_paths(render_bottom_popup(
+            &chat, /*width*/ 80
+        )))
     );
 
     chat.handle_server_notification(
@@ -197,7 +199,11 @@ async fn app_server_guardian_write_stdin_approval_and_timeout_clear_review_statu
             /*replay_kind*/ None,
         );
     }
-    assert!(drain_insert_history(&mut rx).is_empty());
+    let history = drain_insert_history(&mut rx);
+    assert_eq!(history.len(), 1);
+    let decision = lines_to_single_string(&history[0]);
+    assert!(decision.contains("Yes"));
+    assert!(!decision.contains("Running"));
     assert!(chat.status_state.pending_guardian_review_status.is_empty());
     assert_eq!(
         chat.status_state.current_status.header,
@@ -869,7 +875,7 @@ async fn guardian_parallel_reviews_keep_remaining_review_visible_after_denial() 
     );
     assert_eq!(
         chat.status_state.current_status.details,
-        Some("rm -rf '/tmp/guardian target 2'".to_string())
+        Some("$ rm -rf '/tmp/guardian target 2'".to_string())
     );
 }
 
