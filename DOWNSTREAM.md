@@ -2,6 +2,8 @@
 
 This file is the durable authority for intentional behavioral and operational differences between this fork and `upstream/latest-alpha-cli`. It is meant for the person/agent resolving the next rebase, not as a complete inventory of every downstream commit. Keep it current whenever a deviation is added, removed, or materially changed.
 
+- Pairing can take up to 30 seconds in the remote-control transport. Give the app-server daemon client 35 seconds to receive `remoteControl/pairing/start` and the `codex-pairing-code` wrapper 40 seconds per CLI attempt, so the wrapper does not cancel a valid backend request before the response deadline.
+
 ## Authority during rebases
 
 1. The selected upstream target is authoritative for all behavior unless a deviation below explicitly says otherwise. A downstream-only commit is not by itself proof that its behavior remains wanted.

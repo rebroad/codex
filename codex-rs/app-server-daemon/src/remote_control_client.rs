@@ -31,6 +31,7 @@ use crate::client;
 
 const REMOTE_CONTROL_READY_TIMEOUT: Duration = Duration::from_secs(10);
 const CONFIG_RELOAD_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+const REMOTE_CONTROL_PAIRING_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
 const REMOTE_CONTROL_REQUEST_ID: RequestId = RequestId::Integer(2);
 const INVALID_PARAMS_ERROR_CODE: i64 = -32602;
 
@@ -88,7 +89,7 @@ pub(crate) async fn start_pairing(socket_path: &Path) -> Result<RemoteControlPai
         &mut websocket,
         &REMOTE_CONTROL_REQUEST_ID,
         "remoteControl/pairing/start",
-        client::CONTROL_SOCKET_RESPONSE_TIMEOUT,
+        REMOTE_CONTROL_PAIRING_RESPONSE_TIMEOUT,
     )
     .await?
     {
