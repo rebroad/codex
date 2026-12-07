@@ -125,10 +125,16 @@ impl ChatWidget {
             self.bottom_pane.ensure_status_indicator();
             self.bottom_pane
                 .set_interrupt_hint_visible(/*visible*/ true);
-            self.bottom_pane.set_status_waiting(
-                "Reviewing approval request".to_string(),
-                self.config.model_provider.guardian_review_timeout(),
-            );
+            if !self
+                .bottom_pane
+                .status_widget()
+                .is_some_and(|status| status.is_waiting_with_header("Reviewing approval request"))
+            {
+                self.bottom_pane.set_status_waiting(
+                    "Reviewing approval request".to_string(),
+                    self.config.model_provider.guardian_review_timeout(),
+                );
+            }
             let mut details = question.iter().cloned().collect::<Vec<_>>();
             if let Some(command) = command {
                 details.push(format!("$ {command}"));

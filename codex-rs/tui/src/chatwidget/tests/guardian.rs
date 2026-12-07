@@ -1,5 +1,25 @@
 use super::helpers::drain_insert_history_transcript;
 use super::*;
+
+fn normalize_guardian_countdown(contents: String) -> String {
+    contents
+        .lines()
+        .map(|line| {
+            let Some(start) = line.find('(') else {
+                return line.to_string();
+            };
+            let Some(end) = line[start..].find(" • esc to interrupt)") else {
+                return line.to_string();
+            };
+            format!(
+                "{}(<remaining> • esc to interrupt){}",
+                &line[..start],
+                &line[start + end + " • esc to interrupt)".len()..]
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 use pretty_assertions::assert_eq;
 
 fn auto_review_denial_event() -> GuardianAssessmentEvent {
@@ -332,7 +352,9 @@ async fn guardian_denied_exec_renders_warning_and_denied_request() {
 
     assert_chatwidget_snapshot!(
         "guardian_denied_exec_renders_warning_and_denied_request",
-        normalize_snapshot_paths(term.backend().vt100().screen().contents())
+        normalize_guardian_countdown(normalize_snapshot_paths(
+            term.backend().vt100().screen().contents(),
+        ))
     );
 }
 
@@ -438,6 +460,7 @@ async fn guardian_approved_request_permissions_clears_status_and_renders_history
         status.details(),
         Some("permission request: Need write access for generated report assets.")
     );
+    assert!(status.is_waiting_with_header("Reviewing approval request"));
 
     chat.on_guardian_assessment(GuardianAssessmentEvent {
         review_reason: None,
@@ -484,7 +507,9 @@ async fn guardian_approved_request_permissions_clears_status_and_renders_history
 
     assert_chatwidget_snapshot!(
         "guardian_approved_request_permissions_clears_status_and_renders_history",
-        normalize_snapshot_paths(term.backend().vt100().screen().contents())
+        normalize_guardian_countdown(normalize_snapshot_paths(
+            term.backend().vt100().screen().contents(),
+        ))
     );
 }
 
@@ -812,7 +837,7 @@ async fn guardian_parallel_reviews_render_aggregate_status_snapshot() {
     let rendered = render_bottom_popup(&chat, /*width*/ 72);
     assert_chatwidget_snapshot!(
         "guardian_parallel_reviews_render_aggregate_status",
-        normalize_snapshot_paths(rendered)
+        normalize_guardian_countdown(normalize_snapshot_paths(rendered))
     );
 }
 
@@ -888,7 +913,7 @@ async fn guardian_cleanup_drops_stale_reviews_and_restores_mcp_status() {
     let rendered = render_bottom_popup(&chat, /*width*/ 72);
     assert_chatwidget_snapshot!(
         "guardian_goal_continuation_drops_stale_reviews",
-        normalize_snapshot_paths(rendered)
+        normalize_guardian_countdown(normalize_snapshot_paths(rendered))
     );
 
     handle_turn_completed(&mut chat, "turn-2", /*duration_ms*/ None);

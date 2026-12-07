@@ -149,7 +149,9 @@ impl StatusIndicatorWidget {
     }
 
     pub(crate) fn is_waiting_with_header(&self, header: &str) -> bool {
-        self.waiting_duration.is_some() && self.header == header
+        self.waiting_duration.is_some()
+            && (self.header == header
+                || (self.header.starts_with("Reviewing ") && header.starts_with("Reviewing ")))
     }
 
     pub(crate) fn clear_waiting(&mut self) {
