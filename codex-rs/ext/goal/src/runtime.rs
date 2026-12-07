@@ -315,6 +315,25 @@ impl GoalRuntimeHandle {
         Ok(())
     }
 
+    pub(crate) async fn preserve_active_goal_for_handoff(
+        &self,
+        turn_id: &str,
+    ) -> Result<(), String> {
+        if !self.is_enabled() {
+            return Ok(());
+        }
+
+        let _goal_state_permit = self.goal_state_permit().await?;
+        self.account_active_goal_progress(
+            turn_id,
+            &format!("{turn_id}:handoff-progress"),
+            codex_state::GoalAccountingMode::ActiveOnly,
+            BudgetLimitedGoalDisposition::KeepActive,
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Accounts the ending turn and stops its active goal after an error or repeated empty output.
     pub(crate) async fn stop_active_goal_for_turn(
         &self,

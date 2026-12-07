@@ -428,6 +428,19 @@ where
                 return;
             };
 
+            if matches!(input.error_details, CodexErrorDetails::TurnSuspended) {
+                if let Err(err) = runtime
+                    .preserve_active_goal_for_handoff(input.turn_id)
+                    .await
+                {
+                    tracing::warn!(
+                        error = ?input.error,
+                        "failed to preserve active goal during app-server handoff: {err}"
+                    );
+                }
+                return;
+            }
+
             match input.error {
                 CodexErrorInfo::UsageLimitExceeded => {
                     if let Err(err) = runtime
