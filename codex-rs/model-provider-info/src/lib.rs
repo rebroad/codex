@@ -188,7 +188,7 @@ pub struct ModelProviderInfo {
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
     pub structured_generation_timeout_ms: Option<u64>,
-    /// Maximum time in milliseconds for a synchronous Guardian review (default: 90000).
+    /// Backend silence timeout in milliseconds for a synchronous Guardian review (default: 90000).
     pub guardian_review_timeout_ms: Option<u64>,
     /// Maximum time (in milliseconds) to wait for a websocket connection attempt before treating
     /// it as failed.
@@ -243,7 +243,7 @@ pub struct ModelProviderInfoOverrides {
     pub stream_idle_timeout_ms: Option<u64>,
     /// Maximum time in milliseconds for a temporary structured generation (default: 30000).
     pub structured_generation_timeout_ms: Option<u64>,
-    /// Maximum time in milliseconds for a synchronous Guardian review (default: 90000).
+    /// Backend silence timeout in milliseconds for a synchronous Guardian review (default: 90000).
     pub guardian_review_timeout_ms: Option<u64>,
     pub websocket_connect_timeout_ms: Option<u64>,
     pub requires_openai_auth: Option<bool>,
@@ -698,7 +698,7 @@ other non-default provider fields are not supported"
             .min(MAX_STREAM_MAX_RETRIES)
     }
 
-    /// Effective timeout for synchronous Guardian reviews.
+    /// Effective backend silence timeout for synchronous Guardian reviews.
     pub fn guardian_review_timeout(&self) -> Duration {
         Duration::from_millis(
             self.guardian_review_timeout_ms

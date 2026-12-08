@@ -27,6 +27,7 @@ use codex_analytics::GuardianReviewSessionKind;
 use codex_extension_api::Instructions;
 use codex_guardian_reviewer::ConversationCheckpoint;
 use codex_guardian_reviewer::ConversationState;
+use codex_guardian_reviewer::GuardianReviewDeadline;
 use codex_guardian_reviewer::ReviewModel;
 use codex_guardian_reviewer::ReviewSessionResult;
 use codex_guardian_reviewer::SessionDisposition;
@@ -118,7 +119,7 @@ pub(crate) struct GuardianReviewSessionParams {
     pub(crate) reasoning_summary: ReasoningSummaryConfig,
     pub(crate) personality: Option<Personality>,
     pub(crate) external_cancel: Option<CancellationToken>,
-    pub(crate) deadline: tokio::time::Instant,
+    pub(crate) deadline: GuardianReviewDeadline,
 }
 
 pub(crate) type GuardianReviewSessionManager =
@@ -332,7 +333,7 @@ async fn run_review_on_session(
     review_session: &GuardianReviewSession,
     params: &GuardianReviewSessionParams,
     guardian_session_kind: GuardianReviewSessionKind,
-    deadline: tokio::time::Instant,
+    deadline: GuardianReviewDeadline,
 ) -> ReviewSessionResult {
     let review_model = &params.review_model;
     let model_info = params
@@ -373,7 +374,7 @@ async fn run_review_on_session(
     }
 
     match run_before_review_deadline(
-        deadline,
+        deadline.clone(),
         params.external_cancel.as_ref(),
         Box::pin(ensure_guardian_node_repl_policy(review_session, params)),
     )
@@ -425,7 +426,7 @@ async fn run_review_on_session(
     };
     if should_compact {
         let compact_submission = run_before_review_deadline(
-            deadline,
+            deadline.clone(),
             params.external_cancel.as_ref(),
             review_session.io.submit(Op::Compact),
         )
@@ -454,7 +455,7 @@ async fn run_review_on_session(
         let result = wait_for_guardian_review(
             review_session,
             &compact_turn_id,
-            deadline,
+            deadline.clone(),
             params.external_cancel.as_ref(),
             &mut analytics_result,
         )
@@ -522,7 +523,7 @@ async fn run_review_on_session(
         )
     };
     let prompt_items = run_before_review_deadline(
-        deadline,
+        deadline.clone(),
         params.external_cancel.as_ref(),
         Box::pin(async {
             params
@@ -769,7 +770,7 @@ async fn run_review_on_session(
     let child_turn_id = match codex_guardian_reviewer::start_review_turn(
         review_session,
         request,
-        deadline,
+        deadline.clone(),
         params.external_cancel.as_ref(),
     )
     .await

@@ -2856,7 +2856,7 @@
           "description": "Secondary OAuth credentials required by the provider's gateway."
         },
         "guardian_review_timeout_ms": {
-          "description": "Maximum time in milliseconds for a synchronous Guardian review (default: 90000).",
+          "description": "Backend silence timeout in milliseconds for a synchronous Guardian review (default: 90000).",
           "format": "uint64",
           "minimum": 0.0,
           "type": "integer"

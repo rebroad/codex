@@ -1,5 +1,5 @@
 //! Captures action-time parent context and starts or recovers its Guardian reviewer.
-//! Checkpoint recovery allows one fresh attempt under the original review deadline.
+//! Checkpoint recovery allows one fresh attempt under the review silence deadline.
 //! Both attempts share captured context and use separate recovery flags.
 //! Checkpoints are captured before final authorization validation and published without yielding.
 
@@ -247,8 +247,8 @@ impl ReviewerRequest for PreparedReview {
     fn requires_fresh_session(&self) -> bool {
         self.context.reviewer_selection == ReviewerSelection::FreshParentCheckpoint
     }
-    fn deadline(&self) -> tokio::time::Instant {
-        self.params.deadline
+    fn deadline(&self) -> codex_guardian_reviewer::GuardianReviewDeadline {
+        self.params.deadline.clone()
     }
     fn cancellation(&self) -> Option<&CancellationToken> {
         self.params.external_cancel.as_ref()
@@ -373,7 +373,7 @@ pub(crate) async fn run_guardian_review_session(
         Ok(mut prepared) => {
             let result = pool.review(prepared.clone()).await;
             if prepared.recovery_requested.load(Ordering::Acquire) {
-                // One restart only, under the original deadline. An oversized parent
+                // One restart only, under the review silence deadline. An oversized parent
                 // checkpoint must fail rather than repeatedly compact and recreate.
                 Arc::make_mut(&mut prepared.context).reviewer_selection =
                     ReviewerSelection::FreshParentCheckpoint;

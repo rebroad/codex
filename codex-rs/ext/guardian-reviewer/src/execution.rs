@@ -14,6 +14,7 @@ use codex_protocol::turn_input::TurnInputSubmission;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::GuardianReviewDeadline;
 use crate::GuardianReviewSessionOutcome;
 use crate::SessionDisposition;
 
@@ -37,7 +38,7 @@ pub trait ReviewerRuntime: Sync {
 pub async fn start_review_turn(
     runtime: &impl ReviewerRuntime,
     request: TurnInputRequest,
-    deadline: Instant,
+    deadline: GuardianReviewDeadline,
     external_cancel: Option<&CancellationToken>,
 ) -> Result<String, GuardianReviewSessionOutcome> {
     match crate::run_before_review_deadline(deadline, external_cancel, runtime.submit_turn(request))
@@ -66,17 +67,15 @@ pub struct ReviewTurnResult {
 pub async fn wait_for_guardian_review(
     runtime: &impl ReviewerRuntime,
     expected_turn_id: &str,
-    deadline: tokio::time::Instant,
+    deadline: GuardianReviewDeadline,
     external_cancel: Option<&CancellationToken>,
     analytics_result: &mut GuardianReviewAnalyticsResult,
 ) -> ReviewTurnResult {
-    let timeout = tokio::time::sleep_until(deadline);
-    tokio::pin!(timeout);
     let mut last_error: Option<ErrorEvent> = None;
 
     loop {
         tokio::select! {
-            _ = &mut timeout => {
+            _ = deadline.clone().expired() => {
                 let disposition = if interrupt_and_drain_turn(runtime, expected_turn_id).await.is_ok() {
                     SessionDisposition::Reusable
                 } else {
@@ -109,45 +108,48 @@ pub async fn wait_for_guardian_review(
             event = runtime.next_event() => {
                 match event {
                     Ok(event) if !event_matches_turn(&event, expected_turn_id) => {}
-                    Ok(event) if matches!(&event.msg, EventMsg::ItemCompleted(_) | EventMsg::RawResponseItem(_)) => {
-                        runtime.admit_context(&event).await;
-                    }
-                    Ok(event) => match event.msg {
-                        EventMsg::TurnComplete(turn_complete) => {
-                            analytics_result.time_to_first_token_ms = turn_complete
-                                .time_to_first_token_ms
-                                .and_then(|ms| u64::try_from(ms).ok());
-                            if turn_complete.last_agent_message.is_none()
-                                && let Some(error) = last_error
-                            {
+                    Ok(event) => {
+                        if is_backend_activity_event(&event.msg) {
+                            deadline.record_backend_activity().await;
+                        }
+                        match event.msg {
+                            EventMsg::ItemCompleted(_) | EventMsg::RawResponseItem(_) => {
+                                runtime.admit_context(&event).await;
+                            }
+                            EventMsg::TurnComplete(turn_complete) => {
+                                analytics_result.time_to_first_token_ms = turn_complete
+                                    .time_to_first_token_ms
+                                    .and_then(|ms| u64::try_from(ms).ok());
+                                if turn_complete.last_agent_message.is_none()
+                                    && let Some(error) = last_error
+                                {
+                                    return ReviewTurnResult {
+                                        outcome: GuardianReviewSessionOutcome::SessionFailed {
+                                            error: anyhow!(error.message),
+                                            error_info: error.codex_error_info,
+                                            retry_at: runtime.retry_at(expected_turn_id),
+                                        },
+                                        disposition: SessionDisposition::Reusable,
+                                        turn_completed: true,
+                                    };
+                                }
                                 return ReviewTurnResult {
-                                    outcome: GuardianReviewSessionOutcome::SessionFailed {
-                                        error: anyhow!(error.message),
-                                        error_info: error.codex_error_info,
-                                        retry_at: runtime.retry_at(expected_turn_id),
-                                    },
+                                    outcome: GuardianReviewSessionOutcome::Completed(Ok(turn_complete.last_agent_message)),
                                     disposition: SessionDisposition::Reusable,
                                     turn_completed: true,
                                 };
                             }
-                            return ReviewTurnResult {
-                                outcome: GuardianReviewSessionOutcome::Completed(Ok(turn_complete.last_agent_message)),
-                                disposition: SessionDisposition::Reusable,
-                                turn_completed: true,
-                            };
+                            EventMsg::Error(error) => last_error = Some(error),
+                            EventMsg::TurnAborted(_) => {
+                                return ReviewTurnResult {
+                                    outcome: GuardianReviewSessionOutcome::Aborted,
+                                    disposition: SessionDisposition::Reusable,
+                                    turn_completed: false,
+                                };
+                            }
+                            _ => {}
                         }
-                        EventMsg::Error(error) => {
-                            last_error = Some(error);
-                        }
-                        EventMsg::TurnAborted(_) => {
-                            return ReviewTurnResult {
-                                outcome: GuardianReviewSessionOutcome::Aborted,
-                                disposition: SessionDisposition::Reusable,
-                                turn_completed: false,
-                            };
-                        }
-                        _ => {}
-                    },
+                    }
                     Err(err) => {
                         return ReviewTurnResult {
                             outcome: GuardianReviewSessionOutcome::Completed(Err(err)),
@@ -173,6 +175,20 @@ fn event_matches_turn(event: &Event, expected_turn_id: &str) -> bool {
         }
         _ => true,
     }
+}
+
+fn is_backend_activity_event(event: &EventMsg) -> bool {
+    matches!(
+        event,
+        EventMsg::RawResponseItem(_)
+            | EventMsg::RawResponseCompleted(_)
+            | EventMsg::ItemStarted(_)
+            | EventMsg::ItemCompleted(_)
+            | EventMsg::AgentMessageContentDelta(_)
+            | EventMsg::PlanDelta(_)
+            | EventMsg::ReasoningContentDelta(_)
+            | EventMsg::ReasoningRawContentDelta(_)
+    )
 }
 
 async fn interrupt_and_drain_turn(

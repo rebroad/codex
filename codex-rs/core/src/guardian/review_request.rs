@@ -4,9 +4,11 @@
 use super::*;
 use crate::codex_thread::GuardianAuthorizationVersion;
 use codex_config::config_toml::CircuitBreakAction;
+use codex_guardian_reviewer::GuardianReviewDeadline;
 use codex_guardian_reviewer::ReviewHost;
 use codex_protocol::approvals::GuardianReviewReason;
 use codex_protocol::protocol::ErrorEvent;
+use tokio::time::Instant;
 
 pub(in crate::guardian) struct PreparedApproval {
     request: GuardianApprovalRequest,
@@ -107,7 +109,7 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
         &self,
         review_id: &str,
         review_reason: GuardianReviewReason,
-        deadline: Instant,
+        deadline: GuardianReviewDeadline,
         review_timeout: std::time::Duration,
         cancellation: &CancellationToken,
     ) -> Result<(PreparedApproval, codex_guardian_reviewer::ReviewReport), ReviewDecision> {
@@ -142,7 +144,7 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
                 Some(attribution) => Some(attribution),
                 None if matches!(&request, GuardianApprovalRequest::ExecCommand { .. }) => {
                     let attribution_deadline = std::cmp::min(
-                        deadline,
+                        deadline.current().await,
                         Instant::now() + GUARDIAN_PLUGIN_ATTRIBUTION_TIMEOUT,
                     );
                     let attribution = tokio::select! {
@@ -210,7 +212,7 @@ impl ReviewHost for super::super::runtime::ReviewRuntime {
     async fn attempt(
         &self,
         prepared: &PreparedApproval,
-        deadline: Instant,
+        deadline: GuardianReviewDeadline,
         cancellation: &CancellationToken,
     ) -> (
         GuardianReviewOutcome,

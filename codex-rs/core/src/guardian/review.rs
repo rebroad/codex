@@ -9,6 +9,7 @@ use codex_analytics::GuardianApprovalRequestSource;
 use codex_analytics::GuardianReviewAnalyticsResult;
 use codex_core_plugins::PluginCommandAttribution;
 use codex_features::Feature;
+use codex_guardian_reviewer::GuardianReviewDeadline;
 use codex_guardian_reviewer::GuardianReviewError;
 use codex_guardian_reviewer::GuardianReviewOutcome;
 #[cfg(test)]
@@ -23,7 +24,6 @@ use codex_protocol::protocol::SessionSource;
 use codex_protocol::protocol::SubAgentSource;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::context::GuardianNodeReplPolicy;
@@ -145,6 +145,15 @@ pub(super) async fn guardian_review_session_config(
         context.personality,
         model_messages,
     )?;
+    spawn_config.model_provider.stream_idle_timeout_ms = Some(
+        u64::try_from(
+            turn.config
+                .model_provider
+                .guardian_review_timeout()
+                .as_millis(),
+        )
+        .unwrap_or(u64::MAX),
+    );
     if context.model_info.computer_use_review_required() {
         spawn_config
             .features
@@ -169,7 +178,7 @@ pub(super) async fn guardian_review_session_config(
 struct ReviewAttemptOptions {
     authorization: Option<ReviewAuthorization>,
     external_cancel: Option<CancellationToken>,
-    deadline: Instant,
+    deadline: GuardianReviewDeadline,
 }
 
 /// Runs the guardian in a locked-down reusable review session.
@@ -266,7 +275,7 @@ pub(super) async fn run_guardian_review_session_with_retry(
         external_cancel,
         GuardianReviewSessionLimits {
             max_attempts,
-            deadline: Instant::now() + GUARDIAN_REVIEW_TIMEOUT,
+            deadline: GuardianReviewDeadline::new(GUARDIAN_REVIEW_TIMEOUT),
         },
     )
     .await

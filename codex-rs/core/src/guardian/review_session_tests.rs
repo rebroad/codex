@@ -260,7 +260,7 @@ async fn test_review_params() -> GuardianReviewSessionParams {
         reasoning_summary,
         personality,
         external_cancel: None,
-        deadline: tokio::time::Instant::now() + Duration::from_secs(30),
+        deadline: codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(30)),
     }
 }
 
@@ -723,7 +723,7 @@ async fn run_review_on_reused_session_waits_for_submitted_turn() {
             &review_session,
             &params,
             GuardianReviewSessionKind::TrunkReused,
-            tokio::time::Instant::now() + Duration::from_secs(1),
+            codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(1)),
         )
         .await
     });
@@ -845,7 +845,7 @@ async fn wait_for_guardian_review_ignores_prior_turn_errors() {
     } = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now() + Duration::from_secs(1),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(1)),
         /*external_cancel*/ None,
         &mut analytics_result,
     )
@@ -891,7 +891,7 @@ async fn wait_for_guardian_review_preserves_structured_session_error() {
     } = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now() + Duration::from_secs(1),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(1)),
         /*external_cancel*/ None,
         &mut analytics_result,
     )
@@ -929,7 +929,7 @@ async fn wait_for_guardian_review_ignores_prior_turn_aborts() {
     } = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now() + Duration::from_secs(1),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(1)),
         /*external_cancel*/ None,
         &mut analytics_result,
     )
@@ -942,6 +942,53 @@ async fn wait_for_guardian_review_ignores_prior_turn_aborts() {
     assert_eq!(analytics_result.time_to_first_token_ms, Some(42));
     assert_eq!(disposition, SessionDisposition::Reusable);
     assert!(turn_completed);
+}
+
+#[tokio::test]
+async fn wait_for_guardian_review_resets_silence_deadline_on_backend_deltas() {
+    let (review_session, tx_event, _rx_sub) = test_review_session().await;
+    let thread_id = review_session.session.thread_id().to_string();
+    let tx_events = tx_event.clone();
+    let response = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        tx_events
+            .send(Event {
+                id: "current-turn".to_string(),
+                msg: EventMsg::AgentMessageContentDelta(
+                    codex_protocol::protocol::AgentMessageContentDeltaEvent {
+                        thread_id,
+                        turn_id: "current-turn".to_string(),
+                        item_id: "item-1".to_string(),
+                        delta: "still working".to_string(),
+                    },
+                ),
+            })
+            .await
+            .expect("queue backend response delta");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        tx_events
+            .send(turn_complete_event("current-turn", Some("fresh"), Some(42)))
+            .await
+            .expect("queue current turn completion");
+    });
+
+    let mut analytics_result = GuardianReviewAnalyticsResult::without_session();
+    let result = wait_for_guardian_review(
+        &review_session,
+        "current-turn",
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_millis(300)),
+        /*external_cancel*/ None,
+        &mut analytics_result,
+    )
+    .await;
+
+    response
+        .await
+        .expect("backend response task should complete");
+    assert!(matches!(
+        result.outcome,
+        GuardianReviewSessionOutcome::Completed(Ok(Some(message))) if message == "fresh"
+    ));
 }
 
 #[tokio::test]
@@ -969,7 +1016,7 @@ async fn wait_for_guardian_review_timeout_drains_expected_turn_after_stale_termi
     } = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now() + Duration::from_millis(10),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_millis(10)),
         /*external_cancel*/ None,
         &mut analytics_result,
     )
@@ -1010,7 +1057,7 @@ async fn wait_for_guardian_review_cancel_drains_expected_turn_after_stale_termin
     } = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now() + Duration::from_secs(1),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::from_secs(1)),
         Some(&external_cancel),
         &mut analytics_result,
     )
@@ -1041,7 +1088,7 @@ async fn interrupt_and_drain_turn_ignores_prior_turn_completion() {
     let result = wait_for_guardian_review(
         &review_session,
         "current-turn",
-        tokio::time::Instant::now(),
+        codex_guardian_reviewer::GuardianReviewDeadline::new(Duration::ZERO),
         Some(&cancellation),
         &mut GuardianReviewAnalyticsResult::without_session(),
     )

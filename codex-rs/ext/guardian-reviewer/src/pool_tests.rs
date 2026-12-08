@@ -34,8 +34,8 @@ impl ReviewerRequest for Request {
     fn requires_fresh_session(&self) -> bool {
         self.fresh
     }
-    fn deadline(&self) -> Instant {
-        Instant::now() + std::time::Duration::from_secs(5)
+    fn deadline(&self) -> GuardianReviewDeadline {
+        GuardianReviewDeadline::new(std::time::Duration::from_secs(5))
     }
     fn cancellation(&self) -> Option<&CancellationToken> {
         None

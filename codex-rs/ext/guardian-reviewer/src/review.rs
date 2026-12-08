@@ -1,6 +1,7 @@
 //! Owns synchronous review orchestration, reporting and outcome accounting.
 //! The host binds the original action, captures evidence and enforces authorization.
 
+use crate::GuardianReviewDeadline;
 use crate::GuardianReviewError;
 use crate::GuardianReviewOutcome;
 use crate::GuardianReviewSessionLimits;
@@ -41,7 +42,7 @@ pub trait ReviewHost: Send + Sync {
         &self,
         approval_id: &str,
         reason: GuardianReviewReason,
-        deadline: Instant,
+        deadline: GuardianReviewDeadline,
         review_timeout: std::time::Duration,
         cancellation: &CancellationToken,
     ) -> impl Future<Output = Result<(Self::Prepared, ReviewReport), ReviewDecision>> + Send;
@@ -49,7 +50,7 @@ pub trait ReviewHost: Send + Sync {
     fn attempt(
         &self,
         prepared: &Self::Prepared,
-        deadline: Instant,
+        deadline: GuardianReviewDeadline,
         cancellation: &CancellationToken,
     ) -> impl Future<
         Output = (
@@ -95,17 +96,18 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
         async_approval: Option<ExtensionFuture<'a, ()>>,
     ) -> ExtensionFuture<'a, Option<ReviewDecision>> {
         Box::pin(async move {
-            let deadline = Instant::now() + self.review_timeout;
+            let deadline = GuardianReviewDeadline::new(self.review_timeout);
             let _prepare_timer = self
                 .telemetry
                 .start_timer("codex.guardian.prepare.duration_ms", &[])
                 .ok();
-            let (prepared, report) = match tokio::time::timeout_at(
-                deadline,
+            let (prepared, report) = match crate::run_before_review_deadline(
+                deadline.clone(),
+                Some(&self.cancellation),
                 self.host.prepare(
                     self.approval_id,
                     reason,
-                    deadline,
+                    deadline.clone(),
                     self.review_timeout,
                     &self.cancellation,
                 ),
@@ -114,13 +116,22 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
             {
                 Ok(Ok(prepared)) => prepared,
                 Ok(Err(decision)) => return Some(decision),
-                Err(_) => {
+                Err(crate::GuardianReviewSessionOutcome::TimedOut) => {
                     tracing::warn!(
                         timeout_ms = self.review_timeout.as_millis(),
-                        "Guardian review preparation timed out"
+                        "Guardian review preparation timed out after backend silence"
                     );
                     return Some(ReviewDecision::denied(
                         "automatic approval review timed out during preparation",
+                    ));
+                }
+                Err(crate::GuardianReviewSessionOutcome::Aborted) => {
+                    return Some(ReviewDecision::Abort);
+                }
+                Err(outcome) => {
+                    tracing::warn!(?outcome, "Guardian review preparation failed");
+                    return Some(ReviewDecision::denied(
+                        "automatic approval review could not be prepared",
                     ));
                 }
             };
@@ -136,7 +147,7 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
             let mut review = Box::pin(crate::run_with_retry(
                 GuardianReviewSessionLimits {
                     max_attempts: crate::MAX_REVIEW_ATTEMPTS,
-                    deadline,
+                    deadline: deadline.clone(),
                 },
                 Some(&cancellation),
                 |deadline| {
@@ -162,7 +173,7 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
                         let outcome = if !self.host.cached_approval_is_current(&prepared).await
                             || self.cancellation.is_cancelled() {
                             GuardianReviewOutcome::Error(GuardianReviewError::Cancelled)
-                        } else if Instant::now() >= deadline {
+                        } else if deadline.is_expired().await {
                             GuardianReviewOutcome::Error(GuardianReviewError::Timeout)
                         } else {
                             GuardianReviewOutcome::CachedApproval

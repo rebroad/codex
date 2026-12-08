@@ -1,6 +1,7 @@
 //! Applies one review's attempt budget, deadline and cancellation to host-owned sessions.
 //! Resubmissions are independent; this layer keeps no state between approval requests.
 
+use crate::GuardianReviewDeadline;
 use crate::GuardianReviewError;
 use crate::GuardianReviewOutcome;
 use codex_analytics::GuardianReviewAnalyticsResult;
@@ -14,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 pub struct GuardianReviewSessionLimits {
     pub max_attempts: i64,
-    pub deadline: Instant,
+    pub deadline: GuardianReviewDeadline,
 }
 
 /// Retries only recoverable review failures within one shared deadline.
@@ -29,7 +30,7 @@ pub async fn run_with_retry<Evidence, F, Attempt>(
     Option<Evidence>,
 )
 where
-    F: FnMut(Instant) -> Attempt,
+    F: FnMut(GuardianReviewDeadline) -> Attempt,
     Attempt: Future<
         Output = (
             GuardianReviewOutcome,
@@ -45,7 +46,7 @@ where
     assert!(max_attempts > 0, "guardian review must run at least once");
     let mut attempt_count = 1;
     loop {
-        let (outcome, mut analytics_result, evidence) = run_attempt(deadline).await;
+        let (outcome, mut analytics_result, evidence) = run_attempt(deadline.clone()).await;
         analytics_result.attempt_count = attempt_count;
         if attempt_count >= max_attempts || !should_retry_guardian_review(&outcome) {
             return (outcome, analytics_result, evidence);
@@ -61,7 +62,7 @@ where
             max_attempts,
             &outcome,
             retry_at,
-            deadline,
+            deadline.clone(),
             external_cancel,
         )
         .await
@@ -77,7 +78,7 @@ async fn wait_before_guardian_retry(
     max_attempts: i64,
     outcome: &GuardianReviewOutcome,
     retry_not_before: Option<Instant>,
-    deadline: Instant,
+    deadline: GuardianReviewDeadline,
     external_cancel: Option<&CancellationToken>,
 ) -> Option<GuardianReviewError> {
     let exponential_delay = 200.0 * 2.0_f64.powi(attempt_count.saturating_sub(1) as i32);
@@ -85,7 +86,8 @@ async fn wait_before_guardian_retry(
     let retry_delay = Duration::from_millis((exponential_delay * jitter) as u64);
     let now = Instant::now();
     let requested_retry_at = (now + retry_delay).max(retry_not_before.unwrap_or(now));
-    let retry_at = requested_retry_at.min(deadline);
+    let deadline_at = deadline.current().await;
+    let retry_at = requested_retry_at.min(deadline_at);
     let (failure_reason, error_info) = match outcome {
         GuardianReviewOutcome::Error(error) => (
             Some(error.failure_reason()),
@@ -107,13 +109,13 @@ async fn wait_before_guardian_retry(
         backoff_ms = retry_delay.as_millis() as u64,
         retry_not_before_ms = retry_not_before
             .map(|instant| instant.saturating_duration_since(now).as_millis() as u64),
-        remaining_budget_ms = deadline.saturating_duration_since(now).as_millis() as u64,
-        deadline_limited = requested_retry_at >= deadline,
+        remaining_budget_ms = deadline_at.saturating_duration_since(now).as_millis() as u64,
+        deadline_limited = requested_retry_at >= deadline_at,
         "Guardian review retry scheduled"
     );
     tokio::select! {
         _ = sleep_until(retry_at) => {
-            (Instant::now() >= deadline).then_some(GuardianReviewError::Timeout)
+            deadline.is_expired().await.then_some(GuardianReviewError::Timeout)
         }
         _ = async {
             if let Some(cancel_token) = external_cancel {

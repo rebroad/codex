@@ -14,9 +14,9 @@ use codex_analytics::GuardianReviewSessionKind;
 use codex_extension_api::ExtensionFuture;
 use tokio::sync::Mutex;
 use tokio::sync::Semaphore;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::GuardianReviewDeadline;
 use crate::GuardianReviewSessionOutcome;
 use crate::run_before_review_deadline;
 
@@ -55,7 +55,7 @@ pub trait ReviewerRequest: Send + Sync {
     fn requires_fresh_session(&self) -> bool {
         false
     }
-    fn deadline(&self) -> Instant;
+    fn deadline(&self) -> GuardianReviewDeadline;
     fn cancellation(&self) -> Option<&CancellationToken>;
     fn run(
         &self,
