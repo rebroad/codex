@@ -183,6 +183,15 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
             } else {
                 review.await
             };
+            if matches!(
+                &outcome,
+                GuardianReviewOutcome::Error(GuardianReviewError::Timeout)
+            ) {
+                tracing::warn!(
+                    timeout_ms = self.review_timeout.as_millis(),
+                    "Guardian review timed out after backend silence"
+                );
+            }
             let completed_at_ms = codex_analytics::now_unix_millis();
             let cached_approval = matches!(outcome, GuardianReviewOutcome::CachedApproval);
             let completed = report.complete(
