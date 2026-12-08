@@ -71,7 +71,8 @@ pub async fn wait_for_guardian_review(
     external_cancel: Option<&CancellationToken>,
     analytics_result: &mut GuardianReviewAnalyticsResult,
 ) -> ReviewTurnResult {
-    let timeout = deadline.clone().expired();
+    let timeout_deadline = deadline.clone();
+    let timeout = timeout_deadline.expired();
     tokio::pin!(timeout);
     let mut last_error: Option<ErrorEvent> = None;
 
