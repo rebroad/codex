@@ -102,7 +102,7 @@ impl<H: ReviewHost> SynchronousApprovalReviewer for ReviewRequest<'_, H> {
                 .ok();
             let (prepared, report) = match crate::run_before_review_deadline(
                 deadline.clone(),
-                Some(&self.cancellation),
+                None,
                 self.host.prepare(
                     self.approval_id,
                     reason,
