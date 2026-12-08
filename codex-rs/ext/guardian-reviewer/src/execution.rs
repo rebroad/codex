@@ -71,11 +71,13 @@ pub async fn wait_for_guardian_review(
     external_cancel: Option<&CancellationToken>,
     analytics_result: &mut GuardianReviewAnalyticsResult,
 ) -> ReviewTurnResult {
+    let timeout = deadline.clone().expired();
+    tokio::pin!(timeout);
     let mut last_error: Option<ErrorEvent> = None;
 
     loop {
         tokio::select! {
-            _ = deadline.clone().expired() => {
+            _ = &mut timeout => {
                 let disposition = if interrupt_and_drain_turn(runtime, expected_turn_id).await.is_ok() {
                     SessionDisposition::Reusable
                 } else {

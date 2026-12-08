@@ -202,7 +202,7 @@ async fn stale_authorization_does_not_extend_the_silence_deadline_without_backen
             deadline,
         },
         /*external_cancel*/ None,
-        |attempt_deadline| {
+        |_attempt_deadline| {
             attempts += 1;
             async move {
                 tokio::time::sleep(Duration::from_millis(/*millis*/ 15)).await;

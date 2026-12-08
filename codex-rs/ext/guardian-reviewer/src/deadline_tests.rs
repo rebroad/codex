@@ -4,7 +4,8 @@ use std::time::Duration;
 #[tokio::test]
 async fn backend_activity_resets_guardian_silence_deadline() {
     let deadline = GuardianReviewDeadline::new(Duration::from_millis(100));
-    let mut expiry = tokio::spawn(deadline.clone().expired());
+    let expiry_deadline = deadline.clone();
+    let mut expiry = tokio::spawn(async move { expiry_deadline.expired().await });
 
     tokio::time::sleep(Duration::from_millis(60)).await;
     deadline.record_backend_activity().await;
