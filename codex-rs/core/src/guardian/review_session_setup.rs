@@ -284,7 +284,7 @@ impl ReviewerRequest for PreparedReview {
             session,
             &self.params,
             kind,
-            self.params.deadline,
+            self.params.deadline.clone(),
         ))
         .await;
         let recovery_requested = self.recovery_requested.load(Ordering::Acquire);
