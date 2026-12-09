@@ -1,3 +1,4 @@
+/permissions "Full Access" -> never - i.e. "No access"!! Where did this confusion arise? Fix it
 Make "Viewed image" generate a unique filename each time.
 Make up-arrow when a messages is queued, unqueue the message so we can edit it.
 Title generation prompt still sends more tools to the model than are needed for this task.
