@@ -18,7 +18,7 @@ runs:
         cache-scope: bazel-release
 
     - name: Install Cargo for workspace metadata
-      uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582 # 1.95.0
+      uses: dtolnay/rust-toolchain@3cfd829add0beb9cf7406e52147d74ad3db19d01 # 1.96.0
 
     - name: Configure MSVC environment
       if: ${{ runner.os == 'Windows' }}
