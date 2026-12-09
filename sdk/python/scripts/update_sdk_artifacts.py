@@ -863,8 +863,14 @@ def generate_notification_registry(schema_dir: Path) -> None:
         "",
     ]
 
-    for class_name in class_names:
-        lines.append(f"from .v2_all import {class_name}")
+    lines.extend(
+        [
+            "from .v2_all import (",
+            *(f"    {class_name}," for class_name in class_names),
+            ")",
+            "",
+        ]
+    )
     lines.extend(
         [
             "",
