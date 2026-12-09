@@ -517,6 +517,19 @@ def test_generate_v2_all_uses_titles_for_generated_names() -> None:
     assert "ruff-format" in source
 
 
+def test_generator_preserves_legacy_image_generation_thread_item_name(tmp_path: Path) -> None:
+    script = _load_update_script_module()
+    generated = tmp_path / "v2_all.py"
+    generated.write_text("class ResultThreadItem(BaseModel):\n    pass\n")
+
+    script._add_legacy_image_generation_thread_item_alias(generated)
+
+    assert generated.read_text().endswith(
+        "class ResultThreadItem(BaseModel):\n    pass\n\n"
+        "ImageGenerationThreadItem = ResultThreadItem\n"
+    )
+
+
 def test_generated_chatgpt_account_email_is_required_nullable() -> None:
     from openai_codex.generated.v2_all import ChatgptAccount
 

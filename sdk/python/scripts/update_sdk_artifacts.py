@@ -591,6 +591,7 @@ def generate_v2_all(schema_dir: Path) -> None:
             cwd=sdk_root(),
         )
     _preserve_inline_image_class_names(out_path)
+    _add_legacy_image_generation_thread_item_alias(out_path)
     _require_nullable_field(out_path, "ChatgptAccount", r"email: str \| None")
     _require_nullable_field(
         out_path, "McpResourceReadTarget", r"link_id: Annotated\[\n(?:        .*\n)+    \]"
@@ -611,6 +612,8 @@ def _preserve_inline_image_class_names(out_path: Path) -> None:
         "ImageUrlFunctionCallOutputContentItem": "InputImageFunctionCallOutputContentItem",
     }
     for generated_name, stable_name in stable_names.items():
+        if source.count(f"class {stable_name}(") == 1:
+            continue
         if source.count(f"class {generated_name}(") != 1:
             raise RuntimeError(f"Generated SDK is missing a unique {generated_name} class")
         if re.search(rf"\b{re.escape(stable_name)}\b", source):
@@ -618,6 +621,21 @@ def _preserve_inline_image_class_names(out_path: Path) -> None:
         source = re.sub(rf"\b{re.escape(generated_name)}\b", stable_name, source)
 
     out_path.write_text(source)
+
+
+def _add_legacy_image_generation_thread_item_alias(out_path: Path) -> None:
+    """Keep the inline image-generation class import available after codegen splits it."""
+    source = out_path.read_text()
+    if re.search(r"\bImageGenerationThreadItem\b", source):
+        return
+    class_start = source.find("class ResultThreadItem(BaseModel):")
+    if class_start == -1:
+        raise RuntimeError("Generated SDK is missing ResultThreadItem")
+    class_end = source.find("\n\nclass ", class_start)
+    if class_end == -1:
+        class_end = len(source)
+    alias = "\n\nImageGenerationThreadItem = ResultThreadItem\n"
+    out_path.write_text(source[:class_end] + alias + source[class_end:])
 
 
 def _require_nullable_field(out_path: Path, class_name: str, field_pattern: str) -> None:
@@ -636,6 +654,10 @@ def _require_nullable_field(out_path: Path, class_name: str, field_pattern: str)
         source[class_start:class_end],
         flags=re.MULTILINE,
     )
+    if count == 0 and re.search(
+        rf"^    {field_pattern}$", source[class_start:class_end], re.MULTILINE
+    ):
+        return
     if count != 1:
         raise RuntimeError(f"Generated {class_name} field did not have the expected nullable shape")
     out_path.write_text(source[:class_start] + class_source + source[class_end:])
@@ -654,7 +676,7 @@ def _preserve_reasoning_effort_enum(out_path: Path) -> None:
     class_source = source[class_start:class_end]
     if "min_length=1" not in class_source:
         raise RuntimeError("Generated ReasoningEffort did not preserve the non-empty constraint")
-    open_enum = """class ReasoningEffort(str, Enum):
+    open_enum = """class ReasoningEffort(StrEnum):
     none = "none"
     minimal = "minimal"
     low = "low"
@@ -686,7 +708,7 @@ def _preserve_thread_source_enum(out_path: Path) -> None:
     if class_end == -1:
         class_end = len(source)
 
-    open_enum = """class ThreadSource(str, Enum):
+    open_enum = """class ThreadSource(StrEnum):
     user = "user"
     subagent = "subagent"
     memory_consolidation = "memory_consolidation"
@@ -706,7 +728,13 @@ def _preserve_thread_source_enum(out_path: Path) -> None:
 def _preserve_open_enum(out_path: Path, name: str, *, allow_empty: bool = False) -> None:
     """Keep generated enum constants while accepting values from newer runtimes."""
     source = out_path.read_text()
-    class_start = source.find(f"class {name}(Enum):")
+    enum_header = f"class {name}(Enum):"
+    str_enum_header = f"class {name}(StrEnum):"
+    class_start = source.find(enum_header)
+    header = enum_header
+    if class_start == -1:
+        class_start = source.find(str_enum_header)
+        header = str_enum_header
     if class_start == -1:
         raise RuntimeError(f"Generated SDK is missing {name}")
     class_end = source.find("\n\nclass ", class_start)
@@ -714,11 +742,7 @@ def _preserve_open_enum(out_path: Path, name: str, *, allow_empty: bool = False)
         class_end = len(source)
 
     class_source = source[class_start:class_end]
-    class_source = class_source.replace(
-        f"class {name}(Enum):",
-        f"class {name}(str, Enum):",
-        1,
-    ).rstrip()
+    class_source = class_source.replace(header, str_enum_header, 1).rstrip()
     invalid_value = "not isinstance(value, str)"
     if not allow_empty:
         invalid_value += " or not value"
