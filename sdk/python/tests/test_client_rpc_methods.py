@@ -58,6 +58,8 @@ def test_approval_review_paths_preserve_existing_wrappers(model, fields) -> None
         **fields,
         "cwd": "/workspace",
     }
+    if "justification" in model.model_fields:
+        expected["justification"] = None
     if "files" in expected:
         expected["files"] = ["/workspace/file"]
     assert action.model_dump(mode="json") == expected
@@ -338,8 +340,9 @@ def test_thread_resume_response_accepts_auto_review_reviewer() -> None:
                 "id": "thread-1",
                 "modelProvider": "openai",
                 "preview": "",
-                # The pinned runtime schema requires the session id on threads.
+                # The schema requires both session and project IDs on threads.
                 "sessionId": "session-1",
+                "projectId": None,
                 "source": "cli",
                 "status": {"type": "idle"},
                 "turns": [],
