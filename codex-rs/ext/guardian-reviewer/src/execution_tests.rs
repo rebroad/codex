@@ -1,8 +1,8 @@
 use super::*;
 use codex_protocol::items::AgentMessageContent;
 use codex_protocol::items::AgentMessageItem;
-use codex_protocol::items::MessagePhase;
 use codex_protocol::items::TurnItem;
+use codex_protocol::models::MessagePhase;
 use codex_protocol::protocol::ItemCompletedEvent;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
