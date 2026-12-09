@@ -24,6 +24,12 @@ pub use crate::runtime::NetworkProxyState;
 
 #[derive(Clone, Extension)]
 pub(crate) struct NetworkProxyStateRef(pub(crate) Arc<NetworkProxyState>);
+
+impl std::fmt::Debug for NetworkProxyStateRef {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("NetworkProxyStateRef")
+    }
+}
 #[cfg(test)]
 pub(crate) use crate::runtime::network_proxy_state_for_policy;
 

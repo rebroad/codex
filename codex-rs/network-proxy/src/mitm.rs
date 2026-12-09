@@ -65,6 +65,12 @@ pub struct MitmState {
 #[derive(Clone, rama_core::extensions::Extension)]
 pub(crate) struct MitmStateRef(pub(crate) Arc<MitmState>);
 
+impl std::fmt::Debug for MitmStateRef {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("MitmStateRef")
+    }
+}
+
 pub(crate) struct MitmUpstreamConfig {
     pub(crate) allow_upstream_proxy: bool,
     pub(crate) external_ca: Option<NetworkMitmCaConfig>,

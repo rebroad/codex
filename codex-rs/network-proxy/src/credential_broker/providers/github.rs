@@ -157,14 +157,20 @@ fn github_host_hint(env: &HashMap<String, String>) -> Option<String> {
         value.to_string()
     };
     let parsed = authority.parse::<rama_net::address::Authority>().ok()?;
-    let suffix = authority.strip_prefix(parsed.host())?;
+    let host = parsed.address.host.to_string();
+    let authority_host = if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]")
+    } else {
+        host.clone()
+    };
+    let suffix = authority.strip_prefix(&authority_host)?;
     if !suffix.is_empty() {
         suffix.strip_prefix(':')?.parse::<u16>().ok()?;
     }
-    let host = normalize_host(parsed.host());
+    let host = normalize_host(&host);
     let ip_literal = host.parse::<std::net::IpAddr>().is_ok()
         || crate::policy::unscoped_ip_literal(&host).is_some();
-    if !ip_literal && (parsed.host().starts_with('[') || url::Host::parse(&host).is_err()) {
+    if !ip_literal && (authority_host.starts_with('[') || url::Host::parse(&host).is_err()) {
         return None;
     }
     Some(host)

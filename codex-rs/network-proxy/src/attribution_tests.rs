@@ -2,7 +2,6 @@ use super::BindConnectionAttribution;
 use super::write_attribution_frame;
 use crate::config::NetworkProxyConfig;
 use crate::runtime::network_proxy_state_for_policy;
-use crate::state::NetworkProxyState;
 use pretty_assertions::assert_eq;
 use rama_core::Service;
 use rama_core::error::BoxError;

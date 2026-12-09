@@ -1,4 +1,3 @@
-use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
 use rama_core::extensions::ExtensionsRef;
 use rama_net::Protocol;
@@ -6,7 +5,6 @@ use rama_net::address::Host;
 use rama_net::address::HostWithOptPort;
 use rama_net::address::HostWithPort;
 use rama_net::forwarded::Forwarded;
-use rama_net::uri::Uri;
 use rama_tls_rustls::types::SecureTransport;
 use rama_tls_rustls::types::client::ClientHelloExtension;
 use std::io;
@@ -28,7 +26,7 @@ pub(crate) trait OpaqueErrorCompat {
 
 impl OpaqueErrorCompat for rama_core::error::extra::OpaqueError {
     fn from_display(value: impl std::fmt::Display) -> Self {
-        BoxError::from(std::io::Error::other(value.to_string())).into_opaque_error()
+        std::io::Error::other(value.to_string()).into_opaque_error()
     }
 }
 

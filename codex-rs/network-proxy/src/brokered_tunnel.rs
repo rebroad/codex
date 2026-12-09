@@ -186,7 +186,8 @@ pub(crate) async fn forward_http_request(
             .context("missing upstream HTTP upgrade")?;
         tokio::spawn(async move {
             let result = async {
-                let (mut downstream, mut upstream) = tokio::try_join!(downstream, upstream)?;
+                let (mut downstream, mut upstream) = tokio::try_join!(downstream, upstream)
+                    .map_err(|err| anyhow::anyhow!("{err}"))?;
                 tokio::io::copy_bidirectional(&mut downstream, &mut upstream).await?;
                 anyhow::Ok(())
             }

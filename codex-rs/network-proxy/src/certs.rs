@@ -4,6 +4,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine as _;
 use codex_utils_home_dir::find_codex_home;
+use rama_core::error::BoxErrorExt as _;
 use rama_tls_rustls::dep::rustls;
 use rama_tls_rustls::server::DynamicConfigProvider;
 use rama_tls_rustls::types::ApplicationProtocol;

@@ -290,9 +290,12 @@ pub(super) fn select_credentials<'a>(
         let Ok(raw_request) = destination.parse::<rama_net::uri::Uri>() else {
             return Vec::new();
         };
-        let raw_path = raw_request.path();
-        if raw_path != request.path()
-            || !crate::authorization_path::is_safe_for_authorization(raw_path)
+        let Some(raw_path) = raw_request.path() else {
+            return Vec::new();
+        };
+        let raw_path = raw_path.as_encoded_str();
+        if raw_path.as_ref() != request.path()
+            || !crate::authorization_path::is_safe_for_authorization(&raw_path)
         {
             return Vec::new();
         }

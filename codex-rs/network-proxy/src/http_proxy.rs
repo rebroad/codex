@@ -108,7 +108,7 @@ pub async fn run_http_proxy(
         // lifetime bound, which means it doesn't satisfy `anyhow::Context`'s `StdError` constraint.
         // Wrap it in Rama's `OpaqueError` so we can preserve the original error as a source and
         // still use `anyhow` for chaining.
-        .map_err(rama_core::error::extra::OpaqueError::from)
+        .map_err(|err| err.into_opaque_error())
         .map_err(anyhow::Error::from)
         .with_context(|| format!("bind HTTP proxy: {addr}"))?;
 
@@ -156,7 +156,7 @@ pub(crate) fn http_proxy_service(
     // forces every accepted socket through the HTTP version sniffing pre-read path before proxy
     // request parsing, which can stall some local clients on macOS before CONNECT/absolute-form
     // handling runs at all.
-    let http_service = HttpServer::http1().service(
+    let http_service = HttpServer::new_http1(Executor::default()).service(
         (
             UpgradeLayer::new(
                 Executor::default(),
@@ -525,11 +525,11 @@ where
     }
 
     let req = TcpRequest::new_with_extensions(authority.clone(), extensions)
-        .with_application_protocol(Some(Protocol::HTTPS));
+        .with_application_protocol(Protocol::HTTPS);
     let proxy_connector = HttpProxyConnector::optional(TargetCheckedTcpConnector::new(app_state));
     let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http();
     let connector = TlsConnectorLayer::tunnel(None)
-        .with_base_config(Some(tls_config))
+        .with_base_config(tls_config)
         .into_layer(proxy_connector);
     info!("CONNECT upstream dial started (target={authority})");
     let connect_started_at = Instant::now();
@@ -1560,7 +1560,7 @@ mod tests {
                 let request_uri: rama_net::uri::Uri = uri.parse().unwrap();
                 let host_header = request_uri
                     .authority()
-                    .map(|authority| authority.as_str().to_string())
+                    .map(|authority| authority.to_string())
                     .unwrap_or_else(|| format!("{host}:{port}"));
                 let mut req = Request::builder()
                     .method(if uri == "*" {

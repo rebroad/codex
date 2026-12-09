@@ -272,13 +272,22 @@ fn build_http_connector(
         .with_root_certificates(tls_root_store)
         .with_no_client_auth();
     let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http()
-        .modify_rustls_config(move |_| Ok(client_config));
+        .with_modify_rustls_config(move |_| Ok(client_config));
     let tls = TlsConnectorLayer::auto()
-        .with_base_config(Some(tls_config))
+        .with_base_config(tls_config)
         .into_layer(proxy);
     let tls = RequestVersionAdapter::new(tls).with_default_version(Version::HTTP_11);
-    let connector = HttpConnector::new(tls);
-    connector.boxed()
+    let connector = HttpConnector::new(tls, rama_core::rt::Executor::default());
+    service_fn(move |req| {
+        let connector = connector.clone();
+        async move {
+            connector
+                .serve(req)
+                .await
+                .map_err(|err| err.into_box_error())
+        }
+    })
+    .boxed()
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ use crate::NetworkProxy;
 use crate::NetworkProxyConfig;
 use crate::runtime::network_proxy_state_for_policy;
 use pretty_assertions::assert_eq;
+use rama_core::extensions::ExtensionsRef;
 use rama_http::Body;
 use rama_http::Request;
 use rama_http::StatusCode;

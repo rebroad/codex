@@ -3,8 +3,8 @@ use crate::runtime::HostBlockDecision;
 use crate::state::NetworkProxyState;
 use rama_core::Service;
 use rama_core::error::BoxError;
+use rama_core::error::BoxErrorExt as _;
 use rama_core::error::ErrorExt as _;
-use rama_core::extensions::ExtensionsRef;
 use rama_dns::client::DnsConnector;
 use rama_net::ConnectorTargetInputExt;
 use rama_net::TransportProtocolInputExt;
@@ -32,7 +32,7 @@ impl TargetCheckedTcpConnector {
 
 impl<Input> Service<Input> for TargetCheckedTcpConnector
 where
-    Input: ConnectorTargetInputExt + Send + 'static,
+    Input: ConnectorTargetInputExt + TransportProtocolInputExt + Send + 'static,
 {
     type Output = EstablishedClientConnection<TcpStream, Input>;
     type Error = BoxError;
@@ -110,6 +110,7 @@ pub(crate) fn is_non_public_target(host: &Host) -> bool {
             .as_str()
             .trim_end_matches('.')
             .eq_ignore_ascii_case("localhost"),
+        _ => false,
     }
 }
 
@@ -122,6 +123,7 @@ fn target_matches_non_public_addr(host: &Host, addr: std::net::IpAddr) -> bool {
                 .eq_ignore_ascii_case("localhost")
                 && addr.is_loopback()
         }
+        _ => false,
     }
 }
 
