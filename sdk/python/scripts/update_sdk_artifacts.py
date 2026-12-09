@@ -407,7 +407,9 @@ def _set_discriminator_titles(props: dict[str, Any], owner: str) -> None:
         prop["title"] = f"{owner}{_to_pascal_case(key)}"
 
 
-def _annotate_variant_list(variants: list[Any], base: str | None) -> None:
+def _annotate_variant_list(
+    variants: list[Any], base: str | None, *, strip_single_literal_titles: bool = False
+) -> None:
     seen = {
         variant["title"]
         for variant in variants
@@ -443,20 +445,22 @@ def _annotate_variant_list(variants: list[Any], base: str | None) -> None:
             if isinstance(props, dict):
                 _set_discriminator_titles(props, variant_name)
 
-        _annotate_schema(variant, base)
+        _annotate_schema(variant, base, strip_single_literal_titles=strip_single_literal_titles)
 
 
-def _annotate_schema(value: Any, base: str | None = None) -> None:
+def _annotate_schema(
+    value: Any, base: str | None = None, *, strip_single_literal_titles: bool = False
+) -> None:
     if isinstance(value, list):
         for item in value:
-            _annotate_schema(item, base)
+            _annotate_schema(item, base, strip_single_literal_titles=strip_single_literal_titles)
         return
 
     if not isinstance(value, dict):
         return
 
     enum_values = value.get("enum")
-    if isinstance(enum_values, list) and len(enum_values) == 1:
+    if strip_single_literal_titles and isinstance(enum_values, list) and len(enum_values) == 1:
         value.pop("title", None)
 
     owner = value.get("title")
@@ -469,26 +473,38 @@ def _annotate_schema(value: Any, base: str | None = None) -> None:
         # Walk nested unions recursively so every inline branch gets the same
         # title normalization treatment before we hand the bundle to Python
         # codegen.
-        _annotate_variant_list(one_of, base)
+        _annotate_variant_list(
+            one_of, base, strip_single_literal_titles=strip_single_literal_titles
+        )
 
     any_of = value.get("anyOf")
     if isinstance(any_of, list):
-        _annotate_variant_list(any_of, base)
+        _annotate_variant_list(
+            any_of, base, strip_single_literal_titles=strip_single_literal_titles
+        )
 
     definitions = value.get("definitions")
     if isinstance(definitions, dict):
         for name, schema in definitions.items():
-            _annotate_schema(schema, name if isinstance(name, str) else base)
+            _annotate_schema(
+                schema,
+                name if isinstance(name, str) else base,
+                strip_single_literal_titles=strip_single_literal_titles,
+            )
 
     defs = value.get("$defs")
     if isinstance(defs, dict):
         for name, schema in defs.items():
-            _annotate_schema(schema, name if isinstance(name, str) else base)
+            _annotate_schema(
+                schema,
+                name if isinstance(name, str) else base,
+                strip_single_literal_titles=strip_single_literal_titles,
+            )
 
     for key, child in value.items():
         if key in {"oneOf", "anyOf", "definitions", "$defs"}:
             continue
-        _annotate_schema(child, base)
+        _annotate_schema(child, base, strip_single_literal_titles=strip_single_literal_titles)
 
 
 def _make_chatgpt_account_email_nullable(schema: dict[str, Any]) -> None:
@@ -546,7 +562,7 @@ def _normalized_schema_bundle_text(schema_dir: Path) -> str:
                 _flatten_string_enum_one_of(definition)
     # Normalize the schema into something datamodel-code-generator can map to
     # stable class names instead of anonymous numbered helpers.
-    _annotate_schema(schema)
+    _annotate_schema(schema, strip_single_literal_titles=True)
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
 
 
