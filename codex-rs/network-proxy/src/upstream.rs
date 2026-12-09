@@ -273,7 +273,7 @@ fn build_http_connector(
         .with_root_certificates(tls_root_store)
         .with_no_client_auth();
     let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http()
-        .with_modify_rustls_config(move |_| Ok(client_config));
+        .with_modify_rustls_config(move |_| Ok(client_config.clone()));
     let tls = TlsConnectorLayer::auto()
         .with_base_config(tls_config)
         .into_layer(proxy);
