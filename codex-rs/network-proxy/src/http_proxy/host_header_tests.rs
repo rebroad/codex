@@ -151,7 +151,7 @@ async fn preserves_single_host_forwarding() {
 #[tokio::test]
 async fn rejects_duplicate_hosts_before_unix_socket_routing() {
     let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig::default()));
-    let mut request = Request::builder()
+    let request = Request::builder()
         .uri("/")
         .header("host", "allowed.test")
         .header("host", "denied.test")

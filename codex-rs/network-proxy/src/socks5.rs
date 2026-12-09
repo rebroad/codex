@@ -30,6 +30,7 @@ use anyhow::Context as _;
 use anyhow::Result;
 use rama_core::Service;
 use rama_core::error::BoxError;
+use rama_core::error::ErrorExt as _;
 use rama_core::extensions::Extensions;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::graceful::ShutdownGuard;
@@ -572,7 +573,7 @@ impl ExtensionsRef for Socks5TcpConnection {
 async fn proxy_socks5_tcp(
     request: BridgeIo<TcpStream, Socks5TcpConnection>,
 ) -> Result<(), BoxError> {
-    let BridgeIo(mut source, target) = request;
+    let BridgeIo(source, target) = request;
     match target {
         Socks5TcpConnection::Direct(target) => IoForwardService::default()
             .serve(BridgeIo(source, target))
@@ -902,7 +903,7 @@ mod tests {
             mode: NetworkMode::Full,
             ..NetworkProxyConfig::default()
         });
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
         request
             .extensions()
@@ -949,7 +950,7 @@ mod tests {
         };
         settings.set_allowed_domains(vec!["example.com".to_string()]);
         let state = state_for_settings(settings);
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
         request
             .extensions()
@@ -976,7 +977,7 @@ mod tests {
         };
         settings.set_allowed_domains(vec!["example.com".to_string()]);
         let state = state_for_settings(settings);
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("example.com:80").expect("valid authority"));
         request
             .extensions()
@@ -1029,7 +1030,7 @@ mod tests {
         let state = state_for_settings(settings);
         let mut env = HashMap::from([("OPENAI_API_KEY".to_string(), "sk-real".to_string())]);
         state.virtualize_child_credentials(&mut env);
-        let mut request = TcpRequest::new(
+        let request = TcpRequest::new(
             HostWithPort::try_from("api.openai.com:8443").expect("valid authority"),
         );
         request
@@ -1060,7 +1061,7 @@ mod tests {
         };
         settings.set_allowed_domains(vec!["example.com".to_string()]);
         let state = state_for_settings(settings);
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
         request
             .extensions()
@@ -1100,7 +1101,7 @@ mod tests {
         };
         settings.set_allowed_domains(vec!["api.github.com".to_string()]);
         let state = state_for_settings(settings);
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("api.github.com:443").expect("valid authority"));
         request
             .extensions()
@@ -1137,7 +1138,7 @@ mod tests {
         };
         settings.set_allowed_domains(vec!["api.github.com".to_string()]);
         let state = state_for_settings(settings);
-        let mut request =
+        let request =
             TcpRequest::new(HostWithPort::try_from("api.github.com:80").expect("valid authority"));
         request
             .extensions()

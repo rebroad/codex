@@ -11,6 +11,7 @@ use rama_core::error::ErrorExt as _;
 use rama_core::error::extra::OpaqueError;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::service::BoxService;
+use rama_core::service::service_fn;
 use rama_http::Body;
 use rama_http::Request;
 use rama_http::Response;
@@ -189,7 +190,7 @@ impl Service<Request<Body>> for UpstreamClient {
     type Output = Response;
     type Error = OpaqueError;
 
-    async fn serve(&self, mut req: Request<Body>) -> Result<Self::Output, Self::Error> {
+    async fn serve(&self, req: Request<Body>) -> Result<Self::Output, Self::Error> {
         let request_context = RequestContext::try_from_request(&req).ok();
         let authority = request_context
             .as_ref()
@@ -215,7 +216,7 @@ impl Service<Request<Body>> for UpstreamClient {
 
         let connect_started_at = Instant::now();
         let EstablishedClientConnection {
-            input: mut req,
+            input: req,
             conn: http_connection,
         } = match self.connector.serve(req).await {
             Ok(connection) => {

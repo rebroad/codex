@@ -164,23 +164,21 @@ pub(crate) fn http_proxy_service(
                 service_fn({
                     let policy_decider = policy_decider.clone();
                     let environment_id = environment_id.clone();
-                    move |req| async move {
-                        match http_connect_accept(
-                            policy_decider.clone(),
-                            environment_id.clone(),
-                            req,
-                        )
-                        .await
-                        {
-                            Ok((response, request)) => {
-                                let extensions = request.extensions().clone();
-                                Ok(UpgradeResponse {
-                                    response,
-                                    request,
-                                    extensions,
-                                })
+                    move |req| {
+                        let policy_decider = policy_decider.clone();
+                        let environment_id = environment_id.clone();
+                        async move {
+                            match http_connect_accept(policy_decider, environment_id, req).await {
+                                Ok((response, request)) => {
+                                    let extensions = request.extensions().clone();
+                                    Ok(UpgradeResponse {
+                                        response,
+                                        request,
+                                        extensions,
+                                    })
+                                }
+                                Err(response) => Err(response),
                             }
-                            Err(response) => Err(response),
                         }
                     }
                 }),
@@ -201,7 +199,7 @@ pub(crate) fn http_proxy_service(
 async fn http_connect_accept(
     policy_decider: Option<Arc<dyn NetworkPolicyDecider>>,
     environment_id: Option<String>,
-    mut req: Request,
+    req: Request,
 ) -> Result<(Response, Request), Response> {
     if req.headers().get_all(header::HOST).iter().nth(1).is_some() {
         return Err(text_response(
@@ -519,7 +517,7 @@ where
         ),
     }
 
-    let mut extensions = upgraded.extensions().clone();
+    let extensions = upgraded.extensions().clone();
     if let Some(proxy) = proxy {
         extensions.insert(proxy);
     }
@@ -1330,7 +1328,7 @@ mod tests {
         let state = Arc::new(network_proxy_state_for_policy(policy));
         state.set_network_mode(NetworkMode::Limited).await.unwrap();
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://example.com:443")
             .header("host", "example.com:443")
@@ -1362,7 +1360,7 @@ mod tests {
         };
         let state = Arc::new(network_proxy_state_for_policy(policy));
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://example.com:443")
             .header("host", "example.com:443")
@@ -1392,7 +1390,7 @@ mod tests {
             }
         });
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://example.com:443")
             .header("host", "example.com:443")
@@ -1427,7 +1425,7 @@ mod tests {
         let mut env = HashMap::from([("GH_TOKEN".to_string(), "ghp-real".to_string())]);
         state.virtualize_child_credentials(&mut env);
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://github.com:22")
             .header("host", "github.com:22")
@@ -1465,7 +1463,7 @@ mod tests {
             let mut env = HashMap::from([("GH_TOKEN".to_string(), real_token.to_string())]);
             state.virtualize_child_credentials(&mut env);
             let dummy = env.get("GH_TOKEN").expect("dummy GitHub token");
-            let mut req = Request::builder()
+            let req = Request::builder()
                 .uri("http://api.github.com/")
                 .header(header::AUTHORIZATION, format!("Bearer {dummy}"))
                 .body(Body::empty())
@@ -1562,7 +1560,7 @@ mod tests {
                     .authority()
                     .map(|authority| authority.to_string())
                     .unwrap_or_else(|| format!("{host}:{port}"));
-                let mut req = Request::builder()
+                let req = Request::builder()
                     .method(if uri == "*" {
                         Method::OPTIONS
                     } else {
@@ -1617,7 +1615,7 @@ mod tests {
         state.virtualize_child_credentials(&mut env);
 
         for scheme in ["http", "https"] {
-            let mut req = Request::builder()
+            let req = Request::builder()
                 .method(Method::GET)
                 .uri(format!("{scheme}://github.com/repos/openai/codex/issues"))
                 .header(header::HOST, "github.com")
@@ -1669,7 +1667,7 @@ mod tests {
         policy.set_allowed_domains(vec!["api.github.com".to_string()]);
         let state = Arc::new(network_proxy_state_for_policy(policy));
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://api.github.com:8443")
             .header("host", "api.github.com:8443")
@@ -1868,7 +1866,7 @@ mod tests {
             .await
             .expect("network mode should update");
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::POST)
             .uri("http://example.com")
             .header("x-unix-socket", "/tmp/test.sock")
@@ -1893,7 +1891,7 @@ mod tests {
     async fn http_plain_proxy_rejects_unix_socket_when_not_allowlisted() {
         let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig::default()));
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::GET)
             .uri("http://example.com")
             .header("x-unix-socket", "/tmp/test.sock")
@@ -1927,7 +1925,7 @@ mod tests {
             network
         }));
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::GET)
             .uri("http://example.com")
             .header("x-unix-socket", "/tmp/test.sock")
@@ -1953,7 +1951,7 @@ mod tests {
         };
         let state = Arc::new(network_proxy_state_for_policy(policy));
 
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::CONNECT)
             .uri("https://api.openai.com:443")
             .header("host", "api.openai.com:443")
@@ -1993,7 +1991,7 @@ mod tests {
             state.set_proxy_private_ips_via_upstream(/*enabled*/ true);
             let state = Arc::new(state);
             for method in [Method::GET, Method::CONNECT] {
-                let mut req = Request::builder()
+                let req = Request::builder()
                     .method(method.clone())
                     .uri("http://100.68.58.50:80/api/items")
                     .header("host", "100.68.58.50:80")
@@ -2025,7 +2023,7 @@ mod tests {
     #[tokio::test]
     async fn http_plain_proxy_rejects_absolute_uri_host_header_mismatch() {
         let state = Arc::new(network_proxy_state_for_policy(NetworkProxyConfig::default()));
-        let mut req = Request::builder()
+        let req = Request::builder()
             .method(Method::GET)
             .uri("http://raw.githubusercontent.com/rebroad/codex/main/README.md")
             .header(header::HOST, "api.github.com")
