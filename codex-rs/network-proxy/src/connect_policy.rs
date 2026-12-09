@@ -1,13 +1,12 @@
 use crate::policy::is_non_public_ip;
 use crate::runtime::HostBlockDecision;
 use crate::state::NetworkProxyState;
-#[cfg(target_os = "macos")]
-use crate::system_dns::SystemDnsResolver;
 use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
 use rama_core::error::OpaqueError;
 use rama_core::extensions::ExtensionsMut;
+use rama_dns::client::DnsConnector;
 use rama_net::address::Host;
 use rama_net::address::HostWithPort;
 use rama_net::address::ProxyAddress;
@@ -40,9 +39,7 @@ where
     type Error = BoxError;
 
     async fn serve(&self, input: Input) -> Result<Self::Output, Self::Error> {
-        let connector = TcpConnector::new();
-        #[cfg(target_os = "macos")]
-        let connector = connector.with_dns(SystemDnsResolver);
+        let connector = DnsConnector::new(TcpConnector::new());
 
         if input.extensions().get::<ProxyAddress>().is_some() {
             return connector.serve(input).await;
