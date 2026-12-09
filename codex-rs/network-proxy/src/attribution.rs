@@ -1,6 +1,7 @@
 use crate::state::NetworkProxyState;
 use rama_core::Service;
 use rama_core::error::BoxError;
+use rama_core::extensions::ExtensionsRef;
 use rama_tcp::TcpStream;
 use std::io;
 use std::io::Write;

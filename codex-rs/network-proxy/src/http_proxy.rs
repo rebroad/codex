@@ -1,7 +1,6 @@
 use crate::attribution::BindConnectionAttribution;
 use crate::config::NetworkMode;
 use crate::connect_policy::TargetCheckedTcpConnector;
-use crate::connection_lifecycle::CancelOnShutdown;
 use crate::mitm;
 use crate::mitm_hook::HookEvaluation;
 use crate::network_policy::BlockDecisionAuditEventArgs;
@@ -61,16 +60,15 @@ use rama_http::StatusCode;
 use rama_http::header;
 use rama_http::headers::HeaderMapExt;
 use rama_http::headers::Host;
+use rama_http::io::upgrade::Upgraded;
 use rama_http::layer::remove_header::RemoveResponseHeaderLayer;
+use rama_http::layer::upgrade::UpgradeLayer;
 use rama_http::matcher::MethodMatcher;
 use rama_http_backend::client::proxy::layer::HttpProxyConnector;
 use rama_http_backend::server::HttpServer;
-use rama_http_backend::server::layer::upgrade::UpgradeLayer;
-use rama_http_backend::server::layer::upgrade::Upgraded;
 use rama_net::Protocol;
 use rama_net::client::ConnectorService;
 use rama_net::client::EstablishedClientConnection;
-use rama_net::client::Request as TcpRequest;
 use rama_net::stream::SocketInfo;
 use rama_tcp::TcpStream;
 use rama_tcp::server::TcpListener;
@@ -141,7 +139,7 @@ async fn run_http_proxy_with_listener(
     listener
         .serve_graceful(
             guard,
-            CancelOnShutdown::new(http_proxy_service(state, policy_decider, environment_id)),
+            http_proxy_service(state, policy_decider, environment_id),
         )
         .await;
     Ok(())
@@ -169,7 +167,7 @@ pub(crate) fn http_proxy_service(
                         http_connect_accept(policy_decider.clone(), environment_id.clone(), req)
                     }
                 }),
-                CancelOnShutdown::new(service_fn(http_connect_proxy)),
+                service_fn(http_connect_proxy),
             ),
             RemoveResponseHeaderLayer::hop_by_hop(),
         )
@@ -530,7 +528,8 @@ where
                 "CONNECT upstream dial failed (target={authority}, elapsed_ms={})",
                 connect_started_at.elapsed().as_millis()
             );
-            return Err(OpaqueError::from_boxed(err)
+            return Err(err
+                .into_opaque_error()
                 .with_context(|| format!("establish CONNECT tunnel to {authority}")));
         }
     };
@@ -552,7 +551,7 @@ where
                 "CONNECT tunnel forwarding failed (target={authority}, elapsed_ms={})",
                 forward_started_at.elapsed().as_millis()
             );
-            OpaqueError::from_boxed(err.into())
+            err.into_opaque_error()
                 .with_context(|| format!("forward CONNECT tunnel to {authority}"))
         })
 }
@@ -1027,12 +1026,7 @@ async fn forward_request_credential_destinations(
     let authority = context.host_with_port();
     let scheme = req.uri().scheme_str().unwrap_or("http");
     // Server-wide OPTIONS may use root-scoped credentials without changing its wire target.
-    let request_path = req
-        .uri()
-        .path_and_query()
-        .map(rama_http::uri::PathAndQuery::as_str)
-        .filter(|path| *path != "*")
-        .unwrap_or("/");
+    let request_path = uri_path_and_query(req.uri());
     let mut destinations = vec![format!("{scheme}://{authority}{request_path}")];
     if app_state.plaintext_credential_injection_enabled().await? {
         destinations.push(normalize_host(&authority.host.to_string()));
@@ -1046,11 +1040,7 @@ async fn proxy_via_unix_socket(req: Request, socket_path: &str) -> Result<Respon
         let client = UpstreamClient::unix_socket(socket_path);
 
         let (mut parts, body) = req.into_parts();
-        let path = parts
-            .uri
-            .path_and_query()
-            .map(rama_http::uri::PathAndQuery::as_str)
-            .unwrap_or("/");
+        let path = uri_path_and_query(&parts.uri);
         parts.uri = path
             .parse()
             .with_context(|| format!("invalid unix socket request path: {path}"))?;
@@ -1065,6 +1055,16 @@ async fn proxy_via_unix_socket(req: Request, socket_path: &str) -> Result<Respon
         let _ = req;
         let _ = socket_path;
         Err(anyhow::anyhow!("unix sockets not supported"))
+    }
+}
+
+fn uri_path_and_query(uri: &rama_net::uri::Uri) -> String {
+    let path = uri.path_or_root();
+    let query = uri.query_or_empty();
+    if query.is_empty() {
+        path.into_owned()
+    } else {
+        format!("{path}?{query}")
     }
 }
 

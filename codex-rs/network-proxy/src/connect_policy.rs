@@ -5,12 +5,13 @@ use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
 use rama_core::error::extra::OpaqueError;
+use rama_core::extensions::ExtensionsRef;
 use rama_dns::client::DnsConnector;
+use rama_net::ConnectorTargetInputExt;
 use rama_net::address::Host;
 use rama_net::address::HostWithPort;
 use rama_net::address::ProxyAddress;
 use rama_net::client::EstablishedClientConnection;
-use rama_net::transport::TryRefIntoTransportContext;
 use rama_tcp::TcpStream;
 use rama_tcp::client::TcpStreamConnector;
 use rama_tcp::client::service::TcpConnector;
@@ -31,8 +32,7 @@ impl TargetCheckedTcpConnector {
 
 impl<Input> Service<Input> for TargetCheckedTcpConnector
 where
-    Input: TryRefIntoTransportContext + Send + ExtensionsRef + 'static,
-    Input::Error: Into<BoxError> + Send + Sync + 'static,
+    Input: ConnectorTargetInputExt + Send + 'static,
 {
     type Output = EstablishedClientConnection<TcpStream, Input>;
     type Error = BoxError;
@@ -45,9 +45,7 @@ where
         }
 
         let target = input
-            .try_ref_into_transport_ctx()
-            .map_err(|err| OpaqueError::from_boxed(err.into()).context("read network target"))?
-            .host_with_port()
+            .connector_target()
             .ok_or_else(|| OpaqueError::from_display("network target is missing a port"))?;
 
         connector
@@ -89,7 +87,7 @@ impl TargetCheckedStreamConnector {
     async fn allows_non_public_target(&self, addr: SocketAddr) -> Result<bool, BoxError> {
         if self.state.allow_local_binding().await.map_err(|err| {
             let err: BoxError = err.into();
-            OpaqueError::from_boxed(err)
+            err.into_opaque_error()
                 .context("read network proxy config")
                 .into_boxed()
         })? {
@@ -106,7 +104,7 @@ impl TargetCheckedStreamConnector {
             .map(|decision| decision == HostBlockDecision::Allowed)
             .map_err(|err| {
                 let err: BoxError = err.into();
-                OpaqueError::from_boxed(err)
+                err.into_opaque_error()
                     .context("evaluate network proxy target")
                     .into_boxed()
             })

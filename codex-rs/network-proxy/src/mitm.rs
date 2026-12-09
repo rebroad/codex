@@ -25,7 +25,6 @@ use rama_core::bytes::Bytes;
 use rama_core::error::BoxError;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::futures::stream::Stream as FuturesStream;
-use rama_core::rt::Executor;
 use rama_core::service::service_fn;
 use rama_http::Body;
 use rama_http::BodyDataStream;
@@ -38,7 +37,7 @@ use rama_http::header::HOST;
 use rama_http::layer::remove_header::RemoveRequestHeaderLayer;
 use rama_http::layer::remove_header::RemoveResponseHeaderLayer;
 use rama_http_backend::server::HttpServer;
-use rama_net::Protocol;
+use rama_net::Protocol as Scheme;
 use rama_net::client::ConnectorTarget as ProxyTarget;
 use rama_net::stream::SocketInfo;
 use rama_net::uri::Uri;
@@ -206,13 +205,7 @@ where
         upstream,
     });
 
-    let executor = stream
-        .extensions()
-        .get_ref::<Executor>()
-        .cloned()
-        .unwrap_or_default();
-
-    let http_service = HttpServer::auto(executor).service(
+    let http_service = HttpServer::auto(rama_core::rt::Executor::default()).service(
         (
             (request_ctx.policy.scheme == Scheme::HTTPS)
                 .then(RemoveResponseHeaderLayer::hop_by_hop),
@@ -275,7 +268,7 @@ async fn forward_request(req: Request, request_ctx: &MitmRequestContext) -> Resu
     parts.uri = Uri::builder()
         .scheme(request_ctx.policy.scheme.clone())
         .authority(authority.as_str())
-        .path_and_query(path.as_str())
+        .path(path.as_str())
         .build()?;
     request_ctx
         .policy

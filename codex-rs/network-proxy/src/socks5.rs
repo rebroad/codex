@@ -1,7 +1,6 @@
 use crate::attribution::BindConnectionAttribution;
 use crate::config::NetworkMode;
 use crate::connect_policy::TargetCheckedTcpConnector;
-use crate::connection_lifecycle::CancelOnShutdown;
 use crate::mitm;
 use crate::network_policy::BlockDecisionAuditEventArgs;
 use crate::network_policy::NetworkDecision;
@@ -14,6 +13,9 @@ use crate::network_policy::NetworkProtocol;
 use crate::network_policy::emit_block_decision_audit_event;
 use crate::network_policy::evaluate_host_policy;
 use crate::policy::normalize_host;
+use crate::rama_compat::IoForwardService;
+use crate::rama_compat::ProxyTarget;
+use crate::rama_compat::TcpRequest;
 use crate::reasons::REASON_METHOD_NOT_ALLOWED;
 use crate::reasons::REASON_MITM_REQUIRED;
 use crate::reasons::REASON_PROXY_DISABLED;
@@ -34,10 +36,7 @@ use rama_core::io::BridgeIo;
 use rama_core::service::BoxService;
 use rama_core::service::service_fn;
 use rama_net::address::HostWithPort;
-use rama_net::client::ConnectorTarget as ProxyTarget;
 use rama_net::client::EstablishedClientConnection;
-use rama_net::client::Request as TcpRequest;
-use rama_net::proxy::IoForwardService;
 use rama_net::stream::Socket;
 use rama_net::stream::SocketInfo;
 use rama_socks5::Socks5Acceptor;
@@ -139,12 +138,7 @@ async fn run_socks5_with_listener(
     listener
         .serve_graceful(
             guard,
-            CancelOnShutdown::new(socks5_proxy_service(
-                state,
-                policy_decider,
-                environment_id,
-                enable_socks5_udp,
-            )),
+            socks5_proxy_service(state, policy_decider, environment_id, enable_socks5_udp),
         )
         .await;
     Ok(())
@@ -546,20 +540,20 @@ impl AsyncWrite for Socks5TcpConnection {
 }
 
 impl Socket for Socks5TcpConnection {
-    fn local_addr(&self) -> io::Result<SocketAddr> {
+    fn local_addr(&self) -> io::Result<rama_net::address::SocketAddress> {
         match self {
-            Self::Direct(stream) => stream.local_addr(),
+            Self::Direct(stream) => stream.local_addr().map(Into::into),
             Self::Mitm { .. } | Self::DetectProtocol { .. } => {
-                Ok(SocketAddr::from(([0, 0, 0, 0], 0)))
+                Ok(rama_net::address::SocketAddress::default_ipv4(0))
             }
         }
     }
 
-    fn peer_addr(&self) -> io::Result<SocketAddr> {
+    fn peer_addr(&self) -> io::Result<rama_net::address::SocketAddress> {
         match self {
-            Self::Direct(stream) => stream.peer_addr(),
+            Self::Direct(stream) => stream.peer_addr().map(Into::into),
             Self::Mitm { .. } | Self::DetectProtocol { .. } => {
-                Ok(SocketAddr::from(([0, 0, 0, 0], 0)))
+                Ok(rama_net::address::SocketAddress::default_ipv4(0))
             }
         }
     }
@@ -575,12 +569,12 @@ impl ExtensionsRef for Socks5TcpConnection {
 }
 
 async fn proxy_socks5_tcp(
-    request: ProxyRequest<TcpStream, Socks5TcpConnection>,
+    request: BridgeIo<TcpStream, Socks5TcpConnection>,
 ) -> Result<(), BoxError> {
-    let ProxyRequest { mut source, target } = request;
+    let BridgeIo(mut source, target) = request;
     match target {
-        Socks5TcpConnection::Direct(target) => StreamForwardService::default()
-            .serve(ProxyRequest { source, target })
+        Socks5TcpConnection::Direct(target) => IoForwardService::default()
+            .serve(BridgeIo(source, target))
             .await
             .map_err(Into::into),
         Socks5TcpConnection::Mitm {
@@ -636,11 +630,8 @@ async fn proxy_socks5_tcp(
                         "SOCKS opaque upstream dial established (target={target}, elapsed_ms={})",
                         connect_started_at.elapsed().as_millis()
                     );
-                    StreamForwardService::default()
-                        .serve(ProxyRequest {
-                            source,
-                            target: upstream,
-                        })
+                    IoForwardService::default()
+                        .serve(BridgeIo(source, upstream))
                         .await
                         .map_err(Into::into)
                 }
