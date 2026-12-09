@@ -4,20 +4,16 @@
 from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 from typing import Annotated, Any, Literal
-from enum import Enum
+from enum import StrEnum
 
 
 class CodexAppServerProtocolV2(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
 class AbsolutePathBuf(RootModel[str]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         str,
         Field(
@@ -30,20 +26,20 @@ class ApiKeyAccount(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["apiKey"], Field(title="ApiKeyAccountType")]
+    type: Literal["apiKey"]
 
 
 class AmazonBedrockAccount(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["amazonBedrock"], Field(title="AmazonBedrockAccountType")]
+    type: Literal["amazonBedrock"]
     uses_codex_managed_credentials: Annotated[
         bool | None, Field(alias="usesCodexManagedCredentials")
     ] = False
 
 
-class AccountRoutingOverride(Enum):
+class AccountRoutingOverride(StrEnum):
     no_constraint = "NO_CONSTRAINT"
     us = "us"
     us_cr = "us_cr"
@@ -86,17 +82,17 @@ class ActivePermissionProfile(BaseModel):
     ]
 
 
-class AddCreditsNudgeCreditType(Enum):
+class AddCreditsNudgeCreditType(StrEnum):
     credits = "credits"
     usage_limit = "usage_limit"
 
 
-class AddCreditsNudgeEmailStatus(Enum):
+class AddCreditsNudgeEmailStatus(StrEnum):
     sent = "sent"
     cooldown_active = "cooldown_active"
 
 
-class AdditionalContextKind(Enum):
+class AdditionalContextKind(StrEnum):
     untrusted = "untrusted"
     application = "application"
 
@@ -109,9 +105,6 @@ class AdditionalNetworkPermissions(BaseModel):
 
 
 class AgentMessageDelivery(RootModel[Literal["async"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["async"]
 
 
@@ -130,7 +123,7 @@ class InputTextAgentMessageInputContent(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[Literal["input_text"], Field(title="InputTextAgentMessageInputContentType")]
+    type: Literal["input_text"]
 
 
 class EncryptedContentAgentMessageInputContent(BaseModel):
@@ -138,28 +131,20 @@ class EncryptedContentAgentMessageInputContent(BaseModel):
         populate_by_name=True,
     )
     encrypted_content: str
-    type: Annotated[
-        Literal["encrypted_content"], Field(title="EncryptedContentAgentMessageInputContentType")
-    ]
+    type: Literal["encrypted_content"]
 
 
 class AgentMessageInputContent(
     RootModel[InputTextAgentMessageInputContent | EncryptedContentAgentMessageInputContent]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: InputTextAgentMessageInputContent | EncryptedContentAgentMessageInputContent
 
 
 class AgentPath(RootModel[str]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str
 
 
-class AllowDenyRequirement(Enum):
+class AllowDenyRequirement(StrEnum):
     allow = "allow"
     deny = "deny"
 
@@ -185,7 +170,6 @@ class AppBranding(BaseModel):
 
 
 class AppLinksConfig(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -218,12 +202,12 @@ class AppSummary(BaseModel):
     name: str
 
 
-class AppTemplateUnavailableReason(Enum):
+class AppTemplateUnavailableReason(StrEnum):
     not_configured_for_workspace = "NOT_CONFIGURED_FOR_WORKSPACE"
     no_active_workspace = "NO_ACTIVE_WORKSPACE"
 
 
-class AppToolApproval(Enum):
+class AppToolApproval(StrEnum):
     auto = "auto"
     prompt = "prompt"
     writes = "writes"
@@ -251,13 +235,12 @@ class AppToolSummary(BaseModel):
 
 
 class AppToolsConfig(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class ApprovalsReviewer(Enum):
+class ApprovalsReviewer(StrEnum):
     user = "user"
     auto_review = "auto_review"
     guardian_subagent = "guardian_subagent"
@@ -348,7 +331,7 @@ class AppsReadParams(BaseModel):
     ] = None
 
 
-class AskForApprovalValue(Enum):
+class AskForApprovalValue(StrEnum):
     untrusted = "untrusted"
     on_request = "on-request"
     never = "never"
@@ -374,9 +357,6 @@ class GranularAskForApproval(BaseModel):
 
 
 class AskForApproval(RootModel[AskForApprovalValue | GranularAskForApproval]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: AskForApprovalValue | GranularAskForApproval
 
 
@@ -389,7 +369,7 @@ class AsyncUserInputQuestion(BaseModel):
     title: str
 
 
-class AuthMode(Enum):
+class AuthMode(StrEnum):
     apikey = "apikey"
     chatgpt = "chatgpt"
     chatgpt_auth_tokens = "chatgptAuthTokens"
@@ -410,15 +390,12 @@ class AuthRecoveryNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class AutoCompactTokenLimitScope(Enum):
+class AutoCompactTokenLimitScope(StrEnum):
     total = "total"
     body_after_prefix = "body_after_prefix"
 
 
 class AutoReviewDecisionSource(RootModel[Literal["agent"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         Literal["agent"],
         Field(
@@ -435,7 +412,7 @@ class AutoReviewRequirements(BaseModel):
     required_on_models: Annotated[list[str] | None, Field(alias="requiredOnModels")] = None
 
 
-class BrowserUseAccessApprovalLifetime(Enum):
+class BrowserUseAccessApprovalLifetime(StrEnum):
     turn = "turn"
     thread = "thread"
 
@@ -480,7 +457,7 @@ class CancelLoginAccountParams(BaseModel):
     login_id: Annotated[str, Field(alias="loginId")]
 
 
-class CancelLoginAccountStatus(Enum):
+class CancelLoginAccountStatus(StrEnum):
     canceled = "canceled"
     not_found = "notFound"
 
@@ -493,20 +470,17 @@ class EnvironmentCapabilityRootLocation(BaseModel):
     path: Annotated[
         str, Field(description="Absolute path for the root in the selected environment.")
     ]
-    type: Annotated[Literal["environment"], Field(title="EnvironmentCapabilityRootLocationType")]
+    type: Literal["environment"]
 
 
 class CapabilityRootLocation(RootModel[EnvironmentCapabilityRootLocation]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         EnvironmentCapabilityRootLocation,
         Field(description="Location used to resolve a selected capability root."),
     ]
 
 
-class CliAuthCredentialsStoreMode(Enum):
+class CliAuthCredentialsStoreMode(StrEnum):
     file = "file"
     keyring = "keyring"
     auto = "auto"
@@ -522,7 +496,7 @@ class ClientInfo(BaseModel):
     version: str
 
 
-class CodexErrorInfoValue(str, Enum):
+class CodexErrorInfoValue(StrEnum):
     context_window_exceeded = "contextWindowExceeded"
     session_budget_exceeded = "sessionBudgetExceeded"
     usage_limit_exceeded = "usageLimitExceeded"
@@ -615,13 +589,13 @@ class ResponseTooManyFailedAttemptsCodexErrorInfo(BaseModel):
     ]
 
 
-class CodexResponseHandoffMode(Enum):
+class CodexResponseHandoffMode(StrEnum):
     thinking = "thinking"
     commentary = "commentary"
     bem_tags = "bemTags"
 
 
-class CollabAgentStatus(Enum):
+class CollabAgentStatus(StrEnum):
     pending_init = "pendingInit"
     running = "running"
     interrupted = "interrupted"
@@ -631,7 +605,7 @@ class CollabAgentStatus(Enum):
     not_found = "notFound"
 
 
-class CollabAgentTool(Enum):
+class CollabAgentTool(StrEnum):
     spawn_agent = "spawnAgent"
     send_input = "sendInput"
     resume_agent = "resumeAgent"
@@ -643,7 +617,7 @@ class CollabAgentTool(Enum):
     list_agents = "listAgents"
 
 
-class CollabAgentToolCallStatus(Enum):
+class CollabAgentToolCallStatus(StrEnum):
     in_progress = "inProgress"
     completed = "completed"
     failed = "failed"
@@ -656,7 +630,7 @@ class ListFilesCommandAction(BaseModel):
     )
     command: str
     path: str | None = None
-    type: Annotated[Literal["listFiles"], Field(title="ListFilesCommandActionType")]
+    type: Literal["listFiles"]
 
 
 class SearchCommandAction(BaseModel):
@@ -666,7 +640,7 @@ class SearchCommandAction(BaseModel):
     command: str
     path: str | None = None
     query: str | None = None
-    type: Annotated[Literal["search"], Field(title="SearchCommandActionType")]
+    type: Literal["search"]
 
 
 class UnknownCommandAction(BaseModel):
@@ -674,16 +648,15 @@ class UnknownCommandAction(BaseModel):
         populate_by_name=True,
     )
     command: str
-    type: Annotated[Literal["unknown"], Field(title="UnknownCommandActionType")]
+    type: Literal["unknown"]
 
 
-class CommandExecOutputStream(Enum):
+class CommandExecOutputStream(StrEnum):
     stdout = "stdout"
     stderr = "stderr"
 
 
 class CommandExecResizeResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -730,7 +703,6 @@ class CommandExecTerminateParams(BaseModel):
 
 
 class CommandExecTerminateResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -760,7 +732,6 @@ class CommandExecWriteParams(BaseModel):
 
 
 class CommandExecWriteResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -776,14 +747,14 @@ class CommandExecutionOutputDeltaNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class CommandExecutionSource(Enum):
+class CommandExecutionSource(StrEnum):
     agent = "agent"
     user_shell = "userShell"
     unified_exec_startup = "unifiedExecStartup"
     unified_exec_interaction = "unifiedExecInteraction"
 
 
-class CommandExecutionStatus(Enum):
+class CommandExecutionStatus(StrEnum):
     in_progress = "inProgress"
     completed = "completed"
     failed = "failed"
@@ -846,9 +817,7 @@ class PackagedDefaultsConfigLayerSource(BaseModel):
     file: Annotated[
         AbsolutePathBuf, Field(description="Path to the packaged default configuration file.")
     ]
-    type: Annotated[
-        Literal["packagedDefaults"], Field(title="PackagedDefaultsConfigLayerSourceType")
-    ]
+    type: Literal["packagedDefaults"]
 
 
 class MdmConfigLayerSource(BaseModel):
@@ -857,7 +826,7 @@ class MdmConfigLayerSource(BaseModel):
     )
     domain: str
     key: str
-    type: Annotated[Literal["mdm"], Field(title="MdmConfigLayerSourceType")]
+    type: Literal["mdm"]
 
 
 class SystemConfigLayerSource(BaseModel):
@@ -870,7 +839,7 @@ class SystemConfigLayerSource(BaseModel):
             description="This is the path to the system config.toml file, though it is not guaranteed to exist."
         ),
     ]
-    type: Annotated[Literal["system"], Field(title="SystemConfigLayerSourceType")]
+    type: Literal["system"]
 
 
 class EnterpriseManagedConfigLayerSource(BaseModel):
@@ -884,9 +853,7 @@ class EnterpriseManagedConfigLayerSource(BaseModel):
             description="Admin-facing name for the delivered layer. This is surfaced in diagnostics so users know which cloud layer needs administrator attention."
         ),
     ]
-    type: Annotated[
-        Literal["enterpriseManaged"], Field(title="EnterpriseManagedConfigLayerSourceType")
-    ]
+    type: Literal["enterpriseManaged"]
 
 
 class UserConfigLayerSource(BaseModel):
@@ -905,7 +872,7 @@ class UserConfigLayerSource(BaseModel):
             description="Name of the selected profile-v2 config layered on top of the base user config, when this layer represents one."
         ),
     ] = None
-    type: Annotated[Literal["user"], Field(title="UserConfigLayerSourceType")]
+    type: Literal["user"]
 
 
 class ProjectConfigLayerSource(BaseModel):
@@ -913,14 +880,14 @@ class ProjectConfigLayerSource(BaseModel):
         populate_by_name=True,
     )
     dot_codex_folder: Annotated[AbsolutePathBuf, Field(alias="dotCodexFolder")]
-    type: Annotated[Literal["project"], Field(title="ProjectConfigLayerSourceType")]
+    type: Literal["project"]
 
 
 class SessionFlagsConfigLayerSource(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["sessionFlags"], Field(title="SessionFlagsConfigLayerSourceType")]
+    type: Literal["sessionFlags"]
 
 
 class LegacyManagedConfigTomlFromFileConfigLayerSource(BaseModel):
@@ -928,20 +895,14 @@ class LegacyManagedConfigTomlFromFileConfigLayerSource(BaseModel):
         populate_by_name=True,
     )
     file: AbsolutePathBuf
-    type: Annotated[
-        Literal["legacyManagedConfigTomlFromFile"],
-        Field(title="LegacyManagedConfigTomlFromFileConfigLayerSourceType"),
-    ]
+    type: Literal["legacyManagedConfigTomlFromFile"]
 
 
 class LegacyManagedConfigTomlFromMdmConfigLayerSource(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["legacyManagedConfigTomlFromMdm"],
-        Field(title="LegacyManagedConfigTomlFromMdmConfigLayerSourceType"),
-    ]
+    type: Literal["legacyManagedConfigTomlFromMdm"]
 
 
 class ConfigLayerSource(
@@ -957,9 +918,6 @@ class ConfigLayerSource(
         | LegacyManagedConfigTomlFromMdmConfigLayerSource
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         PackagedDefaultsConfigLayerSource
         | MdmConfigLayerSource
@@ -986,6 +944,18 @@ class ConfigReadParams(BaseModel):
     include_layers: Annotated[bool | None, Field(alias="includeLayers")] = None
 
 
+class ConfigReloadParams(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+
+
+class ConfigReloadResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+
+
 class CommandConfiguredHookHandler(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -1003,7 +973,7 @@ class CommandConfiguredHookHandler(BaseModel):
     command_windows: Annotated[str | None, Field(alias="commandWindows")] = None
     status_message: Annotated[str | None, Field(alias="statusMessage")] = None
     timeout_sec: Annotated[int | None, Field(alias="timeoutSec", ge=0)] = None
-    type: Annotated[Literal["command"], Field(title="CommandConfiguredHookHandlerType")]
+    type: Literal["command"]
 
 
 class McpToolConfiguredHookHandler(BaseModel):
@@ -1015,21 +985,21 @@ class McpToolConfiguredHookHandler(BaseModel):
     status_message: Annotated[str | None, Field(alias="statusMessage")] = None
     timeout_sec: Annotated[int | None, Field(alias="timeoutSec", ge=0)] = None
     tool: str
-    type: Annotated[Literal["mcp_tool"], Field(title="McpToolConfiguredHookHandlerType")]
+    type: Literal["mcp_tool"]
 
 
 class PromptConfiguredHookHandler(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["prompt"], Field(title="PromptConfiguredHookHandlerType")]
+    type: Literal["prompt"]
 
 
 class AgentConfiguredHookHandler(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["agent"], Field(title="AgentConfiguredHookHandlerType")]
+    type: Literal["agent"]
 
 
 class ConfiguredHookHandler(
@@ -1040,9 +1010,6 @@ class ConfiguredHookHandler(
         | AgentConfiguredHookHandler
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         CommandConfiguredHookHandler
         | McpToolConfiguredHookHandler
@@ -1074,7 +1041,7 @@ class ConnectorMetadata(BaseModel):
     tool_summaries: Annotated[list[AppToolSummary] | None, Field(alias="toolSummaries")] = None
 
 
-class ConsumeAccountRateLimitResetCreditOutcome(Enum):
+class ConsumeAccountRateLimitResetCreditOutcome(StrEnum):
     reset = "reset"
     nothing_to_reset = "nothingToReset"
     no_credit = "noCredit"
@@ -1113,7 +1080,7 @@ class InputTextContentItem(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[Literal["input_text"], Field(title="InputTextContentItemType")]
+    type: Literal["input_text"]
 
 
 class InputAudioContentItem(BaseModel):
@@ -1121,17 +1088,17 @@ class InputAudioContentItem(BaseModel):
         populate_by_name=True,
     )
     audio_url: str
-    type: Annotated[Literal["input_audio"], Field(title="InputAudioContentItemType")]
+    type: Literal["input_audio"]
 
 
 class OutputTextContentItem(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    annotations: list | None = None
-    logprobs: list | None = None
+    annotations: list[Any] | None = None
+    logprobs: list[Any] | None = None
     text: str
-    type: Annotated[Literal["output_text"], Field(title="OutputTextContentItemType")]
+    type: Literal["output_text"]
 
 
 class ContextCompactedNotification(BaseModel):
@@ -1142,7 +1109,7 @@ class ContextCompactedNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class ConversationTextRole(Enum):
+class ConversationTextRole(StrEnum):
     user = "user"
     developer = "developer"
     assistant = "assistant"
@@ -1157,7 +1124,7 @@ class CreditsSnapshot(BaseModel):
     unlimited: bool
 
 
-class CyberAccessProgram(Enum):
+class CyberAccessProgram(StrEnum):
     standard = "standard"
     daybreak_blue = "daybreakBlue"
     daybreak_red = "daybreakRed"
@@ -1175,9 +1142,6 @@ class DeprecationNoticeNotification(BaseModel):
 
 
 class DesktopOnboardingEntrypoint(RootModel[Literal["life_sciences"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["life_sciences"]
 
 
@@ -1186,9 +1150,7 @@ class InputTextDynamicToolCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[
-        Literal["inputText"], Field(title="InputTextDynamicToolCallOutputContentItemType")
-    ]
+    type: Literal["inputText"]
 
 
 class InputImageDynamicToolCallOutputContentItem(BaseModel):
@@ -1196,9 +1158,7 @@ class InputImageDynamicToolCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     image_url: Annotated[str, Field(alias="imageUrl")]
-    type: Annotated[
-        Literal["inputImage"], Field(title="InputImageDynamicToolCallOutputContentItemType")
-    ]
+    type: Literal["inputImage"]
 
 
 class InputAudioDynamicToolCallOutputContentItem(BaseModel):
@@ -1206,9 +1166,7 @@ class InputAudioDynamicToolCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     audio_url: Annotated[str, Field(alias="audioUrl")]
-    type: Annotated[
-        Literal["inputAudio"], Field(title="InputAudioDynamicToolCallOutputContentItemType")
-    ]
+    type: Literal["inputAudio"]
 
 
 class DynamicToolCallOutputContentItem(
@@ -1218,9 +1176,6 @@ class DynamicToolCallOutputContentItem(
         | InputAudioDynamicToolCallOutputContentItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         InputTextDynamicToolCallOutputContentItem
         | InputImageDynamicToolCallOutputContentItem
@@ -1228,7 +1183,7 @@ class DynamicToolCallOutputContentItem(
     )
 
 
-class DynamicToolCallStatus(Enum):
+class DynamicToolCallStatus(StrEnum):
     in_progress = "inProgress"
     completed = "completed"
     failed = "failed"
@@ -1242,13 +1197,10 @@ class FunctionDynamicToolNamespaceTool(BaseModel):
     description: str
     input_schema: Annotated[Any, Field(alias="inputSchema")]
     name: str
-    type: Annotated[Literal["function"], Field(title="FunctionDynamicToolNamespaceToolType")]
+    type: Literal["function"]
 
 
 class DynamicToolNamespaceTool(RootModel[FunctionDynamicToolNamespaceTool]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: FunctionDynamicToolNamespaceTool
 
 
@@ -1260,7 +1212,7 @@ class FunctionDynamicToolSpec(BaseModel):
     description: str
     input_schema: Annotated[Any, Field(alias="inputSchema")]
     name: str
-    type: Annotated[Literal["function"], Field(title="FunctionDynamicToolSpecType")]
+    type: Literal["function"]
 
 
 class NamespaceDynamicToolSpec(BaseModel):
@@ -1270,13 +1222,10 @@ class NamespaceDynamicToolSpec(BaseModel):
     description: str
     name: str
     tools: list[DynamicToolNamespaceTool]
-    type: Annotated[Literal["namespace"], Field(title="NamespaceDynamicToolSpecType")]
+    type: Literal["namespace"]
 
 
 class DynamicToolSpec(RootModel[FunctionDynamicToolSpec | NamespaceDynamicToolSpec]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: FunctionDynamicToolSpec | NamespaceDynamicToolSpec
 
 
@@ -1339,7 +1288,7 @@ class ExperimentalFeatureListParams(BaseModel):
     ] = None
 
 
-class ExperimentalFeatureStage(Enum):
+class ExperimentalFeatureStage(StrEnum):
     beta = "beta"
     under_development = "underDevelopment"
     stable = "stable"
@@ -1407,7 +1356,7 @@ class ExternalAgentConfigImportResponse(BaseModel):
     import_id: Annotated[str, Field(alias="importId")]
 
 
-class ExternalAgentConfigMigrationItemType(Enum):
+class ExternalAgentConfigMigrationItemType(StrEnum):
     agents_md = "AGENTS_MD"
     config = "CONFIG"
     skills = "SKILLS"
@@ -1420,15 +1369,12 @@ class ExternalAgentConfigMigrationItemType(Enum):
     sessions = "SESSIONS"
 
 
-class ExternalAgentDetectedConnectorSource(Enum):
+class ExternalAgentDetectedConnectorSource(StrEnum):
     remote_mcp_servers_config = "remoteMcpServersConfig"
     session_tool_use = "sessionToolUse"
 
 
 class ExternalAgentImportedConnectorSource(RootModel[Literal["remoteMcpServersConfig"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["remoteMcpServersConfig"]
 
 
@@ -1465,6 +1411,13 @@ class FeedbackUploadResponse(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
+class FileChangeOrigin(RootModel[Literal["command_observation"]]):
+    root: Annotated[
+        Literal["command_observation"],
+        Field(description="Describes how Codex obtained a file-change diff."),
+    ]
+
+
 class FileChangeOutputDeltaNotification(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -1475,7 +1428,7 @@ class FileChangeOutputDeltaNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class FileSystemAccessMode(Enum):
+class FileSystemAccessMode(StrEnum):
     read = "read"
     write = "write"
     deny = "deny"
@@ -1486,7 +1439,7 @@ class GlobPatternFileSystemPath(BaseModel):
         populate_by_name=True,
     )
     pattern: str
-    type: Annotated[Literal["glob_pattern"], Field(title="GlobPatternFileSystemPathType")]
+    type: Literal["glob_pattern"]
 
 
 class RootFileSystemSpecialPath(BaseModel):
@@ -1518,9 +1471,6 @@ class SlashTmpFileSystemSpecialPath(BaseModel):
 
 
 class ForcedChatgptWorkspaceIds(RootModel[str | list[str]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         str | list[str],
         Field(
@@ -1529,7 +1479,7 @@ class ForcedChatgptWorkspaceIds(RootModel[str | list[str]]):
     ]
 
 
-class ForcedLoginMethod(Enum):
+class ForcedLoginMethod(StrEnum):
     chatgpt = "chatgpt"
     api = "api"
 
@@ -1566,7 +1516,6 @@ class FsCopyParams(BaseModel):
 
 
 class FsCopyResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -1584,7 +1533,6 @@ class FsCreateDirectoryParams(BaseModel):
 
 
 class FsCreateDirectoryResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -1694,7 +1642,6 @@ class FsRemoveParams(BaseModel):
 
 
 class FsRemoveResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -1711,7 +1658,6 @@ class FsUnwatchParams(BaseModel):
 
 
 class FsUnwatchResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -1751,7 +1697,6 @@ class FsWriteFileParams(BaseModel):
 
 
 class FsWriteFileResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -1762,9 +1707,7 @@ class InputTextFunctionCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[
-        Literal["input_text"], Field(title="InputTextFunctionCallOutputContentItemType")
-    ]
+    type: Literal["input_text"]
 
 
 class InputAudioFunctionCallOutputContentItem(BaseModel):
@@ -1772,9 +1715,7 @@ class InputAudioFunctionCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     audio_url: str
-    type: Annotated[
-        Literal["input_audio"], Field(title="InputAudioFunctionCallOutputContentItemType")
-    ]
+    type: Literal["input_audio"]
 
 
 class EncryptedContentFunctionCallOutputContentItem(BaseModel):
@@ -1782,13 +1723,10 @@ class EncryptedContentFunctionCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     encrypted_content: str
-    type: Annotated[
-        Literal["encrypted_content"],
-        Field(title="EncryptedContentFunctionCallOutputContentItemType"),
-    ]
+    type: Literal["encrypted_content"]
 
 
-class FuzzyFileSearchMatchType(Enum):
+class FuzzyFileSearchMatchType(StrEnum):
     file = "file"
     directory = "directory"
 
@@ -1803,9 +1741,6 @@ class FuzzyFileSearchParams(BaseModel):
 
 
 class Indice(RootModel[int]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[int, Field(ge=0)]
 
 
@@ -1838,20 +1773,18 @@ class FuzzyFileSearchSessionUpdatedNotification(BaseModel):
 
 
 class GatewayOAuthCancelResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
 class GatewayOAuthLoginResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class GatewayOAuthStatus(Enum):
+class GatewayOAuthStatus(StrEnum):
     not_ready = "notReady"
     started = "started"
     succeeded = "succeeded"
@@ -1919,9 +1852,7 @@ class ApplyPatchGuardianApprovalReviewAction(BaseModel):
     )
     cwd: AbsolutePathBuf
     files: list[AbsolutePathBuf]
-    type: Annotated[
-        Literal["applyPatch"], Field(title="ApplyPatchGuardianApprovalReviewActionType")
-    ]
+    type: Literal["applyPatch"]
 
 
 class McpToolCallGuardianApprovalReviewAction(BaseModel):
@@ -1933,12 +1864,10 @@ class McpToolCallGuardianApprovalReviewAction(BaseModel):
     server: str
     tool_name: Annotated[str, Field(alias="toolName")]
     tool_title: Annotated[str | None, Field(alias="toolTitle")] = None
-    type: Annotated[
-        Literal["mcpToolCall"], Field(title="McpToolCallGuardianApprovalReviewActionType")
-    ]
+    type: Literal["mcpToolCall"]
 
 
-class GuardianApprovalReviewStatus(Enum):
+class GuardianApprovalReviewStatus(StrEnum):
     in_progress = "inProgress"
     approved = "approved"
     denied = "denied"
@@ -1946,19 +1875,19 @@ class GuardianApprovalReviewStatus(Enum):
     aborted = "aborted"
 
 
-class GuardianCommandSource(Enum):
+class GuardianCommandSource(StrEnum):
     shell = "shell"
     unified_exec = "unifiedExec"
 
 
-class GuardianRiskLevel(Enum):
+class GuardianRiskLevel(StrEnum):
     low = "low"
     medium = "medium"
     high = "high"
     critical = "critical"
 
 
-class GuardianUserAuthorization(Enum):
+class GuardianUserAuthorization(StrEnum):
     unknown = "unknown"
     low = "low"
     medium = "medium"
@@ -1983,7 +1912,7 @@ class HookErrorInfo(BaseModel):
     path: str
 
 
-class HookEventName(Enum):
+class HookEventName(StrEnum):
     pre_tool_use = "preToolUse"
     permission_request = "permissionRequest"
     post_tool_use = "postToolUse"
@@ -1998,12 +1927,12 @@ class HookEventName(Enum):
     interrupt = "interrupt"
 
 
-class HookExecutionMode(Enum):
+class HookExecutionMode(StrEnum):
     sync = "sync"
     async_ = "async"
 
 
-class HookHandlerType(Enum):
+class HookHandlerType(StrEnum):
     command = "command"
     mcp_tool = "mcpTool"
     prompt = "prompt"
@@ -2017,7 +1946,7 @@ class HookMigration(BaseModel):
     name: str
 
 
-class HookOutputEntryKind(Enum):
+class HookOutputEntryKind(StrEnum):
     warning = "warning"
     stop = "stop"
     feedback = "feedback"
@@ -2033,7 +1962,7 @@ class HookPromptFragment(BaseModel):
     text: str
 
 
-class HookRunStatus(Enum):
+class HookRunStatus(StrEnum):
     running = "running"
     completed = "completed"
     failed = "failed"
@@ -2041,12 +1970,12 @@ class HookRunStatus(Enum):
     stopped = "stopped"
 
 
-class HookScope(Enum):
+class HookScope(StrEnum):
     thread = "thread"
     turn = "turn"
 
 
-class HookSource(Enum):
+class HookSource(StrEnum):
     system = "system"
     user = "user"
     project = "project"
@@ -2060,7 +1989,7 @@ class HookSource(Enum):
     unknown = "unknown"
 
 
-class HookTrustStatus(Enum):
+class HookTrustStatus(StrEnum):
     managed = "managed"
     untrusted = "untrusted"
     trusted = "trusted"
@@ -2077,7 +2006,7 @@ class HooksListParams(BaseModel):
     ] = None
 
 
-class ImageDetail(Enum):
+class ImageDetail(StrEnum):
     auto = "auto"
     low = "low"
     high = "high"
@@ -2090,15 +2019,10 @@ class UsageLimitExceededImageGenerationFailure(BaseModel):
     )
     limit_id: Annotated[str, Field(alias="limitId")]
     resets_at: Annotated[int | None, Field(alias="resetsAt")] = None
-    type: Annotated[
-        Literal["usageLimitExceeded"], Field(title="UsageLimitExceededImageGenerationFailureType")
-    ]
+    type: Literal["usageLimitExceeded"]
 
 
 class ImageGenerationFailure(RootModel[UsageLimitExceededImageGenerationFailure]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: UsageLimitExceededImageGenerationFailure
 
 
@@ -2164,7 +2088,7 @@ class InitializeParams(BaseModel):
     client_info: Annotated[ClientInfo, Field(alias="clientInfo")]
 
 
-class InputModality(Enum):
+class InputModality(StrEnum):
     text = "text"
     image = "image"
     audio = "audio"
@@ -2204,9 +2128,6 @@ class InternalChatMessageMetadataPassthrough(BaseModel):
 
 
 class LegacyAppPathString(RootModel[str]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str
 
 
@@ -2217,19 +2138,16 @@ class ExecLocalShellAction(BaseModel):
     command: list[str]
     env: dict[str, Any] | None = None
     timeout_ms: Annotated[int | None, Field(ge=0)] = None
-    type: Annotated[Literal["exec"], Field(title="ExecLocalShellActionType")]
+    type: Literal["exec"]
     user: str | None = None
     working_directory: str | None = None
 
 
 class LocalShellAction(RootModel[ExecLocalShellAction]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ExecLocalShellAction
 
 
-class LocalShellStatus(Enum):
+class LocalShellStatus(StrEnum):
     completed = "completed"
     in_progress = "in_progress"
     incomplete = "incomplete"
@@ -2240,16 +2158,14 @@ class ApiKeyLoginAccountParams(BaseModel):
         populate_by_name=True,
     )
     api_key: Annotated[str, Field(alias="apiKey")]
-    type: Annotated[Literal["apiKey"], Field(title="ApiKeyv2::LoginAccountParamsType")]
+    type: Literal["apiKey"]
 
 
 class ChatgptDeviceCodeLoginAccountParams(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["chatgptDeviceCode"], Field(title="ChatgptDeviceCodev2::LoginAccountParamsType")
-    ]
+    type: Literal["chatgptDeviceCode"]
 
 
 class ChatgptAuthTokensLoginAccountParams(BaseModel):
@@ -2277,9 +2193,7 @@ class ChatgptAuthTokensLoginAccountParams(BaseModel):
             description="Optional plan type supplied by the client.\n\nWhen `null`, Codex attempts to derive the plan type from access-token claims. If unavailable, the plan defaults to `unknown`.",
         ),
     ] = None
-    type: Annotated[
-        Literal["chatgptAuthTokens"], Field(title="ChatgptAuthTokensv2::LoginAccountParamsType")
-    ]
+    type: Literal["chatgptAuthTokens"]
 
 
 class AmazonBedrockLoginAccountParams(BaseModel):
@@ -2288,9 +2202,7 @@ class AmazonBedrockLoginAccountParams(BaseModel):
     )
     api_key: Annotated[str, Field(alias="apiKey")]
     region: str
-    type: Annotated[
-        Literal["amazonBedrock"], Field(title="AmazonBedrockv2::LoginAccountParamsType")
-    ]
+    type: Literal["amazonBedrock"]
 
 
 class AmazonBedrockAccessKeysLoginAccountParams(BaseModel):
@@ -2301,17 +2213,14 @@ class AmazonBedrockAccessKeysLoginAccountParams(BaseModel):
     region: str
     secret_access_key: Annotated[str, Field(alias="secretAccessKey")]
     session_token: Annotated[str | None, Field(alias="sessionToken")] = None
-    type: Annotated[
-        Literal["amazonBedrockAccessKeys"],
-        Field(title="AmazonBedrockAccessKeysv2::LoginAccountParamsType"),
-    ]
+    type: Literal["amazonBedrockAccessKeys"]
 
 
 class ApiKeyLoginAccountResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["apiKey"], Field(title="ApiKeyv2::LoginAccountResponseType")]
+    type: Literal["apiKey"]
 
 
 class ChatgptLoginAccountResponse(BaseModel):
@@ -2326,7 +2235,7 @@ class ChatgptLoginAccountResponse(BaseModel):
         ),
     ]
     login_id: Annotated[str, Field(alias="loginId")]
-    type: Annotated[Literal["chatgpt"], Field(title="Chatgptv2::LoginAccountResponseType")]
+    type: Literal["chatgpt"]
 
 
 class ChatgptDeviceCodeLoginAccountResponse(BaseModel):
@@ -2334,9 +2243,7 @@ class ChatgptDeviceCodeLoginAccountResponse(BaseModel):
         populate_by_name=True,
     )
     login_id: Annotated[str, Field(alias="loginId")]
-    type: Annotated[
-        Literal["chatgptDeviceCode"], Field(title="ChatgptDeviceCodev2::LoginAccountResponseType")
-    ]
+    type: Literal["chatgptDeviceCode"]
     user_code: Annotated[
         str,
         Field(alias="userCode", description="One-time code the user must enter after signing in."),
@@ -2354,18 +2261,14 @@ class ChatgptAuthTokensLoginAccountResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["chatgptAuthTokens"], Field(title="ChatgptAuthTokensv2::LoginAccountResponseType")
-    ]
+    type: Literal["chatgptAuthTokens"]
 
 
 class AmazonBedrockLoginAccountResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["amazonBedrock"], Field(title="AmazonBedrockv2::LoginAccountResponseType")
-    ]
+    type: Literal["amazonBedrock"]
 
 
 class LoginAccountResponse(
@@ -2377,9 +2280,6 @@ class LoginAccountResponse(
         | AmazonBedrockLoginAccountResponse
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ApiKeyLoginAccountResponse
         | ChatgptLoginAccountResponse
@@ -2390,13 +2290,12 @@ class LoginAccountResponse(
     ]
 
 
-class LoginAppBrand(Enum):
+class LoginAppBrand(StrEnum):
     codex = "codex"
     chatgpt = "chatgpt"
 
 
 class LogoutAccountResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -2406,7 +2305,9 @@ class ManagedHooksRequirements(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    interrupt: Annotated[list[ConfiguredHookMatcherGroup] | None, Field(alias="Interrupt")] = []
+    interrupt: Annotated[
+        list[ConfiguredHookMatcherGroup] | None, Field(alias="Interrupt", validate_default=True)
+    ] = []
     permission_request: Annotated[
         list[ConfiguredHookMatcherGroup], Field(alias="PermissionRequest")
     ]
@@ -2414,7 +2315,9 @@ class ManagedHooksRequirements(BaseModel):
     post_tool_use: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="PostToolUse")]
     pre_compact: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="PreCompact")]
     pre_tool_use: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="PreToolUse")]
-    session_end: Annotated[list[ConfiguredHookMatcherGroup] | None, Field(alias="SessionEnd")] = []
+    session_end: Annotated[
+        list[ConfiguredHookMatcherGroup] | None, Field(alias="SessionEnd", validate_default=True)
+    ] = []
     session_start: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="SessionStart")]
     stop: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="Stop")]
     subagent_start: Annotated[list[ConfiguredHookMatcherGroup], Field(alias="SubagentStart")]
@@ -2496,7 +2399,7 @@ class MarketplaceUpgradeResponse(BaseModel):
     upgraded_roots: Annotated[list[AbsolutePathBuf], Field(alias="upgradedRoots")]
 
 
-class McpAppDisplayMode(Enum):
+class McpAppDisplayMode(StrEnum):
     inline = "inline"
     fullscreen = "fullscreen"
 
@@ -2511,7 +2414,7 @@ class McpAppUi(BaseModel):
     resource_uri: Annotated[str, Field(alias="resourceUri")]
 
 
-class McpAuthStatus(Enum):
+class McpAuthStatus(StrEnum):
     unknown = "unknown"
     unsupported = "unsupported"
     not_logged_in = "notLoggedIn"
@@ -2533,7 +2436,7 @@ class McpResourceReadTarget(BaseModel):
     ]
 
 
-class McpServerConnectionStatus(Enum):
+class McpServerConnectionStatus(StrEnum):
     not_started = "notStarted"
     starting = "starting"
     connected = "connected"
@@ -2564,7 +2467,7 @@ class McpServerInfo(BaseModel):
         populate_by_name=True,
     )
     description: str | None = None
-    icons: list | None = None
+    icons: list[Any] | None = None
     name: str
     title: str | None = None
     version: str
@@ -2578,7 +2481,7 @@ class McpServerMigration(BaseModel):
     name: str
 
 
-class McpServerOauthClientRegistration(Enum):
+class McpServerOauthClientRegistration(StrEnum):
     auto = "auto"
     cimd = "cimd"
     dcr = "dcr"
@@ -2633,27 +2536,23 @@ class McpServerOauthLoginResponse(BaseModel):
 
 
 class McpServerRefreshResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
 class McpServerStartupFailureReason(RootModel[Literal["reauthenticationRequired"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["reauthenticationRequired"]
 
 
-class McpServerStartupState(Enum):
+class McpServerStartupState(StrEnum):
     starting = "starting"
     ready = "ready"
     failed = "failed"
     cancelled = "cancelled"
 
 
-class McpServerStatusDetail(Enum):
+class McpServerStatusDetail(StrEnum):
     full = "full"
     tools_and_auth_only = "toolsAndAuthOnly"
 
@@ -2687,7 +2586,7 @@ class McpServerToolCallResponse(BaseModel):
         populate_by_name=True,
     )
     field_meta: Annotated[Any | None, Field(alias="_meta")] = None
-    content: list
+    content: list[Any]
     is_error: Annotated[bool | None, Field(alias="isError")] = None
     structured_content: Annotated[Any | None, Field(alias="structuredContent")] = None
 
@@ -2725,11 +2624,11 @@ class McpToolCallResult(BaseModel):
         populate_by_name=True,
     )
     field_meta: Annotated[Any | None, Field(alias="_meta")] = None
-    content: list
+    content: list[Any]
     structured_content: Annotated[Any | None, Field(alias="structuredContent")] = None
 
 
-class McpToolCallStatus(Enum):
+class McpToolCallStatus(StrEnum):
     in_progress = "inProgress"
     completed = "completed"
     failed = "failed"
@@ -2745,12 +2644,12 @@ class MemoryCitationEntry(BaseModel):
     path: str
 
 
-class MergeStrategy(Enum):
+class MergeStrategy(StrEnum):
     replace = "replace"
     upsert = "upsert"
 
 
-class MessagePhase(Enum):
+class MessagePhase(StrEnum):
     commentary = "commentary"
     partial_answer = "partial_answer"
     final_answer = "final_answer"
@@ -2763,7 +2662,7 @@ class MisalignmentSteer(BaseModel):
     message: str
 
 
-class ModeKind(Enum):
+class ModeKind(StrEnum):
     plan = "plan"
     default = "default"
 
@@ -2803,7 +2702,6 @@ class ModelListParams(BaseModel):
 
 
 class ModelProviderCapabilitiesReadParams(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -2818,9 +2716,6 @@ class ModelProviderCapabilitiesReadResponse(BaseModel):
 
 
 class ModelRerouteReason(RootModel[Literal["highRiskCyberActivity"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["highRiskCyberActivity"]
 
 
@@ -2875,9 +2770,6 @@ class ModelUpgradeInfo(BaseModel):
 
 
 class ModelVerification(RootModel[Literal["trustedAccessForCyber"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["trustedAccessForCyber"]
 
 
@@ -2890,7 +2782,7 @@ class ModelVerificationNotification(BaseModel):
     verifications: list[ModelVerification]
 
 
-class MultiAgentModeValue(Enum):
+class MultiAgentModeValue(StrEnum):
     explicit_request_only = "explicitRequestOnly"
     proactive = "proactive"
 
@@ -2904,9 +2796,6 @@ class CustomMultiAgentMode(BaseModel):
 
 
 class MultiAgentMode(RootModel[MultiAgentModeValue | CustomMultiAgentMode]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         MultiAgentModeValue | CustomMultiAgentMode,
         Field(
@@ -2915,25 +2804,25 @@ class MultiAgentMode(RootModel[MultiAgentModeValue | CustomMultiAgentMode]):
     ]
 
 
-class MultiAgentVersion(Enum):
+class MultiAgentVersion(StrEnum):
     disabled = "disabled"
     v1 = "v1"
     v2 = "v2"
 
 
-class NetworkAccess(Enum):
+class NetworkAccess(StrEnum):
     restricted = "restricted"
     enabled = "enabled"
 
 
-class NetworkApprovalProtocol(Enum):
+class NetworkApprovalProtocol(StrEnum):
     http = "http"
     https = "https"
     socks5_tcp = "socks5Tcp"
     socks5_udp = "socks5Udp"
 
 
-class NetworkDomainPermission(Enum):
+class NetworkDomainPermission(StrEnum):
     allow = "allow"
     deny = "deny"
 
@@ -2992,35 +2881,29 @@ class NetworkRequirements(BaseModel):
     ] = None
 
 
-class NetworkUnixSocketPermission(Enum):
+class NetworkUnixSocketPermission(StrEnum):
     allow = "allow"
     deny = "deny"
 
 
-class NonSteerableTurnKind(Enum):
+class NonSteerableTurnKind(StrEnum):
     review = "review"
     compact = "compact"
 
 
 class NullableGetAccountRateLimitsParams(RootModel[GetAccountRateLimitsParams | None]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         GetAccountRateLimitsParams | None, Field(title="Nullable_GetAccountRateLimitsParams")
     ]
 
 
 class NullableGetAccountTokenUsageParams(RootModel[GetAccountTokenUsageParams | None]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         GetAccountTokenUsageParams | None, Field(title="Nullable_GetAccountTokenUsageParams")
     ]
 
 
-class PatchApplyStatus(Enum):
+class PatchApplyStatus(StrEnum):
     in_progress = "inProgress"
     completed = "completed"
     failed = "failed"
@@ -3031,14 +2914,14 @@ class AddPatchChangeKind(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["add"], Field(title="AddPatchChangeKindType")]
+    type: Literal["add"]
 
 
 class DeletePatchChangeKind(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["delete"], Field(title="DeletePatchChangeKindType")]
+    type: Literal["delete"]
 
 
 class UpdatePatchChangeKind(BaseModel):
@@ -3046,22 +2929,16 @@ class UpdatePatchChangeKind(BaseModel):
         populate_by_name=True,
     )
     move_path: str | None = None
-    type: Annotated[Literal["update"], Field(title="UpdatePatchChangeKindType")]
+    type: Literal["update"]
 
 
 class PatchChangeKind(
     RootModel[AddPatchChangeKind | DeletePatchChangeKind | UpdatePatchChangeKind]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: AddPatchChangeKind | DeletePatchChangeKind | UpdatePatchChangeKind
 
 
 class PathUri(RootModel[str]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str
 
 
@@ -3094,7 +2971,7 @@ class PermissionProfileSummary(BaseModel):
     id: Annotated[str, Field(description="Available permission profile identifier.")]
 
 
-class Personality(Enum):
+class Personality(StrEnum):
     none = "none"
     friendly = "friendly"
     pragmatic = "pragmatic"
@@ -3110,7 +2987,7 @@ class PlanDeltaNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class PlanType(str, Enum):
+class PlanType(StrEnum):
     free = "free"
     go = "go"
     plus = "plus"
@@ -3140,17 +3017,17 @@ class PlanType(str, Enum):
         return member
 
 
-class PluginAuthPolicy(Enum):
+class PluginAuthPolicy(StrEnum):
     on_install = "ON_INSTALL"
     on_use = "ON_USE"
 
 
-class PluginAvailability(Enum):
+class PluginAvailability(StrEnum):
     disabled_by_admin = "DISABLED_BY_ADMIN"
     available = "AVAILABLE"
 
 
-class PluginDisabledReason(Enum):
+class PluginDisabledReason(StrEnum):
     disabled_by_admin = "disabled_by_admin"
     plan_not_eligible = "plan_not_eligible"
     required_app_unavailable = "required_app_unavailable"
@@ -3181,13 +3058,13 @@ class PluginInstallParams(BaseModel):
     remote_marketplace_name: Annotated[str | None, Field(alias="remoteMarketplaceName")] = None
 
 
-class PluginInstallPolicy(Enum):
+class PluginInstallPolicy(StrEnum):
     not_available = "NOT_AVAILABLE"
     available = "AVAILABLE"
     installed_by_default = "INSTALLED_BY_DEFAULT"
 
 
-class PluginInstallPolicySource(Enum):
+class PluginInstallPolicySource(StrEnum):
     workspace_setting = "WORKSPACE_SETTING"
     implicit_canonical_app = "IMPLICIT_CANONICAL_APP"
 
@@ -3283,7 +3160,7 @@ class PluginInterface(BaseModel):
     website_url: Annotated[str | None, Field(alias="websiteUrl")] = None
 
 
-class PluginListMarketplaceKind(Enum):
+class PluginListMarketplaceKind(StrEnum):
     local = "local"
     vertical = "vertical"
     workspace_directory = "workspace-directory"
@@ -3384,7 +3261,7 @@ class PluginReconcileResponse(BaseModel):
     ]
 
 
-class PluginSearchScope(Enum):
+class PluginSearchScope(StrEnum):
     global_ = "global"
     workspace = "workspace"
     personal = "personal"
@@ -3418,32 +3295,30 @@ class PluginShareDeleteParams(BaseModel):
 
 
 class PluginShareDeleteResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class PluginShareDiscoverability(Enum):
+class PluginShareDiscoverability(StrEnum):
     listed = "LISTED"
     unlisted = "UNLISTED"
     private = "PRIVATE"
 
 
 class PluginShareListParams(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class PluginSharePrincipalRole(Enum):
+class PluginSharePrincipalRole(StrEnum):
     reader = "reader"
     editor = "editor"
     owner = "owner"
 
 
-class PluginSharePrincipalType(Enum):
+class PluginSharePrincipalType(StrEnum):
     user = "user"
     group = "group"
     workspace = "workspace"
@@ -3458,12 +3333,12 @@ class PluginShareSaveResponse(BaseModel):
     share_url: Annotated[str, Field(alias="shareUrl")]
 
 
-class PluginShareTargetRole(Enum):
+class PluginShareTargetRole(StrEnum):
     reader = "reader"
     editor = "editor"
 
 
-class PluginShareUpdateDiscoverability(Enum):
+class PluginShareUpdateDiscoverability(StrEnum):
     unlisted = "UNLISTED"
     private = "PRIVATE"
     listed = "LISTED"
@@ -3490,7 +3365,7 @@ class LocalPluginSource(BaseModel):
         populate_by_name=True,
     )
     path: AbsolutePathBuf
-    type: Annotated[Literal["local"], Field(title="LocalPluginSourceType")]
+    type: Literal["local"]
 
 
 class GitPluginSource(BaseModel):
@@ -3500,7 +3375,7 @@ class GitPluginSource(BaseModel):
     path: str | None = None
     ref_name: Annotated[str | None, Field(alias="refName")] = None
     sha: str | None = None
-    type: Annotated[Literal["git"], Field(title="GitPluginSourceType")]
+    type: Literal["git"]
     url: str
 
 
@@ -3515,7 +3390,7 @@ class NpmPluginSource(BaseModel):
             description="Optional HTTPS registry URL. Authentication stays in the user's npm config."
         ),
     ] = None
-    type: Annotated[Literal["npm"], Field(title="NpmPluginSourceType")]
+    type: Literal["npm"]
     version: Annotated[str | None, Field(description="Optional npm version or version range.")] = (
         None
     )
@@ -3525,15 +3400,12 @@ class RemotePluginSource(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["remote"], Field(title="RemotePluginSourceType")]
+    type: Literal["remote"]
 
 
 class PluginSource(
     RootModel[LocalPluginSource | GitPluginSource | NpmPluginSource | RemotePluginSource]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: LocalPluginSource | GitPluginSource | NpmPluginSource | RemotePluginSource
 
 
@@ -3545,7 +3417,6 @@ class PluginUninstallParams(BaseModel):
 
 
 class PluginUninstallResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -3599,7 +3470,7 @@ class ProcessExitedNotification(BaseModel):
     ]
 
 
-class ProcessOutputStream(Enum):
+class ProcessOutputStream(StrEnum):
     stdout = "stdout"
     stderr = "stderr"
 
@@ -3612,7 +3483,7 @@ class ProcessTerminalSize(BaseModel):
     rows: Annotated[int, Field(description="Terminal height in character cells.", ge=0)]
 
 
-class ProjectChangeType(Enum):
+class ProjectChangeType(StrEnum):
     created = "created"
     updated = "updated"
     deleted = "deleted"
@@ -3633,12 +3504,12 @@ class ProjectRoot(BaseModel):
     path: AbsolutePathBuf
 
 
-class ProjectSortKey(Enum):
+class ProjectSortKey(StrEnum):
     position = "position"
     recency_at = "recencyAt"
 
 
-class RateLimitReachedType(Enum):
+class RateLimitReachedType(StrEnum):
     rate_limit_reached = "rate_limit_reached"
     workspace_owner_credits_depleted = "workspace_owner_credits_depleted"
     workspace_member_credits_depleted = "workspace_member_credits_depleted"
@@ -3646,14 +3517,14 @@ class RateLimitReachedType(Enum):
     workspace_member_usage_limit_reached = "workspace_member_usage_limit_reached"
 
 
-class RateLimitResetCreditStatus(Enum):
+class RateLimitResetCreditStatus(StrEnum):
     available = "available"
     redeeming = "redeeming"
     redeemed = "redeemed"
     unknown = "unknown"
 
 
-class RateLimitResetType(Enum):
+class RateLimitResetType(StrEnum):
     codex_rate_limits = "codexRateLimits"
     unknown = "unknown"
 
@@ -3667,18 +3538,18 @@ class RateLimitWindow(BaseModel):
     window_duration_mins: Annotated[int | None, Field(alias="windowDurationMins")] = None
 
 
-class RealtimeConversationVersion(Enum):
+class RealtimeConversationVersion(StrEnum):
     v1 = "v1"
     v2 = "v2"
     v3 = "v3"
 
 
-class RealtimeOutputModality(Enum):
+class RealtimeOutputModality(StrEnum):
     text = "text"
     audio = "audio"
 
 
-class RealtimeVoice(Enum):
+class RealtimeVoice(StrEnum):
     alloy = "alloy"
     arbor = "arbor"
     ash = "ash"
@@ -3727,7 +3598,7 @@ class RealtimeVoicesList(BaseModel):
     v3: list[RealtimeVoice] | None = []
 
 
-class ReasoningEffort(str, Enum):
+class ReasoningEffort(StrEnum):
     none = "none"
     minimal = "minimal"
     low = "low"
@@ -3760,7 +3631,7 @@ class ReasoningTextReasoningItemContent(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[Literal["reasoning_text"], Field(title="ReasoningTextReasoningItemContentType")]
+    type: Literal["reasoning_text"]
 
 
 class TextReasoningItemContent(BaseModel):
@@ -3768,13 +3639,10 @@ class TextReasoningItemContent(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[Literal["text"], Field(title="TextReasoningItemContentType")]
+    type: Literal["text"]
 
 
 class ReasoningItemContent(RootModel[ReasoningTextReasoningItemContent | TextReasoningItemContent]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ReasoningTextReasoningItemContent | TextReasoningItemContent
 
 
@@ -3783,28 +3651,20 @@ class SummaryTextReasoningItemReasoningSummary(BaseModel):
         populate_by_name=True,
     )
     text: str
-    type: Annotated[
-        Literal["summary_text"], Field(title="SummaryTextReasoningItemReasoningSummaryType")
-    ]
+    type: Literal["summary_text"]
 
 
 class ReasoningItemReasoningSummary(RootModel[SummaryTextReasoningItemReasoningSummary]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: SummaryTextReasoningItemReasoningSummary
 
 
-class ReasoningSummaryValue(Enum):
+class ReasoningSummaryValue(StrEnum):
     auto = "auto"
     concise = "concise"
     detailed = "detailed"
 
 
 class ReasoningSummary(RootModel[ReasoningSummaryValue | Literal["none"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ReasoningSummaryValue | Literal["none"],
         Field(
@@ -3845,7 +3705,7 @@ class ReasoningTextDeltaNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class RemoteControlConnectionStatus(Enum):
+class RemoteControlConnectionStatus(StrEnum):
     disabled = "disabled"
     connecting = "connecting"
     connected = "connected"
@@ -3885,16 +3745,10 @@ class RequestHeader(BaseModel):
 
 
 class RequestId(RootModel[str | int]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str | int
 
 
 class ResidencyRequirement(RootModel[Literal["us"]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Literal["us"]
 
 
@@ -3905,7 +3759,7 @@ class Resource(BaseModel):
     field_meta: Annotated[Any | None, Field(alias="_meta")] = None
     annotations: Any | None = None
     description: str | None = None
-    icons: list | None = None
+    icons: list[Any] | None = None
     mime_type: Annotated[str | None, Field(alias="mimeType")] = None
     name: str
     size: int | None = None
@@ -3934,9 +3788,6 @@ class ResourceContent2(BaseModel):
 
 
 class ResourceContent(RootModel[ResourceContent1 | ResourceContent2]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ResourceContent1 | ResourceContent2,
         Field(description="Contents returned when reading a resource from an MCP server."),
@@ -3961,8 +3812,8 @@ class AdditionalToolsResponseItem(BaseModel):
     )
     id: str | None = None
     role: str
-    tools: list
-    type: Annotated[Literal["additional_tools"], Field(title="AdditionalToolsResponseItemType")]
+    tools: list[Any]
+    type: Literal["additional_tools"]
 
 
 class AgentMessageResponseItem(BaseModel):
@@ -3974,7 +3825,7 @@ class AgentMessageResponseItem(BaseModel):
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     recipient: str
-    type: Annotated[Literal["agent_message"], Field(title="AgentMessageResponseItemType")]
+    type: Literal["agent_message"]
 
 
 class ReasoningResponseItem(BaseModel):
@@ -3986,7 +3837,7 @@ class ReasoningResponseItem(BaseModel):
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     summary: list[ReasoningItemReasoningSummary]
-    type: Annotated[Literal["reasoning"], Field(title="ReasoningResponseItemType")]
+    type: Literal["reasoning"]
 
 
 class LocalShellCallResponseItem(BaseModel):
@@ -4002,7 +3853,7 @@ class LocalShellCallResponseItem(BaseModel):
     ] = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     status: LocalShellStatus
-    type: Annotated[Literal["local_shell_call"], Field(title="LocalShellCallResponseItemType")]
+    type: Literal["local_shell_call"]
 
 
 class FunctionCallResponseItem(BaseModel):
@@ -4018,7 +3869,7 @@ class FunctionCallResponseItem(BaseModel):
     name: str
     namespace: str | None = None
     status: str | None = None
-    type: Annotated[Literal["function_call"], Field(title="FunctionCallResponseItemType")]
+    type: Literal["function_call"]
 
 
 class ToolSearchCallResponseItem(BaseModel):
@@ -4032,7 +3883,7 @@ class ToolSearchCallResponseItem(BaseModel):
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     status: str | None = None
-    type: Annotated[Literal["tool_search_call"], Field(title="ToolSearchCallResponseItemType")]
+    type: Literal["tool_search_call"]
 
 
 class CustomToolCallResponseItem(BaseModel):
@@ -4047,7 +3898,7 @@ class CustomToolCallResponseItem(BaseModel):
     name: str
     namespace: str | None = None
     status: str | None = None
-    type: Annotated[Literal["custom_tool_call"], Field(title="CustomToolCallResponseItemType")]
+    type: Literal["custom_tool_call"]
 
 
 class ToolSearchOutputResponseItem(BaseModel):
@@ -4059,8 +3910,8 @@ class ToolSearchOutputResponseItem(BaseModel):
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     status: str
-    tools: list
-    type: Annotated[Literal["tool_search_output"], Field(title="ToolSearchOutputResponseItemType")]
+    tools: list[Any]
+    type: Literal["tool_search_output"]
 
 
 class ImageGenerationCallResponseItem(BaseModel):
@@ -4073,9 +3924,7 @@ class ImageGenerationCallResponseItem(BaseModel):
     result: str
     revised_prompt: str | None = None
     status: str
-    type: Annotated[
-        Literal["image_generation_call"], Field(title="ImageGenerationCallResponseItemType")
-    ]
+    type: Literal["image_generation_call"]
 
 
 class CompactionResponseItem(BaseModel):
@@ -4085,14 +3934,14 @@ class CompactionResponseItem(BaseModel):
     encrypted_content: str
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
-    type: Annotated[Literal["compaction"], Field(title="CompactionResponseItemType")]
+    type: Literal["compaction"]
 
 
 class CompactionTriggerResponseItem(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["compaction_trigger"], Field(title="CompactionTriggerResponseItemType")]
+    type: Literal["compaction_trigger"]
 
 
 class ContextCompactionResponseItem(BaseModel):
@@ -4102,14 +3951,14 @@ class ContextCompactionResponseItem(BaseModel):
     encrypted_content: str | None = None
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
-    type: Annotated[Literal["context_compaction"], Field(title="ContextCompactionResponseItemType")]
+    type: Literal["context_compaction"]
 
 
 class OtherResponseItem(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["other"], Field(title="OtherResponseItemType")]
+    type: Literal["other"]
 
 
 class ResponseUsageMetadata(BaseModel):
@@ -4126,14 +3975,14 @@ class SearchResponsesApiWebSearchAction(BaseModel):
     )
     queries: list[str] | None = None
     query: str | None = None
-    type: Annotated[Literal["search"], Field(title="SearchResponsesApiWebSearchActionType")]
+    type: Literal["search"]
 
 
 class OpenPageResponsesApiWebSearchAction(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["open_page"], Field(title="OpenPageResponsesApiWebSearchActionType")]
+    type: Literal["open_page"]
     url: str | None = None
 
 
@@ -4142,9 +3991,7 @@ class FindInPageResponsesApiWebSearchAction(BaseModel):
         populate_by_name=True,
     )
     pattern: str | None = None
-    type: Annotated[
-        Literal["find_in_page"], Field(title="FindInPageResponsesApiWebSearchActionType")
-    ]
+    type: Literal["find_in_page"]
     url: str | None = None
 
 
@@ -4152,7 +3999,7 @@ class OtherResponsesApiWebSearchAction(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["other"], Field(title="OtherResponsesApiWebSearchActionType")]
+    type: Literal["other"]
 
 
 class ResponsesApiWebSearchAction(
@@ -4163,9 +4010,6 @@ class ResponsesApiWebSearchAction(
         | OtherResponsesApiWebSearchAction
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         SearchResponsesApiWebSearchAction
         | OpenPageResponsesApiWebSearchAction
@@ -4174,7 +4018,7 @@ class ResponsesApiWebSearchAction(
     )
 
 
-class ReviewDelivery(Enum):
+class ReviewDelivery(StrEnum):
     inline = "inline"
     detached = "detached"
 
@@ -4183,9 +4027,7 @@ class UncommittedChangesReviewTarget(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["uncommittedChanges"], Field(title="UncommittedChangesReviewTargetType")
-    ]
+    type: Literal["uncommittedChanges"]
 
 
 class BaseBranchReviewTarget(BaseModel):
@@ -4193,7 +4035,7 @@ class BaseBranchReviewTarget(BaseModel):
         populate_by_name=True,
     )
     branch: str
-    type: Annotated[Literal["baseBranch"], Field(title="BaseBranchReviewTargetType")]
+    type: Literal["baseBranch"]
 
 
 class CommitReviewTarget(BaseModel):
@@ -4205,7 +4047,7 @@ class CommitReviewTarget(BaseModel):
         str | None,
         Field(description="Optional human-readable label (e.g., commit subject) for UIs."),
     ] = None
-    type: Annotated[Literal["commit"], Field(title="CommitReviewTargetType")]
+    type: Literal["commit"]
 
 
 class CustomReviewTarget(BaseModel):
@@ -4213,7 +4055,7 @@ class CustomReviewTarget(BaseModel):
         populate_by_name=True,
     )
     instructions: str
-    type: Annotated[Literal["custom"], Field(title="CustomReviewTargetType")]
+    type: Literal["custom"]
 
 
 class ReviewTarget(
@@ -4224,9 +4066,6 @@ class ReviewTarget(
         | CustomReviewTarget
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         UncommittedChangesReviewTarget
         | BaseBranchReviewTarget
@@ -4235,7 +4074,7 @@ class ReviewTarget(
     )
 
 
-class SandboxMode(Enum):
+class SandboxMode(StrEnum):
     read_only = "read-only"
     workspace_write = "workspace-write"
     danger_full_access = "danger-full-access"
@@ -4245,7 +4084,7 @@ class DangerFullAccessSandboxPolicy(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["dangerFullAccess"], Field(title="DangerFullAccessSandboxPolicyType")]
+    type: Literal["dangerFullAccess"]
 
 
 class ReadOnlySandboxPolicy(BaseModel):
@@ -4253,7 +4092,7 @@ class ReadOnlySandboxPolicy(BaseModel):
         populate_by_name=True,
     )
     network_access: Annotated[bool | None, Field(alias="networkAccess")] = False
-    type: Annotated[Literal["readOnly"], Field(title="ReadOnlySandboxPolicyType")]
+    type: Literal["readOnly"]
 
 
 class ExternalSandboxSandboxPolicy(BaseModel):
@@ -4261,7 +4100,7 @@ class ExternalSandboxSandboxPolicy(BaseModel):
         populate_by_name=True,
     )
     network_access: Annotated[NetworkAccess | None, Field(alias="networkAccess")] = "restricted"
-    type: Annotated[Literal["externalSandbox"], Field(title="ExternalSandboxSandboxPolicyType")]
+    type: Literal["externalSandbox"]
 
 
 class WorkspaceWriteSandboxPolicy(BaseModel):
@@ -4271,8 +4110,10 @@ class WorkspaceWriteSandboxPolicy(BaseModel):
     exclude_slash_tmp: Annotated[bool | None, Field(alias="excludeSlashTmp")] = False
     exclude_tmpdir_env_var: Annotated[bool | None, Field(alias="excludeTmpdirEnvVar")] = False
     network_access: Annotated[bool | None, Field(alias="networkAccess")] = False
-    type: Annotated[Literal["workspaceWrite"], Field(title="WorkspaceWriteSandboxPolicyType")]
-    writable_roots: Annotated[list[AbsolutePathBuf] | None, Field(alias="writableRoots")] = []
+    type: Literal["workspaceWrite"]
+    writable_roots: Annotated[
+        list[AbsolutePathBuf] | None, Field(alias="writableRoots", validate_default=True)
+    ] = []
 
 
 class SandboxPolicy(
@@ -4283,9 +4124,6 @@ class SandboxPolicy(
         | WorkspaceWriteSandboxPolicy
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         DangerFullAccessSandboxPolicy
         | ReadOnlySandboxPolicy
@@ -4309,7 +4147,7 @@ class DailyScheduledTaskSchedule(BaseModel):
         populate_by_name=True,
     )
     time: str
-    type: Annotated[Literal["daily"], Field(title="DailyScheduledTaskScheduleType")]
+    type: Literal["daily"]
 
 
 class WeekdaysScheduledTaskSchedule(BaseModel):
@@ -4317,10 +4155,10 @@ class WeekdaysScheduledTaskSchedule(BaseModel):
         populate_by_name=True,
     )
     time: str
-    type: Annotated[Literal["weekdays"], Field(title="WeekdaysScheduledTaskScheduleType")]
+    type: Literal["weekdays"]
 
 
-class ScheduledTaskWeekday(Enum):
+class ScheduledTaskWeekday(StrEnum):
     mo = "MO"
     tu = "TU"
     we = "WE"
@@ -4386,7 +4224,7 @@ class ProjectChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["project/changed"], Field(title="Project/changedNotificationMethod")]
+    method: Literal["project/changed"]
     params: ProjectChangedNotification
 
 
@@ -4401,10 +4239,7 @@ class ThreadEnvironmentConnectedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/environment/connected"],
-        Field(title="Thread/environment/connectedNotificationMethod"),
-    ]
+    method: Literal["thread/environment/connected"]
     params: EnvironmentConnectionNotification
 
 
@@ -4419,10 +4254,7 @@ class ThreadEnvironmentDisconnectedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/environment/disconnected"],
-        Field(title="Thread/environment/disconnectedNotificationMethod"),
-    ]
+    method: Literal["thread/environment/disconnected"]
     params: EnvironmentConnectionNotification
 
 
@@ -4437,9 +4269,7 @@ class ItemAgentMessageDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/agentMessage/delta"], Field(title="Item/agentMessage/deltaNotificationMethod")
-    ]
+    method: Literal["item/agentMessage/delta"]
     params: AgentMessageDeltaNotification
 
 
@@ -4454,7 +4284,7 @@ class ItemPlanDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["item/plan/delta"], Field(title="Item/plan/deltaNotificationMethod")]
+    method: Literal["item/plan/delta"]
     params: PlanDeltaNotification
 
 
@@ -4469,7 +4299,7 @@ class ProcessExitedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["process/exited"], Field(title="Process/exitedNotificationMethod")]
+    method: Literal["process/exited"]
     params: ProcessExitedNotification
 
 
@@ -4484,10 +4314,7 @@ class ItemCommandExecutionOutputDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/commandExecution/outputDelta"],
-        Field(title="Item/commandExecution/outputDeltaNotificationMethod"),
-    ]
+    method: Literal["item/commandExecution/outputDelta"]
     params: CommandExecutionOutputDeltaNotification
 
 
@@ -4502,10 +4329,7 @@ class ItemFileChangeOutputDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/fileChange/outputDelta"],
-        Field(title="Item/fileChange/outputDeltaNotificationMethod"),
-    ]
+    method: Literal["item/fileChange/outputDelta"]
     params: FileChangeOutputDeltaNotification
 
 
@@ -4520,10 +4344,7 @@ class ItemMcpToolCallProgressServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/mcpToolCall/progress"],
-        Field(title="Item/mcpToolCall/progressNotificationMethod"),
-    ]
+    method: Literal["item/mcpToolCall/progress"]
     params: McpToolCallProgressNotification
 
 
@@ -4538,10 +4359,7 @@ class McpServerOauthLoginCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["mcpServer/oauthLogin/completed"],
-        Field(title="McpServer/oauthLogin/completedNotificationMethod"),
-    ]
+    method: Literal["mcpServer/oauthLogin/completed"]
     params: McpServerOauthLoginCompletedNotification
 
 
@@ -4556,10 +4374,7 @@ class McpServerStartupStatusUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["mcpServer/startupStatus/updated"],
-        Field(title="McpServer/startupStatus/updatedNotificationMethod"),
-    ]
+    method: Literal["mcpServer/startupStatus/updated"]
     params: McpServerStatusUpdatedNotification
 
 
@@ -4574,10 +4389,7 @@ class McpServerEventStreamNotificationServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["mcpServer/event/stream/notification"],
-        Field(title="McpServer/event/stream/notificationNotificationMethod"),
-    ]
+    method: Literal["mcpServer/event/stream/notification"]
     params: McpServerEventStreamNotification
 
 
@@ -4592,10 +4404,7 @@ class RemoteControlStatusChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["remoteControl/status/changed"],
-        Field(title="RemoteControl/status/changedNotificationMethod"),
-    ]
+    method: Literal["remoteControl/status/changed"]
     params: RemoteControlStatusChangedNotification
 
 
@@ -4610,7 +4419,7 @@ class FsChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["fs/changed"], Field(title="Fs/changedNotificationMethod")]
+    method: Literal["fs/changed"]
     params: FsChangedNotification
 
 
@@ -4625,10 +4434,7 @@ class ItemReasoningSummaryTextDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/reasoning/summaryTextDelta"],
-        Field(title="Item/reasoning/summaryTextDeltaNotificationMethod"),
-    ]
+    method: Literal["item/reasoning/summaryTextDelta"]
     params: ReasoningSummaryTextDeltaNotification
 
 
@@ -4643,10 +4449,7 @@ class ItemReasoningSummaryPartAddedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/reasoning/summaryPartAdded"],
-        Field(title="Item/reasoning/summaryPartAddedNotificationMethod"),
-    ]
+    method: Literal["item/reasoning/summaryPartAdded"]
     params: ReasoningSummaryPartAddedNotification
 
 
@@ -4661,10 +4464,7 @@ class ItemReasoningTextDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/reasoning/textDelta"],
-        Field(title="Item/reasoning/textDeltaNotificationMethod"),
-    ]
+    method: Literal["item/reasoning/textDelta"]
     params: ReasoningTextDeltaNotification
 
 
@@ -4679,9 +4479,7 @@ class ThreadCompactedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/compacted"], Field(title="Thread/compactedNotificationMethod")
-    ]
+    method: Literal["thread/compacted"]
     params: ContextCompactedNotification
 
 
@@ -4696,7 +4494,7 @@ class ModelReroutedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["model/rerouted"], Field(title="Model/reroutedNotificationMethod")]
+    method: Literal["model/rerouted"]
     params: ModelReroutedNotification
 
 
@@ -4711,9 +4509,7 @@ class ModelVerificationServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["model/verification"], Field(title="Model/verificationNotificationMethod")
-    ]
+    method: Literal["model/verification"]
     params: ModelVerificationNotification
 
 
@@ -4728,10 +4524,7 @@ class ModelProviderAuthRecoveryStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["modelProvider/authRecoveryStarted"],
-        Field(title="ModelProvider/authRecoveryStartedNotificationMethod"),
-    ]
+    method: Literal["modelProvider/authRecoveryStarted"]
     params: AuthRecoveryNotification
 
 
@@ -4746,10 +4539,7 @@ class ModelProviderAuthRecoveryCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["modelProvider/authRecoveryCompleted"],
-        Field(title="ModelProvider/authRecoveryCompletedNotificationMethod"),
-    ]
+    method: Literal["modelProvider/authRecoveryCompleted"]
     params: AuthRecoveryNotification
 
 
@@ -4764,10 +4554,7 @@ class ModelSafetyBufferingUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["model/safetyBuffering/updated"],
-        Field(title="Model/safetyBuffering/updatedNotificationMethod"),
-    ]
+    method: Literal["model/safetyBuffering/updated"]
     params: ModelSafetyBufferingUpdatedNotification
 
 
@@ -4782,7 +4569,7 @@ class GuardianWarningServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["guardianWarning"], Field(title="GuardianWarningNotificationMethod")]
+    method: Literal["guardianWarning"]
     params: GuardianWarningNotification
 
 
@@ -4797,9 +4584,7 @@ class DeprecationNoticeServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["deprecationNotice"], Field(title="DeprecationNoticeNotificationMethod")
-    ]
+    method: Literal["deprecationNotice"]
     params: DeprecationNoticeNotification
 
 
@@ -4814,10 +4599,7 @@ class FuzzyFileSearchSessionUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["fuzzyFileSearch/sessionUpdated"],
-        Field(title="FuzzyFileSearch/sessionUpdatedNotificationMethod"),
-    ]
+    method: Literal["fuzzyFileSearch/sessionUpdated"]
     params: FuzzyFileSearchSessionUpdatedNotification
 
 
@@ -4832,10 +4614,7 @@ class FuzzyFileSearchSessionCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["fuzzyFileSearch/sessionCompleted"],
-        Field(title="FuzzyFileSearch/sessionCompletedNotificationMethod"),
-    ]
+    method: Literal["fuzzyFileSearch/sessionCompleted"]
     params: FuzzyFileSearchSessionCompletedNotification
 
 
@@ -4856,7 +4635,7 @@ class SessionMigration(BaseModel):
     title: str | None = None
 
 
-class SessionSourceValue(Enum):
+class SessionSourceValue(StrEnum):
     cli = "cli"
     vscode = "vscode"
     exec = "exec"
@@ -4916,7 +4695,7 @@ class SkillMigration(BaseModel):
     name: str
 
 
-class SkillScope(Enum):
+class SkillScope(StrEnum):
     user = "user"
     repo = "repo"
     system = "system"
@@ -4948,7 +4727,6 @@ class SkillToolDependency(BaseModel):
 
 
 class SkillsChangedNotification(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -4978,7 +4756,6 @@ class SkillsExtraRootsSetParams(BaseModel):
 
 
 class SkillsExtraRootsSetResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5001,7 +4778,7 @@ class SkillsListParams(BaseModel):
     ] = None
 
 
-class SortDirection(Enum):
+class SortDirection(StrEnum):
     asc = "asc"
     desc = "desc"
 
@@ -5031,14 +4808,14 @@ class StrictReviewRequiredNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class SubAgentActivityKind(Enum):
+class SubAgentActivityKind(StrEnum):
     started = "started"
     interacted = "interacted"
     interrupted = "interrupted"
     completed = "completed"
 
 
-class SubAgentSourceValue(Enum):
+class SubAgentSourceValue(StrEnum):
     review = "review"
     compact = "compact"
     memory_consolidation = "memory_consolidation"
@@ -5107,9 +4884,10 @@ class TextRange(BaseModel):
     start: TextPosition
 
 
-class ThreadActiveFlag(Enum):
+class ThreadActiveFlag(StrEnum):
     waiting_on_approval = "waitingOnApproval"
     waiting_on_user_input = "waitingOnUserInput"
+    waiting_on_tool = "waitingOnTool"
 
 
 class ThreadApproveGuardianDeniedActionParams(BaseModel):
@@ -5123,7 +4901,6 @@ class ThreadApproveGuardianDeniedActionParams(BaseModel):
 
 
 class ThreadApproveGuardianDeniedActionResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5137,7 +4914,6 @@ class ThreadArchiveParams(BaseModel):
 
 
 class ThreadArchiveResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5161,7 +4937,7 @@ class ThreadAttachment(BaseModel):
     payload: Any
 
 
-class ThreadAttachmentAddOutcome(Enum):
+class ThreadAttachmentAddOutcome(StrEnum):
     created = "created"
     existing = "existing"
 
@@ -5201,7 +4977,7 @@ class ThreadAttachmentListResponse(BaseModel):
     next_cursor: Annotated[str | None, Field(alias="nextCursor")] = None
 
 
-class ThreadAttachmentOperation(Enum):
+class ThreadAttachmentOperation(StrEnum):
     created = "created"
     deleted = "deleted"
 
@@ -5253,7 +5029,6 @@ class ThreadAttachmentRemoveParams(BaseModel):
 
 
 class ThreadAttachmentRemoveResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5285,7 +5060,6 @@ class ThreadCompactStartParams(BaseModel):
 
 
 class ThreadCompactStartResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5299,7 +5073,6 @@ class ThreadDeleteParams(BaseModel):
 
 
 class ThreadDeleteResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5324,7 +5097,6 @@ class ThreadEnvironment(BaseModel):
 
 
 class ThreadExtra(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5351,12 +5123,12 @@ class ThreadGoalGetParams(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadGoalMutationOrigin(Enum):
+class ThreadGoalMutationOrigin(StrEnum):
     user = "user"
     automatic = "automatic"
 
 
-class ThreadGoalStatus(Enum):
+class ThreadGoalStatus(StrEnum):
     active = "active"
     paused = "paused"
     blocked = "blocked"
@@ -5365,15 +5137,12 @@ class ThreadGoalStatus(Enum):
     complete = "complete"
 
 
-class ThreadHistoryMode(Enum):
+class ThreadHistoryMode(StrEnum):
     legacy = "legacy"
     paginated = "paginated"
 
 
 class ThreadId(RootModel[str]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str
 
 
@@ -5382,7 +5151,7 @@ class ThreadInjectItemsParams(BaseModel):
         populate_by_name=True,
     )
     items: Annotated[
-        list,
+        list[Any],
         Field(
             description="Raw Responses API items to append to the thread's model-visible history."
         ),
@@ -5391,7 +5160,6 @@ class ThreadInjectItemsParams(BaseModel):
 
 
 class ThreadInjectItemsResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -5403,7 +5171,7 @@ class HookPromptThreadItem(BaseModel):
     )
     fragments: list[HookPromptFragment]
     id: str
-    type: Annotated[Literal["hookPrompt"], Field(title="HookPromptThreadItemType")]
+    type: Literal["hookPrompt"]
 
 
 class PlanThreadItem(BaseModel):
@@ -5412,7 +5180,7 @@ class PlanThreadItem(BaseModel):
     )
     id: str
     text: str
-    type: Annotated[Literal["plan"], Field(title="PlanThreadItemType")]
+    type: Literal["plan"]
 
 
 class ReasoningThreadItem(BaseModel):
@@ -5422,7 +5190,7 @@ class ReasoningThreadItem(BaseModel):
     content: list[str] | None = []
     id: str
     summary: list[str] | None = []
-    type: Annotated[Literal["reasoning"], Field(title="ReasoningThreadItemType")]
+    type: Literal["reasoning"]
 
 
 class McpToolCallThreadItem(BaseModel):
@@ -5457,7 +5225,7 @@ class McpToolCallThreadItem(BaseModel):
     server: str
     status: McpToolCallStatus
     tool: str
-    type: Annotated[Literal["mcpToolCall"], Field(title="McpToolCallThreadItemType")]
+    type: Literal["mcpToolCall"]
 
 
 class DynamicToolCallThreadItem(BaseModel):
@@ -5479,7 +5247,7 @@ class DynamicToolCallThreadItem(BaseModel):
     status: DynamicToolCallStatus
     success: bool | None = None
     tool: str
-    type: Annotated[Literal["dynamicToolCall"], Field(title="DynamicToolCallThreadItemType")]
+    type: Literal["dynamicToolCall"]
 
 
 class SubAgentActivityThreadItem(BaseModel):
@@ -5503,7 +5271,7 @@ class SubAgentActivityThreadItem(BaseModel):
             description="Resolved reasoning effort at sub-agent creation, when known.",
         ),
     ] = None
-    type: Annotated[Literal["subAgentActivity"], Field(title="SubAgentActivityThreadItemType")]
+    type: Literal["subAgentActivity"]
 
 
 class ImageViewThreadItem(BaseModel):
@@ -5512,7 +5280,7 @@ class ImageViewThreadItem(BaseModel):
     )
     id: str
     path: LegacyAppPathString
-    type: Annotated[Literal["imageView"], Field(title="ImageViewThreadItemType")]
+    type: Literal["imageView"]
 
 
 class SleepThreadItem(BaseModel):
@@ -5521,7 +5289,7 @@ class SleepThreadItem(BaseModel):
     )
     duration_ms: Annotated[int, Field(alias="durationMs", ge=0)]
     id: str
-    type: Annotated[Literal["sleep"], Field(title="SleepThreadItemType")]
+    type: Literal["sleep"]
 
 
 class ImageGenerationThreadItem(BaseModel):
@@ -5535,7 +5303,7 @@ class ImageGenerationThreadItem(BaseModel):
     saved_path: Annotated[AbsolutePathBuf | None, Field(alias="savedPath")] = None
     status: str
     transparent_background: Annotated[bool | None, Field(alias="transparentBackground")] = None
-    type: Annotated[Literal["imageGeneration"], Field(title="ImageGenerationThreadItemType")]
+    type: Literal["imageGeneration"]
 
 
 class EnteredReviewModeThreadItem(BaseModel):
@@ -5544,7 +5312,7 @@ class EnteredReviewModeThreadItem(BaseModel):
     )
     id: str
     review: str
-    type: Annotated[Literal["enteredReviewMode"], Field(title="EnteredReviewModeThreadItemType")]
+    type: Literal["enteredReviewMode"]
 
 
 class ExitedReviewModeThreadItem(BaseModel):
@@ -5553,7 +5321,7 @@ class ExitedReviewModeThreadItem(BaseModel):
     )
     id: str
     review: str
-    type: Annotated[Literal["exitedReviewMode"], Field(title="ExitedReviewModeThreadItemType")]
+    type: Literal["exitedReviewMode"]
 
 
 class ContextCompactionThreadItem(BaseModel):
@@ -5561,7 +5329,7 @@ class ContextCompactionThreadItem(BaseModel):
         populate_by_name=True,
     )
     id: str
-    type: Annotated[Literal["contextCompaction"], Field(title="ContextCompactionThreadItemType")]
+    type: Literal["contextCompaction"]
 
 
 class ItemThreadItemsListAnchor(BaseModel):
@@ -5569,13 +5337,10 @@ class ItemThreadItemsListAnchor(BaseModel):
         populate_by_name=True,
     )
     item_id: Annotated[str, Field(alias="itemId")]
-    type: Annotated[Literal["item"], Field(title="ItemThreadItemsListAnchorType")]
+    type: Literal["item"]
 
 
 class ThreadItemsListAnchor(RootModel[ItemThreadItemsListAnchor]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ItemThreadItemsListAnchor,
         Field(description="An exclusive item position within the requested visible turn."),
@@ -5583,9 +5348,6 @@ class ThreadItemsListAnchor(RootModel[ItemThreadItemsListAnchor]):
 
 
 class ThreadItemsListCursor(RootModel[str | ThreadItemsListAnchor]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         str | ThreadItemsListAnchor,
         Field(description="Starting position for an item-history page."),
@@ -5621,9 +5383,6 @@ class ThreadItemsListParams(BaseModel):
 
 
 class ThreadListCwdFilter(RootModel[str | list[str]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str | list[str]
 
 
@@ -5655,7 +5414,7 @@ class ThreadLoadedListResponse(BaseModel):
     ] = None
 
 
-class ThreadMemoryMode(Enum):
+class ThreadMemoryMode(StrEnum):
     enabled = "enabled"
     disabled = "disabled"
 
@@ -5712,22 +5471,19 @@ class CompletedThreadPredictionResult(BaseModel):
         populate_by_name=True,
     )
     text: str | None = None
-    type: Annotated[Literal["completed"], Field(title="CompletedThreadPredictionResultType")]
+    type: Literal["completed"]
 
 
 class FailedThreadPredictionResult(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["failed"], Field(title="FailedThreadPredictionResultType")]
+    type: Literal["failed"]
 
 
 class ThreadPredictionResult(
     RootModel[CompletedThreadPredictionResult | FailedThreadPredictionResult]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: CompletedThreadPredictionResult | FailedThreadPredictionResult
 
 
@@ -5744,7 +5500,7 @@ class ThreadProjectUpdatedNotification(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    project_id: Annotated[str | None, Field(alias="projectId")] = None
+    project_id: Annotated[str | None, Field(alias="projectId")]
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
@@ -5773,22 +5529,19 @@ class ReadThreadReadStateOperation(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["read"], Field(title="ReadThreadReadStateOperationType")]
+    type: Literal["read"]
 
 
 class UnreadThreadReadStateOperation(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["unread"], Field(title="UnreadThreadReadStateOperationType")]
+    type: Literal["unread"]
 
 
 class ThreadReadStateOperation(
     RootModel[ReadThreadReadStateOperation | UnreadThreadReadStateOperation]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ReadThreadReadStateOperation | UnreadThreadReadStateOperation
 
 
@@ -5807,19 +5560,14 @@ class WholeItemThreadRealtimeBemItemPresentation(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["wholeItem"], Field(title="WholeItemThreadRealtimeBemItemPresentationType")
-    ]
+    type: Literal["wholeItem"]
 
 
 class InlineMarkdownThreadRealtimeBemItemPresentation(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[
-        Literal["inlineMarkdown"],
-        Field(title="InlineMarkdownThreadRealtimeBemItemPresentationType"),
-    ]
+    type: Literal["inlineMarkdown"]
 
 
 class InlineVisualizationThreadRealtimeBemItemPresentation(BaseModel):
@@ -5827,10 +5575,7 @@ class InlineVisualizationThreadRealtimeBemItemPresentation(BaseModel):
         populate_by_name=True,
     )
     index: Annotated[int, Field(ge=0)]
-    type: Annotated[
-        Literal["inlineVisualization"],
-        Field(title="InlineVisualizationThreadRealtimeBemItemPresentationType"),
-    ]
+    type: Literal["inlineVisualization"]
 
 
 class ThreadRealtimeBemItemPresentation(
@@ -5840,9 +5585,6 @@ class ThreadRealtimeBemItemPresentation(
         | InlineVisualizationThreadRealtimeBemItemPresentation
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         WholeItemThreadRealtimeBemItemPresentation
         | InlineMarkdownThreadRealtimeBemItemPresentation
@@ -5883,10 +5625,7 @@ class RealtimeSessionStartedThreadRealtimeItem(BaseModel):
     )
     id: str
     realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
-    type: Annotated[
-        Literal["realtimeSessionStarted"],
-        Field(title="RealtimeSessionStartedThreadRealtimeItemType"),
-    ]
+    type: Literal["realtimeSessionStarted"]
 
 
 class BemItemPromotedThreadRealtimeItem(BaseModel):
@@ -5898,9 +5637,7 @@ class BemItemPromotedThreadRealtimeItem(BaseModel):
     item_id: str
     presentation: ThreadRealtimeBemItemPresentation
     turn_id: str
-    type: Annotated[
-        Literal["bemItemPromoted"], Field(title="BemItemPromotedThreadRealtimeItemType")
-    ]
+    type: Literal["bemItemPromoted"]
 
 
 class ThreadRealtimeItemAddedNotification(BaseModel):
@@ -5936,7 +5673,7 @@ class ThreadRealtimeSdpNotification(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadRealtimeSessionOutcome(Enum):
+class ThreadRealtimeSessionOutcome(StrEnum):
     ended = "ended"
     failed = "failed"
 
@@ -5945,7 +5682,7 @@ class WebsocketThreadRealtimeStartTransport(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["websocket"], Field(title="WebsocketThreadRealtimeStartTransportType")]
+    type: Literal["websocket"]
 
 
 class WebrtcThreadRealtimeStartTransport(BaseModel):
@@ -5958,7 +5695,7 @@ class WebrtcThreadRealtimeStartTransport(BaseModel):
             description="SDP offer generated by a WebRTC RTCPeerConnection after configuring audio and the realtime events data channel."
         ),
     ]
-    type: Annotated[Literal["webrtc"], Field(title="WebrtcThreadRealtimeStartTransportType")]
+    type: Literal["webrtc"]
 
 
 class ExistingCallThreadRealtimeStartTransport(BaseModel):
@@ -5972,9 +5709,7 @@ class ExistingCallThreadRealtimeStartTransport(BaseModel):
             description="Identifier of a realtime call already created and negotiated by the client.",
         ),
     ]
-    type: Annotated[
-        Literal["existingCall"], Field(title="ExistingCallThreadRealtimeStartTransportType")
-    ]
+    type: Literal["existingCall"]
 
 
 class ThreadRealtimeStartTransport(
@@ -5984,9 +5719,6 @@ class ThreadRealtimeStartTransport(
         | ExistingCallThreadRealtimeStartTransport
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         WebsocketThreadRealtimeStartTransport
         | WebrtcThreadRealtimeStartTransport
@@ -6022,7 +5754,7 @@ class ThreadRealtimeTranscriptDoneNotification(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadRealtimeTranscriptRole(Enum):
+class ThreadRealtimeTranscriptRole(StrEnum):
     user = "user"
     assistant = "assistant"
 
@@ -6065,6 +5797,17 @@ class ThreadResumeParams(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
+class ThreadResumeProgressNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    progress: Annotated[
+        int, Field(description="Percentage of the rollout decoded so far, from 0 to 100.", ge=0)
+    ]
+    request_id: Annotated[RequestId, Field(alias="requestId")]
+    thread_id: Annotated[str, Field(alias="threadId")]
+
+
 class ThreadRevertParams(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -6086,7 +5829,7 @@ class ThreadRevertedNotification(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadSearchSortKey(Enum):
+class ThreadSearchSortKey(StrEnum):
     created_at = "created_at"
     updated_at = "updated_at"
     recency_at = "recency_at"
@@ -6122,7 +5865,6 @@ class ThreadSectionDeleteParams(BaseModel):
 
 
 class ThreadSectionDeleteResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -6157,7 +5899,7 @@ class ThreadSectionMoveParams(BaseModel):
             alias="sectionId",
             description="Destination section, or `null` to remove the thread from its section.",
         ),
-    ] = None
+    ]
     thread_id: Annotated[
         str,
         Field(alias="threadId", description="Thread to move into, within, or out of a section."),
@@ -6165,7 +5907,6 @@ class ThreadSectionMoveParams(BaseModel):
 
 
 class ThreadSectionMoveResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -6200,7 +5941,6 @@ class ThreadSetNameParams(BaseModel):
 
 
 class ThreadSetNameResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -6227,20 +5967,19 @@ class ThreadShellCommandParams(BaseModel):
 
 
 class ThreadShellCommandResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class ThreadSortKey(Enum):
+class ThreadSortKey(StrEnum):
     created_at = "created_at"
     updated_at = "updated_at"
     recency_at = "recency_at"
     section_position = "section_position"
 
 
-class ThreadSource(str, Enum):
+class ThreadSource(StrEnum):
     user = "user"
     subagent = "subagent"
     memory_consolidation = "memory_consolidation"
@@ -6255,7 +5994,7 @@ class ThreadSource(str, Enum):
         return member
 
 
-class ThreadSourceKind(Enum):
+class ThreadSourceKind(StrEnum):
     cli = "cli"
     vscode = "vscode"
     exec = "exec"
@@ -6268,7 +6007,7 @@ class ThreadSourceKind(Enum):
     unknown = "unknown"
 
 
-class ThreadStartSource(Enum):
+class ThreadStartSource(StrEnum):
     startup = "startup"
     clear = "clear"
 
@@ -6277,21 +6016,21 @@ class NotLoadedThreadStatus(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["notLoaded"], Field(title="NotLoadedThreadStatusType")]
+    type: Literal["notLoaded"]
 
 
 class IdleThreadStatus(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["idle"], Field(title="IdleThreadStatusType")]
+    type: Literal["idle"]
 
 
 class SystemErrorThreadStatus(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["systemError"], Field(title="SystemErrorThreadStatusType")]
+    type: Literal["systemError"]
 
 
 class ActiveThreadStatus(BaseModel):
@@ -6299,7 +6038,7 @@ class ActiveThreadStatus(BaseModel):
         populate_by_name=True,
     )
     active_flags: Annotated[list[ThreadActiveFlag], Field(alias="activeFlags")]
-    type: Annotated[Literal["active"], Field(title="ActiveThreadStatusType")]
+    type: Literal["active"]
 
 
 class ThreadStatus(
@@ -6307,9 +6046,6 @@ class ThreadStatus(
         NotLoadedThreadStatus | IdleThreadStatus | SystemErrorThreadStatus | ActiveThreadStatus
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: NotLoadedThreadStatus | IdleThreadStatus | SystemErrorThreadStatus | ActiveThreadStatus
 
 
@@ -6319,6 +6055,8 @@ class ThreadStatusChangedNotification(BaseModel):
     )
     status: ThreadStatus
     thread_id: Annotated[str, Field(alias="threadId")]
+    waiting_tool_count: Annotated[int | None, Field(alias="waitingToolCount", ge=0)] = 0
+    waiting_until_ms: Annotated[int | None, Field(alias="waitingUntilMs")] = None
 
 
 class TurnStartedThreadTimelineEntry(BaseModel):
@@ -6328,7 +6066,7 @@ class TurnStartedThreadTimelineEntry(BaseModel):
     position: Annotated[int, Field(ge=0)]
     started_at: int | None = None
     turn_id: str
-    type: Annotated[Literal["turnStarted"], Field(title="TurnStartedThreadTimelineEntryType")]
+    type: Literal["turnStarted"]
 
 
 class ThreadUnarchiveParams(BaseModel):
@@ -6349,7 +6087,7 @@ class ThreadStartThreadUnreadPosition(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["threadStart"], Field(title="ThreadStartThreadUnreadPositionType")]
+    type: Literal["threadStart"]
 
 
 class TurnThreadUnreadPosition(BaseModel):
@@ -6357,13 +6095,10 @@ class TurnThreadUnreadPosition(BaseModel):
         populate_by_name=True,
     )
     turn_id: Annotated[str, Field(alias="turnId")]
-    type: Annotated[Literal["turn"], Field(title="TurnThreadUnreadPositionType")]
+    type: Literal["turn"]
 
 
 class ThreadUnreadPosition(RootModel[ThreadStartThreadUnreadPosition | TurnThreadUnreadPosition]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ThreadStartThreadUnreadPosition | TurnThreadUnreadPosition
 
 
@@ -6374,7 +6109,7 @@ class ThreadUnsubscribeParams(BaseModel):
     thread_id: Annotated[str, Field(alias="threadId")]
 
 
-class ThreadUnsubscribeStatus(Enum):
+class ThreadUnsubscribeStatus(StrEnum):
     not_loaded = "notLoaded"
     not_subscribed = "notSubscribed"
     unsubscribed = "unsubscribed"
@@ -6414,14 +6149,14 @@ class Tool(BaseModel):
     field_meta: Annotated[Any | None, Field(alias="_meta")] = None
     annotations: Any | None = None
     description: str | None = None
-    icons: list | None = None
+    icons: list[Any] | None = None
     input_schema: Annotated[Any, Field(alias="inputSchema")]
     name: str
     output_schema: Annotated[Any | None, Field(alias="outputSchema")] = None
     title: str | None = None
 
 
-class ToolExposureSurface(Enum):
+class ToolExposureSurface(StrEnum):
     code_mode = "code_mode"
     deferred = "deferred"
     direct = "direct"
@@ -6460,13 +6195,12 @@ class TurnInterruptParams(BaseModel):
 
 
 class TurnInterruptResponse(BaseModel):
-    pass
     model_config = ConfigDict(
         populate_by_name=True,
     )
 
 
-class TurnItemsView(Enum):
+class TurnItemsView(StrEnum):
     not_loaded = "notLoaded"
     summary = "summary"
     full = "full"
@@ -6481,13 +6215,13 @@ class TurnModerationMetadataNotification(BaseModel):
     turn_id: Annotated[str, Field(alias="turnId")]
 
 
-class TurnPlanStepStatus(Enum):
+class TurnPlanStepStatus(StrEnum):
     pending = "pending"
     in_progress = "inProgress"
     completed = "completed"
 
 
-class TurnStatus(Enum):
+class TurnStatus(StrEnum):
     completed = "completed"
     interrupted = "interrupted"
     failed = "failed"
@@ -6509,18 +6243,19 @@ class TextUserInput(BaseModel):
     text_elements: Annotated[
         list[TextElement] | None,
         Field(
-            description="UI-defined spans within `text` used to render or persist special elements."
+            description="UI-defined spans within `text` used to render or persist special elements.",
+            validate_default=True,
         ),
     ] = []
-    type: Annotated[Literal["text"], Field(title="TextUserInputType")]
+    type: Literal["text"]
 
 
-class ImageUserInput(BaseModel):
+class UrlUserInput(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[Literal["image"], Field(title="ImageUserInputType")]
+    type: Literal["image"]
     url: str
 
 
@@ -6529,8 +6264,12 @@ class FileIdUserInput(BaseModel):
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[Literal["image"], Field(title="ImageUserInputType")]
+    type: Literal["image"]
     file_id: Annotated[str, Field(alias="fileId")]
+
+
+class ImageUserInput(RootModel[UrlUserInput | FileIdUserInput]):
+    root: Annotated[UrlUserInput | FileIdUserInput, Field(title="ImageUserInput")]
 
 
 class LocalImageUserInput(BaseModel):
@@ -6539,14 +6278,14 @@ class LocalImageUserInput(BaseModel):
     )
     detail: ImageDetail | None = None
     path: str
-    type: Annotated[Literal["localImage"], Field(title="LocalImageUserInputType")]
+    type: Literal["localImage"]
 
 
 class AudioUserInput(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["audio"], Field(title="AudioUserInputType")]
+    type: Literal["audio"]
     url: str
 
 
@@ -6555,7 +6294,7 @@ class LocalAudioUserInput(BaseModel):
         populate_by_name=True,
     )
     path: str
-    type: Annotated[Literal["localAudio"], Field(title="LocalAudioUserInputType")]
+    type: Literal["localAudio"]
 
 
 class SkillUserInput(BaseModel):
@@ -6564,7 +6303,7 @@ class SkillUserInput(BaseModel):
     )
     name: str
     path: str
-    type: Annotated[Literal["skill"], Field(title="SkillUserInputType")]
+    type: Literal["skill"]
 
 
 class MentionUserInput(BaseModel):
@@ -6573,14 +6312,13 @@ class MentionUserInput(BaseModel):
     )
     name: str
     path: str
-    type: Annotated[Literal["mention"], Field(title="MentionUserInputType")]
+    type: Literal["mention"]
 
 
 class UserInput(
     RootModel[
         TextUserInput
         | ImageUserInput
-        | FileIdUserInput
         | LocalImageUserInput
         | AudioUserInput
         | LocalAudioUserInput
@@ -6588,13 +6326,9 @@ class UserInput(
         | MentionUserInput
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         TextUserInput
         | ImageUserInput
-        | FileIdUserInput
         | LocalImageUserInput
         | AudioUserInput
         | LocalAudioUserInput
@@ -6603,7 +6337,7 @@ class UserInput(
     )
 
 
-class Verbosity(Enum):
+class Verbosity(StrEnum):
     low = "low"
     medium = "medium"
     high = "high"
@@ -6629,14 +6363,14 @@ class SearchWebSearchAction(BaseModel):
     )
     queries: list[str] | None = None
     query: str | None = None
-    type: Annotated[Literal["search"], Field(title="SearchWebSearchActionType")]
+    type: Literal["search"]
 
 
 class OpenPageWebSearchAction(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["openPage"], Field(title="OpenPageWebSearchActionType")]
+    type: Literal["openPage"]
     url: str | None = None
 
 
@@ -6645,7 +6379,7 @@ class FindInPageWebSearchAction(BaseModel):
         populate_by_name=True,
     )
     pattern: str | None = None
-    type: Annotated[Literal["findInPage"], Field(title="FindInPageWebSearchActionType")]
+    type: Literal["findInPage"]
     url: str | None = None
 
 
@@ -6653,7 +6387,7 @@ class OtherWebSearchAction(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["other"], Field(title="OtherWebSearchActionType")]
+    type: Literal["other"]
 
 
 class WebSearchAction(
@@ -6664,9 +6398,6 @@ class WebSearchAction(
         | OtherWebSearchAction
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         SearchWebSearchAction
         | OpenPageWebSearchAction
@@ -6675,7 +6406,7 @@ class WebSearchAction(
     )
 
 
-class WebSearchContextSize(Enum):
+class WebSearchContextSize(StrEnum):
     low = "low"
     medium = "medium"
     high = "high"
@@ -6692,7 +6423,7 @@ class WebSearchLocation(BaseModel):
     timezone: str | None = None
 
 
-class WebSearchMode(Enum):
+class WebSearchMode(StrEnum):
     disabled = "disabled"
     cached = "cached"
     indexed = "indexed"
@@ -6709,13 +6440,13 @@ class WebSearchToolConfig(BaseModel):
     location: WebSearchLocation | None = None
 
 
-class WindowsSandboxImplementation(Enum):
+class WindowsSandboxImplementation(StrEnum):
     elevated = "elevated"
     unelevated = "unelevated"
     mxc = "mxc"
 
 
-class WindowsSandboxReadiness(Enum):
+class WindowsSandboxReadiness(StrEnum):
     ready = "ready"
     not_configured = "notConfigured"
     update_required = "updateRequired"
@@ -6728,7 +6459,7 @@ class WindowsSandboxReadinessResponse(BaseModel):
     status: WindowsSandboxReadiness
 
 
-class WindowsSandboxSetupMode(Enum):
+class WindowsSandboxSetupMode(StrEnum):
     elevated = "elevated"
     unelevated = "unelevated"
 
@@ -6757,7 +6488,7 @@ class WindowsWorldWritableWarningNotification(BaseModel):
     sample_paths: Annotated[list[str], Field(alias="samplePaths")]
 
 
-class WorkspaceMessageType(Enum):
+class WorkspaceMessageType(StrEnum):
     headline = "headline"
     announcement = "announcement"
     unknown = "unknown"
@@ -6774,7 +6505,7 @@ class WorkspaceRouting(BaseModel):
     chatgpt_account_id: Annotated[str, Field(alias="chatgptAccountId")]
 
 
-class WriteStatus(Enum):
+class WriteStatus(StrEnum):
     ok = "ok"
     ok_overridden = "okOverridden"
 
@@ -6785,13 +6516,10 @@ class ChatgptAccount(BaseModel):
     )
     email: str | None
     plan_type: Annotated[PlanType, Field(alias="planType")]
-    type: Annotated[Literal["chatgpt"], Field(title="ChatgptAccountType")]
+    type: Literal["chatgpt"]
 
 
 class Account(RootModel[ApiKeyAccount | ChatgptAccount | AmazonBedrockAccount]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ApiKeyAccount | ChatgptAccount | AmazonBedrockAccount
 
 
@@ -6972,7 +6700,7 @@ class InitializeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["initialize"], Field(title="InitializeRequestMethod")]
+    method: Literal["initialize"]
     params: InitializeParams
 
 
@@ -6981,7 +6709,7 @@ class ThreadResumeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/resume"], Field(title="Thread/resumeRequestMethod")]
+    method: Literal["thread/resume"]
     params: ThreadResumeParams
 
 
@@ -6990,7 +6718,7 @@ class ThreadArchiveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/archive"], Field(title="Thread/archiveRequestMethod")]
+    method: Literal["thread/archive"]
     params: ThreadArchiveParams
 
 
@@ -6999,7 +6727,7 @@ class ThreadDeleteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/delete"], Field(title="Thread/deleteRequestMethod")]
+    method: Literal["thread/delete"]
     params: ThreadDeleteParams
 
 
@@ -7008,7 +6736,7 @@ class ThreadUnsubscribeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/unsubscribe"], Field(title="Thread/unsubscribeRequestMethod")]
+    method: Literal["thread/unsubscribe"]
     params: ThreadUnsubscribeParams
 
 
@@ -7017,7 +6745,7 @@ class ThreadNameSetRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/name/set"], Field(title="Thread/name/setRequestMethod")]
+    method: Literal["thread/name/set"]
     params: ThreadSetNameParams
 
 
@@ -7026,7 +6754,7 @@ class ThreadGoalGetRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/goal/get"], Field(title="Thread/goal/getRequestMethod")]
+    method: Literal["thread/goal/get"]
     params: ThreadGoalGetParams
 
 
@@ -7035,9 +6763,7 @@ class ThreadMetadataUpdateRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/metadata/update"], Field(title="Thread/metadata/updateRequestMethod")
-    ]
+    method: Literal["thread/metadata/update"]
     params: ThreadMetadataUpdateParams
 
 
@@ -7046,9 +6772,7 @@ class ThreadAttachmentAddRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/attachment/add"], Field(title="Thread/attachment/addRequestMethod")
-    ]
+    method: Literal["thread/attachment/add"]
     params: ThreadAttachmentAddParams
 
 
@@ -7057,9 +6781,7 @@ class ThreadAttachmentListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/attachment/list"], Field(title="Thread/attachment/listRequestMethod")
-    ]
+    method: Literal["thread/attachment/list"]
     params: ThreadAttachmentListParams
 
 
@@ -7068,10 +6790,7 @@ class ThreadAttachmentOwnerListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/attachmentOwner/list"],
-        Field(title="Thread/attachmentOwner/listRequestMethod"),
-    ]
+    method: Literal["thread/attachmentOwner/list"]
     params: ThreadAttachmentOwnerListParams
 
 
@@ -7080,9 +6799,7 @@ class ThreadAttachmentRemoveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/attachment/remove"], Field(title="Thread/attachment/removeRequestMethod")
-    ]
+    method: Literal["thread/attachment/remove"]
     params: ThreadAttachmentRemoveParams
 
 
@@ -7091,9 +6808,7 @@ class ThreadSectionMoveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/section/move"], Field(title="Thread/section/moveRequestMethod")
-    ]
+    method: Literal["thread/section/move"]
     params: ThreadSectionMoveParams
 
 
@@ -7102,7 +6817,7 @@ class ThreadUnarchiveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/unarchive"], Field(title="Thread/unarchiveRequestMethod")]
+    method: Literal["thread/unarchive"]
     params: ThreadUnarchiveParams
 
 
@@ -7111,9 +6826,7 @@ class ThreadCompactStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/compact/start"], Field(title="Thread/compact/startRequestMethod")
-    ]
+    method: Literal["thread/compact/start"]
     params: ThreadCompactStartParams
 
 
@@ -7122,9 +6835,7 @@ class ThreadShellCommandRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/shellCommand"], Field(title="Thread/shellCommandRequestMethod")
-    ]
+    method: Literal["thread/shellCommand"]
     params: ThreadShellCommandParams
 
 
@@ -7133,10 +6844,7 @@ class ThreadApproveGuardianDeniedActionRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/approveGuardianDeniedAction"],
-        Field(title="Thread/approveGuardianDeniedActionRequestMethod"),
-    ]
+    method: Literal["thread/approveGuardianDeniedAction"]
     params: ThreadApproveGuardianDeniedActionParams
 
 
@@ -7145,7 +6853,7 @@ class ThreadRevertRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/revert"], Field(title="Thread/revertRequestMethod")]
+    method: Literal["thread/revert"]
     params: ThreadRevertParams
 
 
@@ -7154,7 +6862,7 @@ class ThreadSectionListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["threadSection/list"], Field(title="ThreadSection/listRequestMethod")]
+    method: Literal["threadSection/list"]
     params: ThreadSectionListParams
 
 
@@ -7163,9 +6871,7 @@ class ThreadSectionCreateRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["threadSection/create"], Field(title="ThreadSection/createRequestMethod")
-    ]
+    method: Literal["threadSection/create"]
     params: ThreadSectionCreateParams
 
 
@@ -7174,9 +6880,7 @@ class ThreadSectionUpdateRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["threadSection/update"], Field(title="ThreadSection/updateRequestMethod")
-    ]
+    method: Literal["threadSection/update"]
     params: ThreadSectionUpdateParams
 
 
@@ -7185,9 +6889,7 @@ class ThreadSectionDeleteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["threadSection/delete"], Field(title="ThreadSection/deleteRequestMethod")
-    ]
+    method: Literal["threadSection/delete"]
     params: ThreadSectionDeleteParams
 
 
@@ -7196,7 +6898,7 @@ class ThreadLoadedListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/loaded/list"], Field(title="Thread/loaded/listRequestMethod")]
+    method: Literal["thread/loaded/list"]
     params: ThreadLoadedListParams
 
 
@@ -7205,7 +6907,7 @@ class ThreadReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/read"], Field(title="Thread/readRequestMethod")]
+    method: Literal["thread/read"]
     params: ThreadReadParams
 
 
@@ -7214,7 +6916,7 @@ class ThreadItemsListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/items/list"], Field(title="Thread/items/listRequestMethod")]
+    method: Literal["thread/items/list"]
     params: ThreadItemsListParams
 
 
@@ -7223,9 +6925,7 @@ class ThreadInjectItemsRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["thread/inject_items"], Field(title="Thread/injectItemsRequestMethod")
-    ]
+    method: Literal["thread/inject_items"]
     params: ThreadInjectItemsParams
 
 
@@ -7234,7 +6934,7 @@ class SkillsListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["skills/list"], Field(title="Skills/listRequestMethod")]
+    method: Literal["skills/list"]
     params: SkillsListParams
 
 
@@ -7243,9 +6943,7 @@ class SkillsExtraRootsSetRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["skills/extraRoots/set"], Field(title="Skills/extraRoots/setRequestMethod")
-    ]
+    method: Literal["skills/extraRoots/set"]
     params: SkillsExtraRootsSetParams
 
 
@@ -7254,7 +6952,7 @@ class HooksListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["hooks/list"], Field(title="Hooks/listRequestMethod")]
+    method: Literal["hooks/list"]
     params: HooksListParams
 
 
@@ -7263,7 +6961,7 @@ class MarketplaceAddRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["marketplace/add"], Field(title="Marketplace/addRequestMethod")]
+    method: Literal["marketplace/add"]
     params: MarketplaceAddParams
 
 
@@ -7272,7 +6970,7 @@ class MarketplaceRemoveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["marketplace/remove"], Field(title="Marketplace/removeRequestMethod")]
+    method: Literal["marketplace/remove"]
     params: MarketplaceRemoveParams
 
 
@@ -7281,9 +6979,7 @@ class MarketplaceUpgradeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["marketplace/upgrade"], Field(title="Marketplace/upgradeRequestMethod")
-    ]
+    method: Literal["marketplace/upgrade"]
     params: MarketplaceUpgradeParams
 
 
@@ -7292,7 +6988,7 @@ class PluginListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/list"], Field(title="Plugin/listRequestMethod")]
+    method: Literal["plugin/list"]
     params: PluginListParams
 
 
@@ -7301,7 +6997,7 @@ class PluginInstalledRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/installed"], Field(title="Plugin/installedRequestMethod")]
+    method: Literal["plugin/installed"]
     params: PluginInstalledParams
 
 
@@ -7310,7 +7006,7 @@ class PluginReconcileRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/reconcile"], Field(title="Plugin/reconcileRequestMethod")]
+    method: Literal["plugin/reconcile"]
     params: PluginReconcileParams
 
 
@@ -7319,7 +7015,7 @@ class PluginReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/read"], Field(title="Plugin/readRequestMethod")]
+    method: Literal["plugin/read"]
     params: PluginReadParams
 
 
@@ -7328,7 +7024,7 @@ class PluginSkillReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/skill/read"], Field(title="Plugin/skill/readRequestMethod")]
+    method: Literal["plugin/skill/read"]
     params: PluginSkillReadParams
 
 
@@ -7337,7 +7033,7 @@ class PluginShareListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/share/list"], Field(title="Plugin/share/listRequestMethod")]
+    method: Literal["plugin/share/list"]
     params: PluginShareListParams
 
 
@@ -7346,9 +7042,7 @@ class PluginShareCheckoutRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["plugin/share/checkout"], Field(title="Plugin/share/checkoutRequestMethod")
-    ]
+    method: Literal["plugin/share/checkout"]
     params: PluginShareCheckoutParams
 
 
@@ -7357,9 +7051,7 @@ class PluginShareDeleteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["plugin/share/delete"], Field(title="Plugin/share/deleteRequestMethod")
-    ]
+    method: Literal["plugin/share/delete"]
     params: PluginShareDeleteParams
 
 
@@ -7368,7 +7060,7 @@ class AppReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["app/read"], Field(title="App/readRequestMethod")]
+    method: Literal["app/read"]
     params: AppsReadParams
 
 
@@ -7377,7 +7069,7 @@ class AppListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["app/list"], Field(title="App/listRequestMethod")]
+    method: Literal["app/list"]
     params: AppsListParams
 
 
@@ -7386,7 +7078,7 @@ class AppInstalledRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["app/installed"], Field(title="App/installedRequestMethod")]
+    method: Literal["app/installed"]
     params: AppsInstalledParams
 
 
@@ -7395,7 +7087,7 @@ class FsReadFileRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/readFile"], Field(title="Fs/readFileRequestMethod")]
+    method: Literal["fs/readFile"]
     params: FsReadFileParams
 
 
@@ -7404,7 +7096,7 @@ class FsWriteFileRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/writeFile"], Field(title="Fs/writeFileRequestMethod")]
+    method: Literal["fs/writeFile"]
     params: FsWriteFileParams
 
 
@@ -7413,7 +7105,7 @@ class FsCreateDirectoryRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/createDirectory"], Field(title="Fs/createDirectoryRequestMethod")]
+    method: Literal["fs/createDirectory"]
     params: FsCreateDirectoryParams
 
 
@@ -7422,7 +7114,7 @@ class FsGetMetadataRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/getMetadata"], Field(title="Fs/getMetadataRequestMethod")]
+    method: Literal["fs/getMetadata"]
     params: FsGetMetadataParams
 
 
@@ -7431,7 +7123,7 @@ class FsReadDirectoryRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/readDirectory"], Field(title="Fs/readDirectoryRequestMethod")]
+    method: Literal["fs/readDirectory"]
     params: FsReadDirectoryParams
 
 
@@ -7440,7 +7132,7 @@ class FsRemoveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/remove"], Field(title="Fs/removeRequestMethod")]
+    method: Literal["fs/remove"]
     params: FsRemoveParams
 
 
@@ -7449,7 +7141,7 @@ class FsCopyRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/copy"], Field(title="Fs/copyRequestMethod")]
+    method: Literal["fs/copy"]
     params: FsCopyParams
 
 
@@ -7458,7 +7150,7 @@ class FsWatchRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/watch"], Field(title="Fs/watchRequestMethod")]
+    method: Literal["fs/watch"]
     params: FsWatchParams
 
 
@@ -7467,7 +7159,7 @@ class FsUnwatchRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fs/unwatch"], Field(title="Fs/unwatchRequestMethod")]
+    method: Literal["fs/unwatch"]
     params: FsUnwatchParams
 
 
@@ -7476,9 +7168,7 @@ class SkillsConfigWriteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["skills/config/write"], Field(title="Skills/config/writeRequestMethod")
-    ]
+    method: Literal["skills/config/write"]
     params: SkillsConfigWriteParams
 
 
@@ -7487,7 +7177,7 @@ class PluginInstallRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/install"], Field(title="Plugin/installRequestMethod")]
+    method: Literal["plugin/install"]
     params: PluginInstallParams
 
 
@@ -7496,7 +7186,7 @@ class PluginUninstallRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/uninstall"], Field(title="Plugin/uninstallRequestMethod")]
+    method: Literal["plugin/uninstall"]
     params: PluginUninstallParams
 
 
@@ -7505,7 +7195,7 @@ class TurnInterruptRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["turn/interrupt"], Field(title="Turn/interruptRequestMethod")]
+    method: Literal["turn/interrupt"]
     params: TurnInterruptParams
 
 
@@ -7514,7 +7204,7 @@ class ModelListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["model/list"], Field(title="Model/listRequestMethod")]
+    method: Literal["model/list"]
     params: ModelListParams
 
 
@@ -7523,10 +7213,8 @@ class AccountGatewayOAuthReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/gatewayOAuth/read"], Field(title="Account/gatewayOAuth/readRequestMethod")
-    ]
-    params: None = None
+    method: Literal["account/gatewayOAuth/read"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountGatewayOAuthLoginRequest(BaseModel):
@@ -7534,11 +7222,8 @@ class AccountGatewayOAuthLoginRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/gatewayOAuth/login"],
-        Field(title="Account/gatewayOAuth/loginRequestMethod"),
-    ]
-    params: None = None
+    method: Literal["account/gatewayOAuth/login"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountGatewayOAuthCancelRequest(BaseModel):
@@ -7546,11 +7231,8 @@ class AccountGatewayOAuthCancelRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/gatewayOAuth/cancel"],
-        Field(title="Account/gatewayOAuth/cancelRequestMethod"),
-    ]
-    params: None = None
+    method: Literal["account/gatewayOAuth/cancel"]
+    params: Annotated[None, Field(None)] = None
 
 
 class ModelProviderCapabilitiesReadRequest(BaseModel):
@@ -7558,10 +7240,7 @@ class ModelProviderCapabilitiesReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["modelProvider/capabilities/read"],
-        Field(title="ModelProvider/capabilities/readRequestMethod"),
-    ]
+    method: Literal["modelProvider/capabilities/read"]
     params: ModelProviderCapabilitiesReadParams
 
 
@@ -7570,9 +7249,7 @@ class ExperimentalFeatureListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["experimentalFeature/list"], Field(title="ExperimentalFeature/listRequestMethod")
-    ]
+    method: Literal["experimentalFeature/list"]
     params: ExperimentalFeatureListParams
 
 
@@ -7581,9 +7258,7 @@ class PermissionProfileListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["permissionProfile/list"], Field(title="PermissionProfile/listRequestMethod")
-    ]
+    method: Literal["permissionProfile/list"]
     params: PermissionProfileListParams
 
 
@@ -7592,10 +7267,7 @@ class ExperimentalFeatureEnablementSetRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["experimentalFeature/enablement/set"],
-        Field(title="ExperimentalFeature/enablement/setRequestMethod"),
-    ]
+    method: Literal["experimentalFeature/enablement/set"]
     params: ExperimentalFeatureEnablementSetParams
 
 
@@ -7604,9 +7276,7 @@ class McpServerOauthLoginRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["mcpServer/oauth/login"], Field(title="McpServer/oauth/loginRequestMethod")
-    ]
+    method: Literal["mcpServer/oauth/login"]
     params: McpServerOauthLoginParams
 
 
@@ -7615,10 +7285,8 @@ class ConfigMcpServerReloadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["config/mcpServer/reload"], Field(title="Config/mcpServer/reloadRequestMethod")
-    ]
-    params: None = None
+    method: Literal["config/mcpServer/reload"]
+    params: Annotated[None, Field(None)] = None
 
 
 class McpServerToolCallRequest(BaseModel):
@@ -7626,9 +7294,7 @@ class McpServerToolCallRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["mcpServer/tool/call"], Field(title="McpServer/tool/callRequestMethod")
-    ]
+    method: Literal["mcpServer/tool/call"]
     params: McpServerToolCallParams
 
 
@@ -7637,9 +7303,7 @@ class WindowsSandboxSetupStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["windowsSandbox/setupStart"], Field(title="WindowsSandbox/setupStartRequestMethod")
-    ]
+    method: Literal["windowsSandbox/setupStart"]
     params: WindowsSandboxSetupStartParams
 
 
@@ -7648,10 +7312,8 @@ class WindowsSandboxReadinessRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["windowsSandbox/readiness"], Field(title="WindowsSandbox/readinessRequestMethod")
-    ]
-    params: None = None
+    method: Literal["windowsSandbox/readiness"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountLoginCancelRequest(BaseModel):
@@ -7659,9 +7321,7 @@ class AccountLoginCancelRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/login/cancel"], Field(title="Account/login/cancelRequestMethod")
-    ]
+    method: Literal["account/login/cancel"]
     params: CancelLoginAccountParams
 
 
@@ -7670,8 +7330,8 @@ class AccountLogoutRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["account/logout"], Field(title="Account/logoutRequestMethod")]
-    params: None = None
+    method: Literal["account/logout"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountRateLimitsReadRequest(BaseModel):
@@ -7679,9 +7339,7 @@ class AccountRateLimitsReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/rateLimits/read"], Field(title="Account/rateLimits/readRequestMethod")
-    ]
+    method: Literal["account/rateLimits/read"]
     params: GetAccountRateLimitsParams | None = None
 
 
@@ -7690,10 +7348,7 @@ class AccountRateLimitResetCreditConsumeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/rateLimitResetCredit/consume"],
-        Field(title="Account/rateLimitResetCredit/consumeRequestMethod"),
-    ]
+    method: Literal["account/rateLimitResetCredit/consume"]
     params: ConsumeAccountRateLimitResetCreditParams
 
 
@@ -7702,7 +7357,7 @@ class AccountUsageReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["account/usage/read"], Field(title="Account/usage/readRequestMethod")]
+    method: Literal["account/usage/read"]
     params: GetAccountTokenUsageParams | None = None
 
 
@@ -7711,11 +7366,8 @@ class AccountWorkspaceMessagesReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/workspaceMessages/read"],
-        Field(title="Account/workspaceMessages/readRequestMethod"),
-    ]
-    params: None = None
+    method: Literal["account/workspaceMessages/read"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountSendAddCreditsNudgeEmailRequest(BaseModel):
@@ -7723,10 +7375,7 @@ class AccountSendAddCreditsNudgeEmailRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/sendAddCreditsNudgeEmail"],
-        Field(title="Account/sendAddCreditsNudgeEmailRequestMethod"),
-    ]
+    method: Literal["account/sendAddCreditsNudgeEmail"]
     params: SendAddCreditsNudgeEmailParams
 
 
@@ -7735,7 +7384,7 @@ class FeedbackUploadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["feedback/upload"], Field(title="Feedback/uploadRequestMethod")]
+    method: Literal["feedback/upload"]
     params: FeedbackUploadParams
 
 
@@ -7744,7 +7393,7 @@ class CommandExecWriteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["command/exec/write"], Field(title="Command/exec/writeRequestMethod")]
+    method: Literal["command/exec/write"]
     params: CommandExecWriteParams
 
 
@@ -7753,9 +7402,7 @@ class CommandExecTerminateRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["command/exec/terminate"], Field(title="Command/exec/terminateRequestMethod")
-    ]
+    method: Literal["command/exec/terminate"]
     params: CommandExecTerminateParams
 
 
@@ -7764,8 +7411,17 @@ class ConfigReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["config/read"], Field(title="Config/readRequestMethod")]
+    method: Literal["config/read"]
     params: ConfigReadParams
+
+
+class ConfigReloadRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: RequestId
+    method: Literal["config/reload"]
+    params: ConfigReloadParams
 
 
 class ExternalAgentConfigDetectRequest(BaseModel):
@@ -7773,10 +7429,7 @@ class ExternalAgentConfigDetectRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["externalAgentConfig/detect"],
-        Field(title="ExternalAgentConfig/detectRequestMethod"),
-    ]
+    method: Literal["externalAgentConfig/detect"]
     params: ExternalAgentConfigDetectParams
 
 
@@ -7785,11 +7438,8 @@ class ExternalAgentConfigImportReadHistoriesRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["externalAgentConfig/import/readHistories"],
-        Field(title="ExternalAgentConfig/import/readHistoriesRequestMethod"),
-    ]
-    params: None = None
+    method: Literal["externalAgentConfig/import/readHistories"]
+    params: Annotated[None, Field(None)] = None
 
 
 class ConfigRequirementsReadRequest(BaseModel):
@@ -7797,10 +7447,8 @@ class ConfigRequirementsReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["configRequirements/read"], Field(title="ConfigRequirements/readRequestMethod")
-    ]
-    params: None = None
+    method: Literal["configRequirements/read"]
+    params: Annotated[None, Field(None)] = None
 
 
 class AccountReadRequest(BaseModel):
@@ -7808,7 +7456,7 @@ class AccountReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["account/read"], Field(title="Account/readRequestMethod")]
+    method: Literal["account/read"]
     params: GetAccountParams
 
 
@@ -7817,7 +7465,7 @@ class FuzzyFileSearchRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["fuzzyFileSearch"], Field(title="FuzzyFileSearchRequestMethod")]
+    method: Literal["fuzzyFileSearch"]
     params: FuzzyFileSearchParams
 
 
@@ -7849,9 +7497,6 @@ class CodexErrorInfo(
         | dict[str, Any]
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         CodexErrorInfoValue
         | HttpConnectionFailedCodexErrorInfo
@@ -7899,7 +7544,7 @@ class ReadCommandAction(BaseModel):
     command: str
     name: str
     path: LegacyAppPathString
-    type: Annotated[Literal["read"], Field(title="ReadCommandActionType")]
+    type: Literal["read"]
 
 
 class CommandAction(
@@ -7907,9 +7552,6 @@ class CommandAction(
         ReadCommandAction | ListFilesCommandAction | SearchCommandAction | UnknownCommandAction
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: ReadCommandAction | ListFilesCommandAction | SearchCommandAction | UnknownCommandAction
 
 
@@ -8128,12 +7770,12 @@ class ConfigurationReasoning(BaseModel):
     effort: ReasoningEffort
 
 
-class InputImageContentItem(BaseModel):
+class ImageUrlContentItem(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[Literal["input_image"], Field(title="InputImageContentItemType")]
+    type: Literal["input_image"]
     image_url: str
 
 
@@ -8142,28 +7784,21 @@ class FileIdContentItem(BaseModel):
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[Literal["input_image"], Field(title="InputImageContentItemType")]
+    type: Literal["input_image"]
     file_id: str
+
+
+class InputImageContentItem(RootModel[ImageUrlContentItem | FileIdContentItem]):
+    root: Annotated[ImageUrlContentItem | FileIdContentItem, Field(title="InputImageContentItem")]
 
 
 class ContentItem(
     RootModel[
-        InputTextContentItem
-        | InputImageContentItem
-        | FileIdContentItem
-        | InputAudioContentItem
-        | OutputTextContentItem
+        InputTextContentItem | InputImageContentItem | InputAudioContentItem | OutputTextContentItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
-        InputTextContentItem
-        | InputImageContentItem
-        | FileIdContentItem
-        | InputAudioContentItem
-        | OutputTextContentItem
+        InputTextContentItem | InputImageContentItem | InputAudioContentItem | OutputTextContentItem
     )
 
 
@@ -8289,7 +7924,7 @@ class PathFileSystemPath(BaseModel):
         populate_by_name=True,
     )
     path: LegacyAppPathString
-    type: Annotated[Literal["path"], Field(title="PathFileSystemPathType")]
+    type: Literal["path"]
 
 
 class KindFileSystemSpecialPath(BaseModel):
@@ -8319,9 +7954,6 @@ class FileSystemSpecialPath(
         | FileSystemSpecialPath1
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         RootFileSystemSpecialPath
         | MinimalFileSystemSpecialPath
@@ -8341,14 +7973,12 @@ class FileUpdateChange(BaseModel):
     path: str
 
 
-class InputImageFunctionCallOutputContentItem(BaseModel):
+class ImageUrlFunctionCallOutputContentItem(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[
-        Literal["input_image"], Field(title="InputImageFunctionCallOutputContentItemType")
-    ]
+    type: Literal["input_image"]
     image_url: str
 
 
@@ -8357,28 +7987,33 @@ class FileIdFunctionCallOutputContentItem(BaseModel):
         populate_by_name=True,
     )
     detail: ImageDetail | None = None
-    type: Annotated[
-        Literal["input_image"], Field(title="InputImageFunctionCallOutputContentItemType")
-    ]
+    type: Literal["input_image"]
     file_id: str
+
+
+class InputImageFunctionCallOutputContentItem(
+    RootModel[ImageUrlFunctionCallOutputContentItem | FileIdFunctionCallOutputContentItem]
+):
+    root: Annotated[
+        ImageUrlFunctionCallOutputContentItem | FileIdFunctionCallOutputContentItem,
+        Field(
+            description="Responses API compatible content items that can be returned by a tool call. This is a subset of ContentItem with the types we support as function call outputs.",
+            title="InputImageFunctionCallOutputContentItem",
+        ),
+    ]
 
 
 class FunctionCallOutputContentItem(
     RootModel[
         InputTextFunctionCallOutputContentItem
         | InputImageFunctionCallOutputContentItem
-        | FileIdFunctionCallOutputContentItem
         | InputAudioFunctionCallOutputContentItem
         | EncryptedContentFunctionCallOutputContentItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         InputTextFunctionCallOutputContentItem
         | InputImageFunctionCallOutputContentItem
-        | FileIdFunctionCallOutputContentItem
         | InputAudioFunctionCallOutputContentItem
         | EncryptedContentFunctionCallOutputContentItem,
         Field(
@@ -8448,8 +8083,11 @@ class CommandGuardianApprovalReviewAction(BaseModel):
     )
     command: str
     cwd: AbsolutePathBuf
+    justification: Annotated[
+        str | None, Field(description="User-provided justification from the original tool call.")
+    ] = None
     source: GuardianCommandSource
-    type: Annotated[Literal["command"], Field(title="CommandGuardianApprovalReviewActionType")]
+    type: Literal["command"]
 
 
 class ExecveGuardianApprovalReviewAction(BaseModel):
@@ -8460,7 +8098,7 @@ class ExecveGuardianApprovalReviewAction(BaseModel):
     cwd: AbsolutePathBuf
     program: str
     source: GuardianCommandSource
-    type: Annotated[Literal["execve"], Field(title="ExecveGuardianApprovalReviewActionType")]
+    type: Literal["execve"]
 
 
 class WriteStdinGuardianApprovalReviewAction(BaseModel):
@@ -8471,9 +8109,7 @@ class WriteStdinGuardianApprovalReviewAction(BaseModel):
     cwd: LegacyAppPathString
     process_id: Annotated[str, Field(alias="processId")]
     stdin: str
-    type: Annotated[
-        Literal["writeStdin"], Field(title="WriteStdinGuardianApprovalReviewActionType")
-    ]
+    type: Literal["writeStdin"]
 
 
 class NetworkAccessGuardianApprovalReviewAction(BaseModel):
@@ -8484,9 +8120,7 @@ class NetworkAccessGuardianApprovalReviewAction(BaseModel):
     port: Annotated[int, Field(ge=0)]
     protocol: NetworkApprovalProtocol
     target: str
-    type: Annotated[
-        Literal["networkAccess"], Field(title="NetworkAccessGuardianApprovalReviewActionType")
-    ]
+    type: Literal["networkAccess"]
 
 
 class HookMetadata1(BaseModel):
@@ -8608,9 +8242,6 @@ class AgentHookMetadata(BaseModel):
 class HookMetadata(
     RootModel[HookMetadata1 | HookMetadata2 | PromptHookMetadata | AgentHookMetadata]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: HookMetadata1 | HookMetadata2 | PromptHookMetadata | AgentHookMetadata
 
 
@@ -8701,7 +8332,7 @@ class ChatgptLoginAccountParams(BaseModel):
     )
     app_brand: Annotated[LoginAppBrand | None, Field(alias="appBrand")] = None
     codex_streamlined_login: Annotated[bool | None, Field(alias="codexStreamlinedLogin")] = None
-    type: Annotated[Literal["chatgpt"], Field(title="Chatgptv2::LoginAccountParamsType")]
+    type: Literal["chatgpt"]
     use_hosted_login_success_page: Annotated[
         bool | None, Field(alias="useHostedLoginSuccessPage")
     ] = None
@@ -8717,9 +8348,6 @@ class LoginAccountParams(
         | AmazonBedrockAccessKeysLoginAccountParams
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ApiKeyLoginAccountParams
         | ChatgptLoginAccountParams
@@ -8819,14 +8447,16 @@ class MigrationDetails(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    commands: list[CommandMigration] | None = []
-    hooks: list[HookMigration] | None = []
-    mcp_servers: Annotated[list[McpServerMigration] | None, Field(alias="mcpServers")] = []
+    commands: Annotated[list[CommandMigration] | None, Field(validate_default=True)] = []
+    hooks: Annotated[list[HookMigration] | None, Field(validate_default=True)] = []
+    mcp_servers: Annotated[
+        list[McpServerMigration] | None, Field(alias="mcpServers", validate_default=True)
+    ] = []
     memory: list[str] | None = None
-    plugins: list[PluginsMigration] | None = []
-    sessions: list[SessionMigration] | None = []
-    skills: list[SkillMigration] | None = []
-    subagents: list[SubagentMigration] | None = []
+    plugins: Annotated[list[PluginsMigration] | None, Field(validate_default=True)] = []
+    sessions: Annotated[list[SessionMigration] | None, Field(validate_default=True)] = []
+    skills: Annotated[list[SkillMigration] | None, Field(validate_default=True)] = []
+    subagents: Annotated[list[SubagentMigration] | None, Field(validate_default=True)] = []
 
 
 class MisalignmentErrorDetails(BaseModel):
@@ -8904,7 +8534,23 @@ class Model(BaseModel):
             description="Multi-agent runtime declared by this model, when available.",
         ),
     ] = None
-    service_tiers: Annotated[list[ModelServiceTier] | None, Field(alias="serviceTiers")] = []
+    provider_id: Annotated[
+        str | None,
+        Field(
+            alias="providerId",
+            description="Provider that serves this model when selected from a multi-provider picker.",
+        ),
+    ] = None
+    provider_name: Annotated[
+        str | None,
+        Field(
+            alias="providerName",
+            description="Friendly provider label shown beside the model when slugs are ambiguous.",
+        ),
+    ] = None
+    service_tiers: Annotated[
+        list[ModelServiceTier] | None, Field(alias="serviceTiers", validate_default=True)
+    ] = []
     supported_reasoning_efforts: Annotated[
         list[ReasoningEffortOption], Field(alias="supportedReasoningEfforts")
     ]
@@ -9159,7 +8805,7 @@ class MessageResponseItem(BaseModel):
     phase: MessagePhase | None = None
     role: str
     status: str | None = None
-    type: Annotated[Literal["message"], Field(title="MessageResponseItemType")]
+    type: Literal["message"]
 
 
 class WebSearchCallResponseItem(BaseModel):
@@ -9171,7 +8817,7 @@ class WebSearchCallResponseItem(BaseModel):
     id: str | None = None
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     status: str | None = None
-    type: Annotated[Literal["web_search_call"], Field(title="WebSearchCallResponseItemType")]
+    type: Literal["web_search_call"]
 
 
 class ConfigurationUpdateResponseItem(BaseModel):
@@ -9179,9 +8825,7 @@ class ConfigurationUpdateResponseItem(BaseModel):
         populate_by_name=True,
     )
     reasoning: ConfigurationReasoning
-    type: Annotated[
-        Literal["configuration_update"], Field(title="ConfigurationUpdateResponseItemType")
-    ]
+    type: Literal["configuration_update"]
 
 
 class ReviewStartParams(BaseModel):
@@ -9204,7 +8848,7 @@ class HourlyScheduledTaskSchedule(BaseModel):
     )
     days: list[ScheduledTaskWeekday] | None = None
     interval_hours: Annotated[int, Field(alias="intervalHours", ge=0)]
-    type: Annotated[Literal["hourly"], Field(title="HourlyScheduledTaskScheduleType")]
+    type: Literal["hourly"]
 
 
 class WeeklyScheduledTaskSchedule(BaseModel):
@@ -9213,7 +8857,7 @@ class WeeklyScheduledTaskSchedule(BaseModel):
     )
     days: list[ScheduledTaskWeekday]
     time: str
-    type: Annotated[Literal["weekly"], Field(title="WeeklyScheduledTaskScheduleType")]
+    type: Literal["weekly"]
 
 
 class ScheduledTaskSchedule(
@@ -9224,9 +8868,6 @@ class ScheduledTaskSchedule(
         | WeeklyScheduledTaskSchedule
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         HourlyScheduledTaskSchedule
         | DailyScheduledTaskSchedule
@@ -9256,9 +8897,7 @@ class ThreadStatusChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/status/changed"], Field(title="Thread/status/changedNotificationMethod")
-    ]
+    method: Literal["thread/status/changed"]
     params: ThreadStatusChangedNotification
 
 
@@ -9273,7 +8912,7 @@ class ThreadArchivedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["thread/archived"], Field(title="Thread/archivedNotificationMethod")]
+    method: Literal["thread/archived"]
     params: ThreadArchivedNotification
 
 
@@ -9288,7 +8927,7 @@ class ThreadDeletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["thread/deleted"], Field(title="Thread/deletedNotificationMethod")]
+    method: Literal["thread/deleted"]
     params: ThreadDeletedNotification
 
 
@@ -9303,9 +8942,7 @@ class ThreadUnarchivedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/unarchived"], Field(title="Thread/unarchivedNotificationMethod")
-    ]
+    method: Literal["thread/unarchived"]
     params: ThreadUnarchivedNotification
 
 
@@ -9320,7 +8957,7 @@ class ThreadClosedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["thread/closed"], Field(title="Thread/closedNotificationMethod")]
+    method: Literal["thread/closed"]
     params: ThreadClosedNotification
 
 
@@ -9335,7 +8972,7 @@ class ThreadRevertedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["thread/reverted"], Field(title="Thread/revertedNotificationMethod")]
+    method: Literal["thread/reverted"]
     params: ThreadRevertedNotification
 
 
@@ -9350,7 +8987,7 @@ class SkillsChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["skills/changed"], Field(title="Skills/changedNotificationMethod")]
+    method: Literal["skills/changed"]
     params: SkillsChangedNotification
 
 
@@ -9365,9 +9002,7 @@ class ThreadNameUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/name/updated"], Field(title="Thread/name/updatedNotificationMethod")
-    ]
+    method: Literal["thread/name/updated"]
     params: ThreadNameUpdatedNotification
 
 
@@ -9382,10 +9017,7 @@ class ThreadAttachmentUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/attachment/updated"],
-        Field(title="Thread/attachment/updatedNotificationMethod"),
-    ]
+    method: Literal["thread/attachment/updated"]
     params: ThreadAttachmentUpdatedNotification
 
 
@@ -9400,10 +9032,7 @@ class ThreadPredictionUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/prediction/updated"],
-        Field(title="Thread/prediction/updatedNotificationMethod"),
-    ]
+    method: Literal["thread/prediction/updated"]
     params: ThreadPredictionUpdatedNotification
 
 
@@ -9418,9 +9047,7 @@ class ThreadGoalClearedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/goal/cleared"], Field(title="Thread/goal/clearedNotificationMethod")
-    ]
+    method: Literal["thread/goal/cleared"]
     params: ThreadGoalClearedNotification
 
 
@@ -9435,9 +9062,7 @@ class ThreadQueueChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/queue/changed"], Field(title="Thread/queue/changedNotificationMethod")
-    ]
+    method: Literal["thread/queue/changed"]
     params: ThreadQueueChangedNotification
 
 
@@ -9452,10 +9077,23 @@ class ThreadProjectUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/project/updated"], Field(title="Thread/project/updatedNotificationMethod")
-    ]
+    method: Literal["thread/project/updated"]
     params: ThreadProjectUpdatedNotification
+
+
+class ThreadResumeProgressServerNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    emitted_at_ms: Annotated[
+        int | None,
+        Field(
+            alias="emittedAtMs",
+            description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
+        ),
+    ] = None
+    method: Literal["thread/resume/progress"]
+    params: ThreadResumeProgressNotification
 
 
 class HookStartedServerNotification(BaseModel):
@@ -9469,7 +9107,7 @@ class HookStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["hook/started"], Field(title="Hook/startedNotificationMethod")]
+    method: Literal["hook/started"]
     params: HookStartedNotification
 
 
@@ -9484,9 +9122,7 @@ class TurnDiffUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["turn/diff/updated"], Field(title="Turn/diff/updatedNotificationMethod")
-    ]
+    method: Literal["turn/diff/updated"]
     params: TurnDiffUpdatedNotification
 
 
@@ -9501,10 +9137,7 @@ class AutoApprovalReviewStrictReviewRequiredServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["autoApprovalReview/strictReviewRequired"],
-        Field(title="AutoApprovalReview/strictReviewRequiredNotificationMethod"),
-    ]
+    method: Literal["autoApprovalReview/strictReviewRequired"]
     params: StrictReviewRequiredNotification
 
 
@@ -9519,10 +9152,7 @@ class CommandExecOutputDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["command/exec/outputDelta"],
-        Field(title="Command/exec/outputDeltaNotificationMethod"),
-    ]
+    method: Literal["command/exec/outputDelta"]
     params: CommandExecOutputDeltaNotification
 
 
@@ -9537,9 +9167,7 @@ class ProcessOutputDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["process/outputDelta"], Field(title="Process/outputDeltaNotificationMethod")
-    ]
+    method: Literal["process/outputDelta"]
     params: ProcessOutputDeltaNotification
 
 
@@ -9554,10 +9182,7 @@ class ItemCommandExecutionTerminalInteractionServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/commandExecution/terminalInteraction"],
-        Field(title="Item/commandExecution/terminalInteractionNotificationMethod"),
-    ]
+    method: Literal["item/commandExecution/terminalInteraction"]
     params: TerminalInteractionNotification
 
 
@@ -9572,9 +9197,7 @@ class ServerRequestResolvedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["serverRequest/resolved"], Field(title="ServerRequest/resolvedNotificationMethod")
-    ]
+    method: Literal["serverRequest/resolved"]
     params: ServerRequestResolvedNotification
 
 
@@ -9589,7 +9212,7 @@ class AccountUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["account/updated"], Field(title="Account/updatedNotificationMethod")]
+    method: Literal["account/updated"]
     params: AccountUpdatedNotification
 
 
@@ -9604,10 +9227,7 @@ class AccountGatewayOAuthChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["account/gatewayOAuth/changed"],
-        Field(title="Account/gatewayOAuth/changedNotificationMethod"),
-    ]
+    method: Literal["account/gatewayOAuth/changed"]
     params: GatewayOAuthChangedNotification
 
 
@@ -9622,9 +9242,7 @@ class TurnModerationMetadataServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["turn/moderationMetadata"], Field(title="Turn/moderationMetadataNotificationMethod")
-    ]
+    method: Literal["turn/moderationMetadata"]
     params: TurnModerationMetadataNotification
 
 
@@ -9639,7 +9257,7 @@ class WarningServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["warning"], Field(title="WarningNotificationMethod")]
+    method: Literal["warning"]
     params: WarningNotification
 
 
@@ -9654,7 +9272,7 @@ class ConfigWarningServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["configWarning"], Field(title="ConfigWarningNotificationMethod")]
+    method: Literal["configWarning"]
     params: ConfigWarningNotification
 
 
@@ -9669,9 +9287,7 @@ class ThreadRealtimeStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/started"], Field(title="Thread/realtime/startedNotificationMethod")
-    ]
+    method: Literal["thread/realtime/started"]
     params: ThreadRealtimeStartedNotification
 
 
@@ -9686,10 +9302,7 @@ class ThreadRealtimeItemAddedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/itemAdded"],
-        Field(title="Thread/realtime/itemAddedNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/itemAdded"]
     params: ThreadRealtimeItemAddedNotification
 
 
@@ -9704,10 +9317,7 @@ class ThreadRealtimeItemTranscriptDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/item/transcript/delta"],
-        Field(title="Thread/realtime/item/transcript/deltaNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/item/transcript/delta"]
     params: ThreadRealtimeItemTranscriptDeltaNotification
 
 
@@ -9722,10 +9332,7 @@ class ThreadRealtimeTranscriptDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/transcript/delta"],
-        Field(title="Thread/realtime/transcript/deltaNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/transcript/delta"]
     params: ThreadRealtimeTranscriptDeltaNotification
 
 
@@ -9740,10 +9347,7 @@ class ThreadRealtimeTranscriptDoneServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/transcript/done"],
-        Field(title="Thread/realtime/transcript/doneNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/transcript/done"]
     params: ThreadRealtimeTranscriptDoneNotification
 
 
@@ -9758,10 +9362,7 @@ class ThreadRealtimeOutputAudioDeltaServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/outputAudio/delta"],
-        Field(title="Thread/realtime/outputAudio/deltaNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/outputAudio/delta"]
     params: ThreadRealtimeOutputAudioDeltaNotification
 
 
@@ -9776,9 +9377,7 @@ class ThreadRealtimeSdpServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/sdp"], Field(title="Thread/realtime/sdpNotificationMethod")
-    ]
+    method: Literal["thread/realtime/sdp"]
     params: ThreadRealtimeSdpNotification
 
 
@@ -9793,9 +9392,7 @@ class ThreadRealtimeErrorServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/error"], Field(title="Thread/realtime/errorNotificationMethod")
-    ]
+    method: Literal["thread/realtime/error"]
     params: ThreadRealtimeErrorNotification
 
 
@@ -9810,9 +9407,7 @@ class ThreadRealtimeClosedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/closed"], Field(title="Thread/realtime/closedNotificationMethod")
-    ]
+    method: Literal["thread/realtime/closed"]
     params: ThreadRealtimeClosedNotification
 
 
@@ -9827,10 +9422,7 @@ class WindowsWorldWritableWarningServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["windows/worldWritableWarning"],
-        Field(title="Windows/worldWritableWarningNotificationMethod"),
-    ]
+    method: Literal["windows/worldWritableWarning"]
     params: WindowsWorldWritableWarningNotification
 
 
@@ -9845,9 +9437,7 @@ class AccountLoginCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["account/login/completed"], Field(title="Account/login/completedNotificationMethod")
-    ]
+    method: Literal["account/login/completed"]
     params: AccountLoginCompletedNotification
 
 
@@ -9923,9 +9513,6 @@ class ThreadSpawnSubAgentSource(BaseModel):
 class SubAgentSource(
     RootModel[SubAgentSourceValue | ThreadSpawnSubAgentSource | OtherSubAgentSource]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: SubAgentSourceValue | ThreadSpawnSubAgentSource | OtherSubAgentSource
 
 
@@ -10045,7 +9632,7 @@ class UserMessageThreadItem(BaseModel):
     client_id: Annotated[str | None, Field(alias="clientId")] = None
     content: list[UserInput]
     id: str
-    type: Annotated[Literal["userMessage"], Field(title="UserMessageThreadItemType")]
+    type: Literal["userMessage"]
 
 
 class AgentMessageThreadItem(BaseModel):
@@ -10058,7 +9645,7 @@ class AgentMessageThreadItem(BaseModel):
     phase: MessagePhase | None = None
     questions: list[AsyncUserInputQuestion] | None = None
     text: str
-    type: Annotated[Literal["agentMessage"], Field(title="AgentMessageThreadItemType")]
+    type: Literal["agentMessage"]
 
 
 class CommandExecutionThreadItem(BaseModel):
@@ -10114,7 +9701,7 @@ class CommandExecutionThreadItem(BaseModel):
     ] = None
     source: CommandExecutionSource | None = "agent"
     status: CommandExecutionStatus
-    type: Annotated[Literal["commandExecution"], Field(title="CommandExecutionThreadItemType")]
+    type: Literal["commandExecution"]
 
 
 class FileChangeThreadItem(BaseModel):
@@ -10123,8 +9710,9 @@ class FileChangeThreadItem(BaseModel):
     )
     changes: list[FileUpdateChange]
     id: str
+    origin: FileChangeOrigin | None = None
     status: PatchApplyStatus
-    type: Annotated[Literal["fileChange"], Field(title="FileChangeThreadItemType")]
+    type: Literal["fileChange"]
 
 
 class CollabAgentToolCallThreadItem(BaseModel):
@@ -10170,9 +9758,7 @@ class CollabAgentToolCallThreadItem(BaseModel):
         CollabAgentToolCallStatus, Field(description="Current status of the collab tool call.")
     ]
     tool: Annotated[CollabAgentTool, Field(description="Name of the collab tool that was invoked.")]
-    type: Annotated[
-        Literal["collabAgentToolCall"], Field(title="CollabAgentToolCallThreadItemType")
-    ]
+    type: Literal["collabAgentToolCall"]
 
 
 class WebSearchThreadItem(BaseModel):
@@ -10183,12 +9769,12 @@ class WebSearchThreadItem(BaseModel):
     id: str
     query: str
     results: Annotated[
-        list | None,
+        list[Any] | None,
         Field(
             description="Structured search results returned out-of-band by standalone web search.\n\nThese stay as opaque JSON at the extension/app-server boundary so new result fields and result types can pass through without a Codex release."
         ),
     ] = None
-    type: Annotated[Literal["webSearch"], Field(title="WebSearchThreadItemType")]
+    type: Literal["webSearch"]
 
 
 class ThreadListParams(BaseModel):
@@ -10299,9 +9885,7 @@ class TranscriptSegmentThreadRealtimeItem(BaseModel):
     realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
     role: ThreadRealtimeTranscriptRole
     text: str
-    type: Annotated[
-        Literal["transcriptSegment"], Field(title="TranscriptSegmentThreadRealtimeItemType")
-    ]
+    type: Literal["transcriptSegment"]
 
 
 class RealtimeSessionClosedThreadRealtimeItem(BaseModel):
@@ -10311,9 +9895,7 @@ class RealtimeSessionClosedThreadRealtimeItem(BaseModel):
     id: str
     realtime_session_id: Annotated[str, Field(alias="realtimeSessionId")]
     outcome: ThreadRealtimeSessionOutcome
-    type: Annotated[
-        Literal["realtimeSessionClosed"], Field(title="RealtimeSessionClosedThreadRealtimeItemType")
-    ]
+    type: Literal["realtimeSessionClosed"]
 
 
 class ThreadRealtimeItem(
@@ -10324,9 +9906,6 @@ class ThreadRealtimeItem(
         | RealtimeSessionClosedThreadRealtimeItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         RealtimeSessionStartedThreadRealtimeItem
         | TranscriptSegmentThreadRealtimeItem
@@ -10504,7 +10083,7 @@ class RealtimeThreadTimelineEntry(BaseModel):
     )
     item: ThreadRealtimeItem
     position: Annotated[int, Field(ge=0)]
-    type: Annotated[Literal["realtime"], Field(title="RealtimeThreadTimelineEntryType")]
+    type: Literal["realtime"]
 
 
 class ThreadTokenUsage(BaseModel):
@@ -10718,7 +10297,7 @@ class ThreadStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/start"], Field(title="Thread/startRequestMethod")]
+    method: Literal["thread/start"]
     params: ThreadStartParams
 
 
@@ -10727,7 +10306,7 @@ class ThreadForkRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/fork"], Field(title="Thread/forkRequestMethod")]
+    method: Literal["thread/fork"]
     params: ThreadForkParams
 
 
@@ -10736,7 +10315,7 @@ class ThreadGoalSetRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/goal/set"], Field(title="Thread/goal/setRequestMethod")]
+    method: Literal["thread/goal/set"]
     params: ThreadGoalSetParams
 
 
@@ -10745,7 +10324,7 @@ class ThreadGoalClearRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/goal/clear"], Field(title="Thread/goal/clearRequestMethod")]
+    method: Literal["thread/goal/clear"]
     params: ThreadGoalClearParams
 
 
@@ -10754,7 +10333,7 @@ class ThreadListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/list"], Field(title="Thread/listRequestMethod")]
+    method: Literal["thread/list"]
     params: ThreadListParams
 
 
@@ -10763,7 +10342,7 @@ class ThreadTurnsListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["thread/turns/list"], Field(title="Thread/turns/listRequestMethod")]
+    method: Literal["thread/turns/list"]
     params: ThreadTurnsListParams
 
 
@@ -10772,10 +10351,7 @@ class PluginShareUpdateTargetsRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["plugin/share/updateTargets"],
-        Field(title="Plugin/share/updateTargetsRequestMethod"),
-    ]
+    method: Literal["plugin/share/updateTargets"]
     params: PluginShareUpdateTargetsParams
 
 
@@ -10784,7 +10360,7 @@ class TurnSteerRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["turn/steer"], Field(title="Turn/steerRequestMethod")]
+    method: Literal["turn/steer"]
     params: TurnSteerParams
 
 
@@ -10793,7 +10369,7 @@ class ReviewStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["review/start"], Field(title="Review/startRequestMethod")]
+    method: Literal["review/start"]
     params: ReviewStartParams
 
 
@@ -10802,9 +10378,7 @@ class McpServerStatusListRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["mcpServerStatus/list"], Field(title="McpServerStatus/listRequestMethod")
-    ]
+    method: Literal["mcpServerStatus/list"]
     params: ListMcpServerStatusParams
 
 
@@ -10813,9 +10387,7 @@ class McpServerResourceReadRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["mcpServer/resource/read"], Field(title="McpServer/resource/readRequestMethod")
-    ]
+    method: Literal["mcpServer/resource/read"]
     params: McpResourceReadParams
 
 
@@ -10824,9 +10396,7 @@ class AccountLoginStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["account/login/start"], Field(title="Account/login/startRequestMethod")
-    ]
+    method: Literal["account/login/start"]
     params: LoginAccountParams
 
 
@@ -10835,7 +10405,7 @@ class CommandExecRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["command/exec"], Field(title="Command/execRequestMethod")]
+    method: Literal["command/exec"]
     params: CommandExecParams
 
 
@@ -10844,9 +10414,7 @@ class CommandExecResizeRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["command/exec/resize"], Field(title="Command/exec/resizeRequestMethod")
-    ]
+    method: Literal["command/exec/resize"]
     params: CommandExecResizeParams
 
 
@@ -10855,7 +10423,7 @@ class ConfigValueWriteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["config/value/write"], Field(title="Config/value/writeRequestMethod")]
+    method: Literal["config/value/write"]
     params: ConfigValueWriteParams
 
 
@@ -10956,6 +10524,7 @@ class ErrorNotification(BaseModel):
         populate_by_name=True,
     )
     error: TurnError
+    request_id: Annotated[RequestId | None, Field(alias="requestId")] = None
     thread_id: Annotated[str, Field(alias="threadId")]
     turn_id: Annotated[str, Field(alias="turnId")]
     will_retry: Annotated[bool, Field(alias="willRetry")]
@@ -11030,16 +10599,13 @@ class SpecialFileSystemPath(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    type: Annotated[Literal["special"], Field(title="SpecialFileSystemPathType")]
+    type: Literal["special"]
     value: FileSystemSpecialPath
 
 
 class FileSystemPath(
     RootModel[PathFileSystemPath | GlobPatternFileSystemPath | SpecialFileSystemPath]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: PathFileSystemPath | GlobPatternFileSystemPath | SpecialFileSystemPath
 
 
@@ -11052,9 +10618,6 @@ class FileSystemSandboxEntry(BaseModel):
 
 
 class FunctionCallOutputBody(RootModel[str | list[FunctionCallOutputContentItem]]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: str | list[FunctionCallOutputContentItem]
 
 
@@ -11278,9 +10841,7 @@ class FunctionCallOutputResponseItem(BaseModel):
     name: str | None = None
     namespace: str | None = None
     output: FunctionCallOutputBody
-    type: Annotated[
-        Literal["function_call_output"], Field(title="FunctionCallOutputResponseItemType")
-    ]
+    type: Literal["function_call_output"]
 
 
 class CustomToolCallOutputResponseItem(BaseModel):
@@ -11292,9 +10853,7 @@ class CustomToolCallOutputResponseItem(BaseModel):
     internal_chat_message_metadata_passthrough: InternalChatMessageMetadataPassthrough | None = None
     name: str | None = None
     output: FunctionCallOutputBody
-    type: Annotated[
-        Literal["custom_tool_call_output"], Field(title="CustomToolCallOutputResponseItemType")
-    ]
+    type: Literal["custom_tool_call_output"]
 
 
 class ResponseItem(
@@ -11319,9 +10878,6 @@ class ResponseItem(
         | OtherResponseItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         AdditionalToolsResponseItem
         | MessageResponseItem
@@ -11355,7 +10911,7 @@ class ErrorServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["error"], Field(title="ErrorNotificationMethod")]
+    method: Literal["error"]
     params: ErrorNotification
 
 
@@ -11370,10 +10926,7 @@ class ThreadReadStateChangedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/readState/changed"],
-        Field(title="Thread/readState/changedNotificationMethod"),
-    ]
+    method: Literal["thread/readState/changed"]
     params: ThreadReadStateChangedNotification
 
 
@@ -11388,9 +10941,7 @@ class ThreadGoalUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/goal/updated"], Field(title="Thread/goal/updatedNotificationMethod")
-    ]
+    method: Literal["thread/goal/updated"]
     params: ThreadGoalUpdatedNotification
 
 
@@ -11405,9 +10956,7 @@ class ThreadSettingsUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/settings/updated"], Field(title="Thread/settings/updatedNotificationMethod")
-    ]
+    method: Literal["thread/settings/updated"]
     params: ThreadSettingsUpdatedNotification
 
 
@@ -11422,10 +10971,7 @@ class ThreadTokenUsageUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/tokenUsage/updated"],
-        Field(title="Thread/tokenUsage/updatedNotificationMethod"),
-    ]
+    method: Literal["thread/tokenUsage/updated"]
     params: ThreadTokenUsageUpdatedNotification
 
 
@@ -11440,7 +10986,7 @@ class HookCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["hook/completed"], Field(title="Hook/completedNotificationMethod")]
+    method: Literal["hook/completed"]
     params: HookCompletedNotification
 
 
@@ -11455,9 +11001,7 @@ class TurnPlanUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["turn/plan/updated"], Field(title="Turn/plan/updatedNotificationMethod")
-    ]
+    method: Literal["turn/plan/updated"]
     params: TurnPlanUpdatedNotification
 
 
@@ -11472,10 +11016,7 @@ class ItemFileChangePatchUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/fileChange/patchUpdated"],
-        Field(title="Item/fileChange/patchUpdatedNotificationMethod"),
-    ]
+    method: Literal["item/fileChange/patchUpdated"]
     params: FileChangePatchUpdatedNotification
 
 
@@ -11490,10 +11031,7 @@ class AccountRateLimitsUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["account/rateLimits/updated"],
-        Field(title="Account/rateLimits/updatedNotificationMethod"),
-    ]
+    method: Literal["account/rateLimits/updated"]
     params: AccountRateLimitsUpdatedNotification
 
 
@@ -11508,9 +11046,7 @@ class AppListUpdatedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["app/list/updated"], Field(title="App/list/updatedNotificationMethod")
-    ]
+    method: Literal["app/list/updated"]
     params: AppListUpdatedNotification
 
 
@@ -11525,10 +11061,7 @@ class ExternalAgentConfigImportProgressServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["externalAgentConfig/import/progress"],
-        Field(title="ExternalAgentConfig/import/progressNotificationMethod"),
-    ]
+    method: Literal["externalAgentConfig/import/progress"]
     params: ExternalAgentConfigImportProgressNotification
 
 
@@ -11543,10 +11076,7 @@ class ExternalAgentConfigImportCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["externalAgentConfig/import/completed"],
-        Field(title="ExternalAgentConfig/import/completedNotificationMethod"),
-    ]
+    method: Literal["externalAgentConfig/import/completed"]
     params: ExternalAgentConfigImportCompletedNotification
 
 
@@ -11561,10 +11091,7 @@ class ThreadRealtimeItemStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/item/started"],
-        Field(title="Thread/realtime/item/startedNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/item/started"]
     params: ThreadRealtimeItemStartedNotification
 
 
@@ -11579,10 +11106,7 @@ class ThreadRealtimeItemCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["thread/realtime/item/completed"],
-        Field(title="Thread/realtime/item/completedNotificationMethod"),
-    ]
+    method: Literal["thread/realtime/item/completed"]
     params: ThreadRealtimeItemCompletedNotification
 
 
@@ -11597,10 +11121,7 @@ class WindowsSandboxSetupCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["windowsSandbox/setupCompleted"],
-        Field(title="WindowsSandbox/setupCompletedNotificationMethod"),
-    ]
+    method: Literal["windowsSandbox/setupCompleted"]
     params: WindowsSandboxSetupCompletedNotification
 
 
@@ -11613,9 +11134,6 @@ class SubAgentSessionSource(BaseModel):
 
 
 class SessionSource(RootModel[SessionSourceValue | CustomSessionSource | SubAgentSessionSource]):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: SessionSourceValue | CustomSessionSource | SubAgentSessionSource
 
 
@@ -11627,7 +11145,7 @@ class FunctionCallOutputThreadItem(BaseModel):
     name: str
     namespace: str | None = None
     output: FunctionCallOutputBody
-    type: Annotated[Literal["functionCallOutput"], Field(title="FunctionCallOutputThreadItemType")]
+    type: Literal["functionCallOutput"]
 
 
 class ThreadItem(
@@ -11653,9 +11171,6 @@ class ThreadItem(
         | ContextCompactionThreadItem
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         UserMessageThreadItem
         | HookPromptThreadItem
@@ -11729,7 +11244,7 @@ class ItemThreadTimelineEntry(BaseModel):
     item: ThreadItem
     position: Annotated[int, Field(ge=0)]
     turn_id: Annotated[str, Field(alias="turnId")]
-    type: Annotated[Literal["item"], Field(title="ItemThreadTimelineEntryType")]
+    type: Literal["item"]
 
 
 class TurnCompletedThreadTimelineEntry(BaseModel):
@@ -11743,7 +11258,7 @@ class TurnCompletedThreadTimelineEntry(BaseModel):
     started_at: int | None = None
     status: TurnStatus
     turn_id: str
-    type: Annotated[Literal["turnCompleted"], Field(title="TurnCompletedThreadTimelineEntryType")]
+    type: Literal["turnCompleted"]
 
 
 class ThreadTimelineEntry(
@@ -11754,9 +11269,6 @@ class ThreadTimelineEntry(
         | TurnCompletedThreadTimelineEntry
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ItemThreadTimelineEntry
         | RealtimeThreadTimelineEntry
@@ -11879,7 +11391,7 @@ class PluginShareSaveRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["plugin/share/save"], Field(title="Plugin/share/saveRequestMethod")]
+    method: Literal["plugin/share/save"]
     params: PluginShareSaveParams
 
 
@@ -11888,7 +11400,7 @@ class ConfigBatchWriteRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["config/batchWrite"], Field(title="Config/batchWriteRequestMethod")]
+    method: Literal["config/batchWrite"]
     params: ConfigBatchWriteParams
 
 
@@ -11991,7 +11503,9 @@ class ExternalAgentConfigDetectResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    connectors: list[ExternalAgentDetectedConnectorCandidate] | None = []
+    connectors: Annotated[
+        list[ExternalAgentDetectedConnectorCandidate] | None, Field(validate_default=True)
+    ] = []
     items: list[ExternalAgentConfigMigrationItem]
 
 
@@ -12196,7 +11710,7 @@ class TurnStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["turn/started"], Field(title="Turn/startedNotificationMethod")]
+    method: Literal["turn/started"]
     params: TurnStartedNotification
 
 
@@ -12211,7 +11725,7 @@ class TurnCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["turn/completed"], Field(title="Turn/completedNotificationMethod")]
+    method: Literal["turn/completed"]
     params: TurnCompletedNotification
 
 
@@ -12226,7 +11740,7 @@ class ItemStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["item/started"], Field(title="Item/startedNotificationMethod")]
+    method: Literal["item/started"]
     params: ItemStartedNotification
 
 
@@ -12241,7 +11755,7 @@ class ItemCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["item/completed"], Field(title="Item/completedNotificationMethod")]
+    method: Literal["item/completed"]
     params: ItemCompletedNotification
 
 
@@ -12341,7 +11855,7 @@ class Thread(BaseModel):
             alias="projectId",
             description="Canonical project assignment owned by app-server, if any.",
         ),
-    ] = None
+    ]
     reasoning_effort: Annotated[
         ReasoningEffort | None,
         Field(
@@ -12428,6 +11942,7 @@ class ThreadForkResponse(BaseModel):
         Field(
             alias="instructionSources",
             description="Environment-native paths to instruction source files currently loaded for this thread.",
+            validate_default=True,
         ),
     ] = []
     model: str
@@ -12510,6 +12025,7 @@ class ThreadResumeResponse(BaseModel):
         Field(
             alias="instructionSources",
             description="Environment-native paths to instruction source files currently loaded for this thread.",
+            validate_default=True,
         ),
     ] = []
     items_backwards_cursor: Annotated[
@@ -12598,6 +12114,7 @@ class ThreadStartResponse(BaseModel):
         Field(
             alias="instructionSources",
             description="Environment-native paths to instruction source files currently loaded for this thread.",
+            validate_default=True,
         ),
     ] = []
     model: str
@@ -12754,7 +12271,7 @@ class TurnStartRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[Literal["turn/start"], Field(title="Turn/startRequestMethod")]
+    method: Literal["turn/start"]
     params: TurnStartParams
 
 
@@ -12763,10 +12280,7 @@ class ExternalAgentConfigImportRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["externalAgentConfig/import"],
-        Field(title="ExternalAgentConfig/importRequestMethod"),
-    ]
+    method: Literal["externalAgentConfig/import"]
     params: ExternalAgentConfigImportParams
 
 
@@ -12775,10 +12289,7 @@ class ExternalAgentConfigImportRecordHistoryRequest(BaseModel):
         populate_by_name=True,
     )
     id: RequestId
-    method: Annotated[
-        Literal["externalAgentConfig/import/recordHistory"],
-        Field(title="ExternalAgentConfig/import/recordHistoryRequestMethod"),
-    ]
+    method: Literal["externalAgentConfig/import/recordHistory"]
     params: ExternalAgentConfigImportHistoryRecordParams
 
 
@@ -12880,6 +12391,7 @@ class ClientRequest(
         | CommandExecTerminateRequest
         | CommandExecResizeRequest
         | ConfigReadRequest
+        | ConfigReloadRequest
         | ExternalAgentConfigDetectRequest
         | ExternalAgentConfigImportRequest
         | ExternalAgentConfigImportRecordHistoryRequest
@@ -12891,9 +12403,6 @@ class ClientRequest(
         | FuzzyFileSearchRequest
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         InitializeRequest
         | ThreadStartRequest
@@ -12991,6 +12500,7 @@ class ClientRequest(
         | CommandExecTerminateRequest
         | CommandExecResizeRequest
         | ConfigReadRequest
+        | ConfigReloadRequest
         | ExternalAgentConfigDetectRequest
         | ExternalAgentConfigImportRequest
         | ExternalAgentConfigImportRecordHistoryRequest
@@ -13010,10 +12520,7 @@ class RequestPermissionsGuardianApprovalReviewAction(BaseModel):
     )
     permissions: RequestPermissionProfile
     reason: str | None = None
-    type: Annotated[
-        Literal["requestPermissions"],
-        Field(title="RequestPermissionsGuardianApprovalReviewActionType"),
-    ]
+    type: Literal["requestPermissions"]
 
 
 class GuardianApprovalReviewAction(
@@ -13027,9 +12534,6 @@ class GuardianApprovalReviewAction(
         | RequestPermissionsGuardianApprovalReviewAction
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: (
         CommandGuardianApprovalReviewAction
         | ExecveGuardianApprovalReviewAction
@@ -13108,7 +12612,8 @@ class PluginInstalledResponse(BaseModel):
         populate_by_name=True,
     )
     marketplace_load_errors: Annotated[
-        list[MarketplaceLoadErrorInfo] | None, Field(alias="marketplaceLoadErrors")
+        list[MarketplaceLoadErrorInfo] | None,
+        Field(alias="marketplaceLoadErrors", validate_default=True),
     ] = []
     marketplaces: list[PluginMarketplaceEntry]
 
@@ -13119,7 +12624,8 @@ class PluginListResponse(BaseModel):
     )
     featured_plugin_ids: Annotated[list[str] | None, Field(alias="featuredPluginIds")] = []
     marketplace_load_errors: Annotated[
-        list[MarketplaceLoadErrorInfo] | None, Field(alias="marketplaceLoadErrors")
+        list[MarketplaceLoadErrorInfo] | None,
+        Field(alias="marketplaceLoadErrors", validate_default=True),
     ] = []
     marketplaces: list[PluginMarketplaceEntry]
 
@@ -13135,7 +12641,7 @@ class ThreadStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[Literal["thread/started"], Field(title="Thread/startedNotificationMethod")]
+    method: Literal["thread/started"]
     params: ThreadStartedNotification
 
 
@@ -13150,10 +12656,7 @@ class ItemAutoApprovalReviewStartedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/autoApprovalReview/started"],
-        Field(title="Item/autoApprovalReview/startedNotificationMethod"),
-    ]
+    method: Literal["item/autoApprovalReview/started"]
     params: ItemGuardianApprovalReviewStartedNotification
 
 
@@ -13168,10 +12671,7 @@ class ItemAutoApprovalReviewCompletedServerNotification(BaseModel):
             description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
         ),
     ] = None
-    method: Annotated[
-        Literal["item/autoApprovalReview/completed"],
-        Field(title="Item/autoApprovalReview/completedNotificationMethod"),
-    ]
+    method: Literal["item/autoApprovalReview/completed"]
     params: ItemGuardianApprovalReviewCompletedNotification
 
 
@@ -13199,6 +12699,7 @@ class ServerNotification(
         | ThreadEnvironmentDisconnectedServerNotification
         | ThreadSettingsUpdatedServerNotification
         | ThreadTokenUsageUpdatedServerNotification
+        | ThreadResumeProgressServerNotification
         | TurnStartedServerNotification
         | HookStartedServerNotification
         | TurnCompletedServerNotification
@@ -13264,9 +12765,6 @@ class ServerNotification(
         | AccountLoginCompletedServerNotification
     ]
 ):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
     root: Annotated[
         ErrorServerNotification
         | ThreadStartedServerNotification
@@ -13290,6 +12788,7 @@ class ServerNotification(
         | ThreadEnvironmentDisconnectedServerNotification
         | ThreadSettingsUpdatedServerNotification
         | ThreadTokenUsageUpdatedServerNotification
+        | ThreadResumeProgressServerNotification
         | TurnStartedServerNotification
         | HookStartedServerNotification
         | TurnCompletedServerNotification

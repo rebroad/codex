@@ -455,6 +455,10 @@ def _annotate_schema(value: Any, base: str | None = None) -> None:
     if not isinstance(value, dict):
         return
 
+    enum_values = value.get("enum")
+    if isinstance(enum_values, list) and len(enum_values) == 1:
+        value.pop("title", None)
+
     owner = value.get("title")
     props = value.get("properties")
     if isinstance(owner, str) and isinstance(props, dict):
