@@ -7,8 +7,7 @@ use rama_core::Layer;
 use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
-use rama_core::error::OpaqueError;
-use rama_core::extensions::ExtensionsMut;
+use rama_core::error::extra::OpaqueError;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::service::BoxService;
 use rama_http::Body;
@@ -211,7 +210,7 @@ impl Service<Request<Body>> for UpstreamClient {
             None => info!("HTTP upstream route selected (target={authority}, route=direct)"),
         }
         if let Some(proxy) = proxy {
-            req.extensions_mut().insert(proxy);
+            req.extensions().insert(proxy);
         }
 
         let connect_started_at = Instant::now();
@@ -235,7 +234,7 @@ impl Service<Request<Body>> for UpstreamClient {
             }
         };
 
-        req.extensions_mut()
+        req.extensions()
             .extend(http_connection.extensions().clone());
 
         let request_started_at = Instant::now();

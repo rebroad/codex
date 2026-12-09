@@ -18,6 +18,7 @@ mod network_policy;
 mod policy;
 mod process_log_metadata;
 mod proxy;
+mod rama_compat;
 mod reasons;
 mod remote_config;
 mod request_cancellation;

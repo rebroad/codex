@@ -4,8 +4,7 @@ use crate::state::NetworkProxyState;
 use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
-use rama_core::error::OpaqueError;
-use rama_core::extensions::ExtensionsMut;
+use rama_core::error::extra::OpaqueError;
 use rama_dns::client::DnsConnector;
 use rama_net::address::Host;
 use rama_net::address::HostWithPort;
@@ -32,7 +31,7 @@ impl TargetCheckedTcpConnector {
 
 impl<Input> Service<Input> for TargetCheckedTcpConnector
 where
-    Input: TryRefIntoTransportContext + Send + ExtensionsMut + 'static,
+    Input: TryRefIntoTransportContext + Send + ExtensionsRef + 'static,
     Input::Error: Into<BoxError> + Send + Sync + 'static,
 {
     type Output = EstablishedClientConnection<TcpStream, Input>;
@@ -41,7 +40,7 @@ where
     async fn serve(&self, input: Input) -> Result<Self::Output, Self::Error> {
         let connector = DnsConnector::new(TcpConnector::new());
 
-        if input.extensions().get::<ProxyAddress>().is_some() {
+        if input.extensions().get_ref::<ProxyAddress>().is_some() {
             return connector.serve(input).await;
         }
 
@@ -155,8 +154,8 @@ mod tests {
             NetworkProxyConfig::default(),
         )));
 
-        let request: rama_tcp::client::Request =
-            rama_tcp::client::Request::new(HostWithPort::from(target));
+        let request: rama_net::client::Request =
+            rama_net::client::Request::new(HostWithPort::from(target));
         let err = Service::serve(&connector, request)
             .await
             .expect_err("local target should be rejected");
@@ -180,8 +179,8 @@ mod tests {
             },
         )));
 
-        let request: rama_tcp::client::Request =
-            rama_tcp::client::Request::new(HostWithPort::from(target));
+        let request: rama_net::client::Request =
+            rama_net::client::Request::new(HostWithPort::from(target));
         let result = Service::serve(&connector, request).await;
 
         assert!(result.is_ok(), "local target should be allowed: {result:?}");
@@ -198,8 +197,8 @@ mod tests {
         let connector =
             TargetCheckedTcpConnector::new(Arc::new(network_proxy_state_for_policy(config)));
 
-        let request: rama_tcp::client::Request =
-            rama_tcp::client::Request::new(HostWithPort::from(target));
+        let request: rama_net::client::Request =
+            rama_net::client::Request::new(HostWithPort::from(target));
         let result = Service::serve(&connector, request).await;
 
         assert!(
@@ -219,8 +218,8 @@ mod tests {
         let connector =
             TargetCheckedTcpConnector::new(Arc::new(network_proxy_state_for_policy(config)));
 
-        let request: rama_tcp::client::Request =
-            rama_tcp::client::Request::new(HostWithPort::new(Host::LOCALHOST_NAME, target.port()));
+        let request: rama_net::client::Request =
+            rama_net::client::Request::new(HostWithPort::new(Host::LOCALHOST_NAME, target.port()));
         let result = Service::serve(&connector, request).await;
 
         assert!(

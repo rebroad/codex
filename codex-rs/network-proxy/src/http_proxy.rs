@@ -16,6 +16,10 @@ use crate::network_policy::emit_allow_decision_audit_event;
 use crate::network_policy::emit_block_decision_audit_event;
 use crate::network_policy::evaluate_host_policy;
 use crate::policy::normalize_host;
+use crate::rama_compat::IoForwardService;
+use crate::rama_compat::ProxyTarget;
+use crate::rama_compat::RequestContext;
+use crate::rama_compat::TcpRequest;
 use crate::reasons::REASON_METHOD_NOT_ALLOWED;
 use crate::reasons::REASON_MITM_HOOK_DENIED;
 use crate::reasons::REASON_MITM_REQUIRED;
@@ -41,13 +45,12 @@ use codex_utils_rustls_provider::ensure_rustls_crypto_provider;
 use rama_core::Layer;
 use rama_core::Service;
 use rama_core::error::ErrorExt as _;
-use rama_core::error::OpaqueError;
-use rama_core::extensions::ExtensionsMut;
+use rama_core::error::extra::OpaqueError;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::graceful::ShutdownGuard;
+use rama_core::io::BridgeIo;
 use rama_core::service::BoxService;
 use rama_core::service::service_fn;
-use rama_core::stream::Stream;
 use rama_http::Body;
 use rama_http::HeaderMap;
 use rama_http::HeaderName;
@@ -67,15 +70,10 @@ use rama_http_backend::server::layer::upgrade::Upgraded;
 use rama_net::Protocol;
 use rama_net::client::ConnectorService;
 use rama_net::client::EstablishedClientConnection;
-use rama_net::http::RequestContext;
-use rama_net::proxy::ProxyRequest;
-use rama_net::proxy::ProxyTarget;
-use rama_net::proxy::StreamForwardService;
+use rama_net::client::Request as TcpRequest;
 use rama_net::stream::SocketInfo;
 use rama_tcp::TcpStream;
-use rama_tcp::client::Request as TcpRequest;
 use rama_tcp::server::TcpListener;
-use rama_tls_rustls::client::TlsConnectorDataBuilder;
 use rama_tls_rustls::client::TlsConnectorLayer;
 use serde::Serialize;
 use std::convert::Infallible;
@@ -108,7 +106,7 @@ pub async fn run_http_proxy(
         // lifetime bound, which means it doesn't satisfy `anyhow::Context`'s `StdError` constraint.
         // Wrap it in Rama's `OpaqueError` so we can preserve the original error as a source and
         // still use `anyhow` for chaining.
-        .map_err(rama_core::error::OpaqueError::from)
+        .map_err(rama_core::error::extra::OpaqueError::from)
         .map_err(anyhow::Error::from)
         .with_context(|| format!("bind HTTP proxy: {addr}"))?;
 
@@ -199,11 +197,11 @@ async fn http_connect_accept(
     let started_at = Instant::now();
     let app_state = req
         .extensions()
-        .get::<Arc<NetworkProxyState>>()
+        .get_ref::<Arc<NetworkProxyState>>()
         .cloned()
         .ok_or_else(|| text_response(StatusCode::INTERNAL_SERVER_ERROR, "missing state"))?;
 
-    let authority = match RequestContext::try_from(&req).map(|ctx| ctx.host_with_port()) {
+    let authority = match RequestContext::try_from_request(&req).map(|ctx| ctx.host_with_port()) {
         Ok(authority) => authority,
         Err(err) => {
             warn!("CONNECT missing authority: {err}");
@@ -371,13 +369,13 @@ async fn http_connect_accept(
         return Err(blocked_text_with_details(REASON_MITM_REQUIRED, &details));
     }
 
-    req.extensions_mut().insert(ProxyTarget(authority));
-    req.extensions_mut().insert(connect_mitm_mode);
-    req.extensions_mut().insert(mode);
+    req.extensions().insert(ProxyTarget(authority));
+    req.extensions().insert(connect_mitm_mode);
+    req.extensions().insert(mode);
     if connect_mitm_mode != ConnectMitmMode::Disabled
         && let Some(mitm_state) = mitm_state
     {
-        req.extensions_mut().insert(mitm_state);
+        req.extensions().insert(mitm_state);
     }
 
     Ok((
@@ -392,12 +390,12 @@ async fn http_connect_accept(
 async fn http_connect_proxy(upgraded: Upgraded) -> Result<(), Infallible> {
     let mode = upgraded
         .extensions()
-        .get::<NetworkMode>()
+        .get_ref::<NetworkMode>()
         .copied()
         .unwrap_or(NetworkMode::Full);
     let connect_mitm_mode = upgraded
         .extensions()
-        .get::<ConnectMitmMode>()
+        .get_ref::<ConnectMitmMode>()
         .copied()
         .unwrap_or(ConnectMitmMode::Disabled);
     let result: Result<(), OpaqueError> = match connect_mitm_mode {
@@ -409,7 +407,7 @@ async fn http_connect_proxy(upgraded: Upgraded) -> Result<(), Infallible> {
                     mitm_connect_tunnel(stream).await
                 }
                 Ok((crate::brokered_tunnel::TunnelProtocol::Http, stream)) => {
-                    mitm::mitm_stream(stream, rama_http::uri::Scheme::HTTP)
+                    mitm::mitm_stream(stream, rama_net::Protocol::HTTP)
                         .await
                         .map_err(|err| {
                             OpaqueError::from_display(format!("HTTP tunnel error: {err}"))
@@ -438,44 +436,48 @@ async fn http_connect_proxy(upgraded: Upgraded) -> Result<(), Infallible> {
 
 async fn mitm_connect_tunnel<S>(stream: S) -> Result<(), OpaqueError>
 where
-    S: Stream + Unpin + ExtensionsMut,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
 {
     let target = stream
         .extensions()
-        .get::<ProxyTarget>()
+        .get_ref::<ProxyTarget>()
         .map(|target| target.0.clone())
         .ok_or_else(|| OpaqueError::from_display("missing MITM authority"))?;
     let host = normalize_host(&target.host.to_string());
     let port = target.port;
     let mode = stream
         .extensions()
-        .get::<NetworkMode>()
+        .get_ref::<NetworkMode>()
         .copied()
         .unwrap_or(NetworkMode::Full);
-    if stream.extensions().get::<Arc<mitm::MitmState>>().is_none() {
+    if stream
+        .extensions()
+        .get_ref::<Arc<mitm::MitmState>>()
+        .is_none()
+    {
         return Err(OpaqueError::from_display(format!(
             "cannot enable MITM without state (host={host}, port={port})"
         )));
     }
 
     info!("CONNECT MITM enabled (host={host}, port={port}, mode={mode:?})");
-    mitm::mitm_stream(stream, rama_http::uri::Scheme::HTTPS)
+    mitm::mitm_stream(stream, rama_net::Protocol::HTTPS)
         .await
         .map_err(|err| OpaqueError::from_display(format!("MITM tunnel error: {err}")))
 }
 
 async fn forward_connect_tunnel<S>(upgraded: S) -> Result<(), OpaqueError>
 where
-    S: Stream + Unpin + ExtensionsMut,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
 {
     let authority = upgraded
         .extensions()
-        .get::<ProxyTarget>()
+        .get_ref::<ProxyTarget>()
         .map(|target| target.0.clone())
         .ok_or_else(|| OpaqueError::from_display("missing forward authority"))?;
     let app_state = upgraded
         .extensions()
-        .get::<Arc<NetworkProxyState>>()
+        .get_ref::<Arc<NetworkProxyState>>()
         .cloned()
         .ok_or_else(|| OpaqueError::from_display("missing app state"))?;
     let allow_upstream_proxy = match app_state.allow_upstream_proxy().await {
@@ -507,13 +509,11 @@ where
     }
 
     let req = TcpRequest::new_with_extensions(authority.clone(), extensions)
-        .with_protocol(Protocol::HTTPS);
+        .application_protocol(Some(Protocol::HTTPS));
     let proxy_connector = HttpProxyConnector::optional(TargetCheckedTcpConnector::new(app_state));
-    let tls_config = TlsConnectorDataBuilder::new()
-        .with_alpn_protocols_http_auto()
-        .build();
+    let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http();
     let connector = TlsConnectorLayer::tunnel(None)
-        .with_connector_data(tls_config)
+        .base_config(Some(tls_config))
         .into_layer(proxy_connector);
     info!("CONNECT upstream dial started (target={authority})");
     let connect_started_at = Instant::now();
@@ -535,13 +535,10 @@ where
         }
     };
 
-    let proxy_req = ProxyRequest {
-        source: upgraded,
-        target,
-    };
+    let proxy_req = BridgeIo(upgraded, target);
     info!("CONNECT tunnel forwarding started (target={authority})");
     let forward_started_at = Instant::now();
-    StreamForwardService::default()
+    IoForwardService::default()
         .serve(proxy_req)
         .await
         .map(|_| {
@@ -573,7 +570,11 @@ async fn http_plain_proxy(
         ));
     }
     let started_at = Instant::now();
-    let app_state = match req.extensions().get::<Arc<NetworkProxyState>>().cloned() {
+    let app_state = match req
+        .extensions()
+        .get_ref::<Arc<NetworkProxyState>>()
+        .cloned()
+    {
         Some(state) => state,
         None => {
             error!("missing app state");
@@ -726,7 +727,7 @@ async fn http_plain_proxy(
         };
     }
 
-    let request_ctx = match RequestContext::try_from(&req) {
+    let request_ctx = match RequestContext::try_from_request(&req) {
         Ok(request_ctx) => request_ctx,
         Err(err) => {
             warn!("missing host: {err}");
@@ -1070,7 +1071,7 @@ async fn proxy_via_unix_socket(req: Request, socket_path: &str) -> Result<Respon
 fn client_addr<T: ExtensionsRef>(input: &T) -> Option<String> {
     input
         .extensions()
-        .get::<SocketInfo>()
+        .get_ref::<SocketInfo>()
         .map(|info| info.peer_addr().to_string())
 }
 
@@ -1317,7 +1318,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1349,7 +1350,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let (response, _request) = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1379,7 +1380,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let (response, _request) =
             http_connect_accept(Some(decider), Some("remote".to_string()), req)
@@ -1414,7 +1415,7 @@ mod tests {
             .header("host", "github.com:22")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let (response, request) = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1423,7 +1424,7 @@ mod tests {
         .expect("brokered credentials should defer MITM until protocol detection");
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            request.extensions().get::<ConnectMitmMode>().copied(),
+            request.extensions().get_ref::<ConnectMitmMode>().copied(),
             Some(ConnectMitmMode::DetectProtocol(
                 crate::brokered_tunnel::BrokeredProtocols {
                     tls: true,
@@ -1451,7 +1452,7 @@ mod tests {
                 .header(header::AUTHORIZATION, format!("Bearer {dummy}"))
                 .body(Body::empty())
                 .unwrap();
-            let context = RequestContext::try_from(&req).unwrap();
+            let context = RequestContext::try_from_request(&req).unwrap();
 
             for destination in forward_request_credential_destinations(&state, &context, &req)
                 .await
@@ -1538,7 +1539,7 @@ mod tests {
                 ),
                 ("*".to_string(), prefix.is_empty() && scope == "/"),
             ] {
-                let request_uri: rama_http::Uri = uri.parse().unwrap();
+                let request_uri: rama_net::uri::Uri = uri.parse().unwrap();
                 let host_header = request_uri
                     .authority()
                     .map(|authority| authority.as_str().to_string())
@@ -1554,7 +1555,7 @@ mod tests {
                     .header(header::AUTHORIZATION, format!("Bearer {dummy}"))
                     .body(Body::empty())
                     .unwrap();
-                let context = RequestContext::try_from(&req).unwrap();
+                let context = RequestContext::try_from_request(&req).unwrap();
 
                 for destination in forward_request_credential_destinations(&state, &context, &req)
                     .await
@@ -1605,7 +1606,7 @@ mod tests {
                 .header(header::AUTHORIZATION, format!("Bearer {}", env["GH_TOKEN"]))
                 .body(Body::empty())
                 .expect("absolute-form provider-alias request should build");
-            req.extensions_mut().insert(state.clone());
+            req.extensions().insert(state.clone());
 
             let response = http_plain_proxy(
                 /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1656,7 +1657,7 @@ mod tests {
             .header("host", "api.github.com:8443")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1855,7 +1856,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1880,7 +1881,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1914,7 +1915,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1940,7 +1941,7 @@ mod tests {
             .header("host", "api.openai.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1980,7 +1981,7 @@ mod tests {
                     .header("host", "100.68.58.50:80")
                     .body(Body::empty())
                     .unwrap();
-                req.extensions_mut().insert(state.clone());
+                req.extensions().insert(state.clone());
                 let response = if method == Method::CONNECT {
                     http_connect_accept(
                         /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -2012,7 +2013,7 @@ mod tests {
             .header(header::HOST, "api.github.com")
             .body(Body::empty())
             .unwrap();
-        req.extensions_mut().insert(state);
+        req.extensions().insert(state);
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -2031,7 +2032,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            validate_absolute_form_host_header(&req, &RequestContext::try_from(&req).unwrap(),),
+            validate_absolute_form_host_header(
+                &req,
+                &RequestContext::try_from_request(&req).unwrap(),
+            ),
             Ok(())
         );
     }
@@ -2046,7 +2050,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            validate_absolute_form_host_header(&req, &RequestContext::try_from(&req).unwrap(),),
+            validate_absolute_form_host_header(
+                &req,
+                &RequestContext::try_from_request(&req).unwrap(),
+            ),
             Err("Host header does not match request target")
         );
     }
@@ -2061,7 +2068,10 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            validate_absolute_form_host_header(&req, &RequestContext::try_from(&req).unwrap(),),
+            validate_absolute_form_host_header(
+                &req,
+                &RequestContext::try_from_request(&req).unwrap(),
+            ),
             Err("Host header does not match request target")
         );
     }

@@ -5,7 +5,6 @@ use crate::NetworkProxy;
 use crate::NetworkProxyConfig;
 use crate::runtime::network_proxy_state_for_policy;
 use pretty_assertions::assert_eq;
-use rama_core::extensions::ExtensionsMut;
 use rama_http::Body;
 use rama_http::Request;
 use rama_http::StatusCode;
@@ -158,7 +157,7 @@ async fn rejects_duplicate_hosts_before_unix_socket_routing() {
         .header("x-unix-socket", "/not-an-allowed-socket")
         .body(Body::empty())
         .unwrap();
-    request.extensions_mut().insert(state);
+    request.extensions().insert(state);
     let response = http_plain_proxy(
         /*policy_decider*/ None, /*environment_id*/ None, request,
     )

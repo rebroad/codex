@@ -1,23 +1,21 @@
 //! Detect configured tunnel protocols without consuming bytes needed for opaque forwarding.
 //! HTTP requests retain their authorized tunnel destination; upgraded streams stay opaque.
 
+use crate::rama_compat::PeekStream;
 use anyhow::Context;
 use anyhow::Result;
 use rama_core::Service;
-use rama_core::extensions::ExtensionsMut;
 use rama_core::extensions::ExtensionsRef;
-use rama_core::stream::PeekStream;
-use rama_core::stream::Stream;
 use rama_http::HeaderValue;
 use rama_http::Method;
 use rama_http::Request;
 use rama_http::Response;
 use rama_http::StatusCode;
-use rama_http::Uri;
 use rama_http::header::CONNECTION;
 use rama_http::header::PROXY_AUTHENTICATE;
 use rama_http::header::UPGRADE;
 use rama_http::io::upgrade::OnUpgrade;
+use rama_net::uri::Uri;
 use std::io::Cursor;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
@@ -45,7 +43,7 @@ pub(crate) async fn peek_protocol<S>(
     protocols: BrokeredProtocols,
 ) -> Result<(TunnelProtocol, PeekStream<Cursor<Vec<u8>>, S>)>
 where
-    S: Stream + Unpin + ExtensionsMut,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
 {
     let mut prefix = Vec::new();
     let mut buf = [0_u8; 5];
@@ -129,7 +127,7 @@ pub(crate) async fn forward_http_request(
             })
         })
     });
-    let downstream_upgrade = req.extensions().get::<OnUpgrade>().cloned();
+    let downstream_upgrade = req.extensions().get_ref::<OnUpgrade>().cloned();
     let h2c_settings = if upgrade.as_ref().is_some_and(|value| {
         value.to_str().is_ok_and(|value| {
             value
@@ -183,7 +181,7 @@ pub(crate) async fn forward_http_request(
         let downstream = downstream_upgrade.context("missing downstream HTTP upgrade")?;
         let upstream = response
             .extensions()
-            .get::<OnUpgrade>()
+            .get_ref::<OnUpgrade>()
             .cloned()
             .context("missing upstream HTTP upgrade")?;
         tokio::spawn(async move {

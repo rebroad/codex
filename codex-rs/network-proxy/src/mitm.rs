@@ -23,12 +23,10 @@ use rama_core::Layer;
 use rama_core::Service;
 use rama_core::bytes::Bytes;
 use rama_core::error::BoxError;
-use rama_core::extensions::ExtensionsMut;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::futures::stream::Stream as FuturesStream;
 use rama_core::rt::Executor;
 use rama_core::service::service_fn;
-use rama_core::stream::Stream;
 use rama_http::Body;
 use rama_http::BodyDataStream;
 use rama_http::HeaderMap;
@@ -36,14 +34,14 @@ use rama_http::HeaderValue;
 use rama_http::Request;
 use rama_http::Response;
 use rama_http::StatusCode;
-use rama_http::Uri;
 use rama_http::header::HOST;
 use rama_http::layer::remove_header::RemoveRequestHeaderLayer;
 use rama_http::layer::remove_header::RemoveResponseHeaderLayer;
-use rama_http::uri::Scheme;
 use rama_http_backend::server::HttpServer;
-use rama_net::proxy::ProxyTarget;
+use rama_net::Protocol;
+use rama_net::client::ConnectorTarget as ProxyTarget;
 use rama_net::stream::SocketInfo;
+use rama_net::uri::Uri;
 use rama_tls_rustls::dep::rustls;
 use rama_tls_rustls::server::TlsAcceptorData;
 use rama_tls_rustls::server::TlsAcceptorLayer;
@@ -155,21 +153,21 @@ impl MitmState {
 /// Proxy inner HTTP traffic, terminating TLS with a generated leaf certificate for HTTPS.
 pub(crate) async fn mitm_stream<S>(stream: S, scheme: Scheme) -> Result<()>
 where
-    S: Stream + Unpin + ExtensionsMut,
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
 {
     let mitm = stream
         .extensions()
-        .get::<Arc<MitmState>>()
+        .get_ref::<Arc<MitmState>>()
         .cloned()
         .context("missing MITM state")?;
     let app_state = stream
         .extensions()
-        .get::<Arc<NetworkProxyState>>()
+        .get_ref::<Arc<NetworkProxyState>>()
         .cloned()
         .context("missing app state")?;
     let target = stream
         .extensions()
-        .get::<ProxyTarget>()
+        .get_ref::<ProxyTarget>()
         .context("missing proxy target")?
         .0
         .clone();
@@ -182,7 +180,7 @@ where
     };
     let mode = stream
         .extensions()
-        .get::<NetworkMode>()
+        .get_ref::<NetworkMode>()
         .copied()
         .unwrap_or(NetworkMode::Full);
     let upstream = if mitm.allow_upstream_proxy {
@@ -210,7 +208,7 @@ where
 
     let executor = stream
         .extensions()
-        .get::<Executor>()
+        .get_ref::<Executor>()
         .cloned()
         .unwrap_or_default();
 
@@ -336,7 +334,7 @@ async fn evaluate_mitm_policy(
     policy: &MitmPolicyContext,
 ) -> Result<MitmPolicyDecision> {
     if policy.scheme == Scheme::HTTP {
-        let matches_target = |authority: &rama_http::uri::Authority| {
+        let matches_target = |authority: &rama_net::address::Authority| {
             !authority.as_str().contains('@')
                 && normalize_host(authority.host()) == policy.target_host
                 && authority.port_u16().unwrap_or(80) == policy.target_port
@@ -353,7 +351,7 @@ async fn evaluate_mitm_policy(
                 value
                     .to_str()
                     .ok()
-                    .and_then(|value| value.parse::<rama_http::uri::Authority>().ok())
+                    .and_then(|value| value.parse::<rama_net::address::Authority>().ok())
                     .is_none_or(|authority| !matches_target(&authority))
             });
         if invalid_destination {
@@ -374,7 +372,7 @@ async fn evaluate_mitm_policy(
     let log_path = path_for_log(req.uri());
     let client = req
         .extensions()
-        .get::<SocketInfo>()
+        .get_ref::<SocketInfo>()
         .map(|info| info.peer_addr().to_string());
 
     if let Some(request_host) = extract_request_host(req) {
@@ -639,10 +637,13 @@ fn authority_header_value(host: &str, port: u16, scheme: &Scheme) -> String {
 }
 
 fn path_and_query(uri: &Uri) -> String {
-    uri.path_and_query()
-        .map(rama_http::uri::PathAndQuery::as_str)
-        .unwrap_or("/")
-        .to_string()
+    let path = uri.path_or_root();
+    let query = uri.query_or_empty();
+    if query.is_empty() {
+        path.into_owned()
+    } else {
+        format!("{path}?{query}")
+    }
 }
 
 fn path_for_log(uri: &Uri) -> String {

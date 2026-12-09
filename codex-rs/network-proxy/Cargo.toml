@@ -51,7 +51,9 @@ rama-net = { version = "=0.3.0", features = ["http"] }
 rama-socks5 = { version = "=0.3.0" }
 rama-tcp = { version = "=0.3.0" }
 rama-tls-rustls = { version = "=0.3.0", features = ["http"] }
+rcgen = { workspace = true }
 rustls-native-certs = { workspace = true }
+rustls-pki-types = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
