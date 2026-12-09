@@ -2,8 +2,7 @@
 
 import { Codex } from "@reb.ai/codex-sdk";
 import { codexPathOverride } from "./helpers.ts";
-import z from "zod";
-import zodToJsonSchema from "zod-to-json-schema";
+import { z } from "zod";
 
 const codex = new Codex({ codexPathOverride: codexPathOverride() });
 const thread = codex.startThread();
@@ -14,6 +13,6 @@ const schema = z.object({
 });
 
 const turn = await thread.run("Summarize repository status", {
-  outputSchema: zodToJsonSchema(schema, { target: "openAi" }),
+  outputSchema: z.toJSONSchema(schema, { target: "draft-7" }),
 });
 console.log(turn.finalResponse);
