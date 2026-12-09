@@ -118,9 +118,14 @@ pub async fn wait_for_guardian_review(
                         if is_backend_activity_event(&event.msg) {
                             deadline.record_backend_activity().await;
                         }
+                        if matches!(
+                            &event.msg,
+                            EventMsg::ItemCompleted(_) | EventMsg::RawResponseItem(_)
+                        ) {
+                            runtime.admit_context(&event).await;
+                        }
                         match event.msg {
                             EventMsg::ItemCompleted(item_completed) => {
-                                runtime.admit_context(&event).await;
                                 if let TurnItem::AgentMessage(message) = item_completed.item
                                     && !matches!(message.phase, Some(MessagePhase::Commentary | MessagePhase::PartialAnswer))
                                 {
@@ -140,9 +145,7 @@ pub async fn wait_for_guardian_review(
                                     }
                                 }
                             }
-                            EventMsg::RawResponseItem(_) => {
-                                runtime.admit_context(&event).await;
-                            }
+                            EventMsg::RawResponseItem(_) => {}
                             EventMsg::TurnComplete(turn_complete) => {
                                 analytics_result.time_to_first_token_ms = turn_complete
                                     .time_to_first_token_ms
