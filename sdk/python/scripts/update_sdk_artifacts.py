@@ -634,7 +634,8 @@ def _add_legacy_image_generation_thread_item_alias(out_path: Path) -> None:
     class_end = source.find("\n\nclass ", class_start)
     if class_end == -1:
         class_end = len(source)
-    alias = "\n\nImageGenerationThreadItem = ResultThreadItem\n"
+    prefix = "\n" if source[:class_end].endswith("\n") else "\n\n"
+    alias = f"{prefix}ImageGenerationThreadItem = ResultThreadItem\n"
     out_path.write_text(source[:class_end] + alias + source[class_end:])
 
 
