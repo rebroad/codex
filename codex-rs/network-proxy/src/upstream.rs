@@ -278,9 +278,9 @@ fn build_http_connector(
         .with_base_config(tls_config)
         .into_layer(proxy);
     let tls = RequestVersionAdapter::new(tls).with_default_version(Version::HTTP_11);
-    let connector = HttpConnector::new(tls, rama_core::rt::Executor::default());
+    let connector = Arc::new(HttpConnector::new(tls, rama_core::rt::Executor::default()));
     service_fn(move |req| {
-        let connector = connector.clone();
+        let connector = Arc::clone(&connector);
         async move {
             connector
                 .serve(req)

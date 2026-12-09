@@ -1463,7 +1463,7 @@ mod tests {
             let mut env = HashMap::from([("GH_TOKEN".to_string(), real_token.to_string())]);
             state.virtualize_child_credentials(&mut env);
             let dummy = env.get("GH_TOKEN").expect("dummy GitHub token");
-            let req = Request::builder()
+            let mut req = Request::builder()
                 .uri("http://api.github.com/")
                 .header(header::AUTHORIZATION, format!("Bearer {dummy}"))
                 .body(Body::empty())
@@ -1560,7 +1560,7 @@ mod tests {
                     .authority()
                     .map(|authority| authority.to_string())
                     .unwrap_or_else(|| format!("{host}:{port}"));
-                let req = Request::builder()
+                let mut req = Request::builder()
                     .method(if uri == "*" {
                         Method::OPTIONS
                     } else {
