@@ -6,6 +6,9 @@ use std::time::Duration;
 
 use anyhow::anyhow;
 use codex_analytics::GuardianReviewAnalyticsResult;
+use codex_protocol::items::AgentMessageContent;
+use codex_protocol::items::MessagePhase;
+use codex_protocol::items::TurnItem;
 use codex_protocol::protocol::ErrorEvent;
 use codex_protocol::protocol::Event;
 use codex_protocol::protocol::EventMsg;
@@ -116,7 +119,28 @@ pub async fn wait_for_guardian_review(
                             deadline.record_backend_activity().await;
                         }
                         match event.msg {
-                            EventMsg::ItemCompleted(_) | EventMsg::RawResponseItem(_) => {
+                            EventMsg::ItemCompleted(item_completed) => {
+                                runtime.admit_context(&event).await;
+                                if let TurnItem::AgentMessage(message) = item_completed.item
+                                    && !matches!(message.phase, Some(MessagePhase::Commentary | MessagePhase::PartialAnswer))
+                                {
+                                    let text = message.content.into_iter().map(|content| match content {
+                                        AgentMessageContent::Text { text } => text,
+                                    }).collect::<String>();
+                                    if crate::parse_guardian_assessment(&text).is_ok() {
+                                        // A structured final assessment is sufficient to decide the
+                                        // review. Stop any backend follow-up and discard this session
+                                        // instead of waiting for a terminal event that may never arrive.
+                                        let _ = runtime.interrupt().await;
+                                        return ReviewTurnResult {
+                                            outcome: GuardianReviewSessionOutcome::Completed(Ok(Some(text))),
+                                            disposition: SessionDisposition::Discard,
+                                            turn_completed: false,
+                                        };
+                                    }
+                                }
+                            }
+                            EventMsg::RawResponseItem(_) => {
                                 runtime.admit_context(&event).await;
                             }
                             EventMsg::TurnComplete(turn_complete) => {
@@ -165,6 +189,10 @@ pub async fn wait_for_guardian_review(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "execution_tests.rs"]
+mod tests;
 
 fn event_matches_turn(event: &Event, expected_turn_id: &str) -> bool {
     if event.id != expected_turn_id {
