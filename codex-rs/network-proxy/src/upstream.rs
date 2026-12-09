@@ -251,8 +251,8 @@ impl Service<Request<Body>> for UpstreamClient {
                     request_started_at.elapsed().as_millis()
                 );
                 Err(err
-                    .into_opaque_error()
-                    .context("HTTP upstream request failed"))
+                    .context("HTTP upstream request failed")
+                    .into_opaque_error())
             }
         }
     }
@@ -274,7 +274,7 @@ fn build_http_connector(
     let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http()
         .modify_rustls_config(move |_| Ok(client_config));
     let tls = TlsConnectorLayer::auto()
-        .base_config(Some(tls_config))
+        .with_base_config(Some(tls_config))
         .into_layer(proxy);
     let tls = RequestVersionAdapter::new(tls).with_default_version(Version::HTTP_11);
     let connector = HttpConnector::new(tls);

@@ -14,6 +14,7 @@ use crate::runtime::HostBlockReason;
 use crate::state::BlockedRequest;
 use crate::state::BlockedRequestArgs;
 use crate::state::NetworkProxyState;
+use crate::state::NetworkProxyStateRef;
 use crate::upstream::UpstreamClient;
 use anyhow::Context as _;
 use anyhow::Result;
@@ -41,8 +42,9 @@ use rama_net::Protocol as Scheme;
 use rama_net::client::ConnectorTarget as ProxyTarget;
 use rama_net::stream::SocketInfo;
 use rama_net::uri::Uri;
+use rama_tls::server::TlsServerConfig;
 use rama_tls_rustls::dep::rustls;
-use rama_tls_rustls::server::TlsAcceptorData;
+use rama_tls_rustls::server::RustlsServerConfigExt;
 use rama_tls_rustls::server::TlsAcceptorLayer;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -59,6 +61,9 @@ pub struct MitmState {
     inspect: bool,
     max_body_bytes: usize,
 }
+
+#[derive(Clone, rama_core::extensions::Extension)]
+pub(crate) struct MitmStateRef(pub(crate) Arc<MitmState>);
 
 pub(crate) struct MitmUpstreamConfig {
     pub(crate) allow_upstream_proxy: bool,
@@ -136,10 +141,6 @@ impl MitmState {
         })
     }
 
-    fn tls_acceptor_data_for_host(&self, host: &str) -> Result<TlsAcceptorData> {
-        self.ca.tls_acceptor_data_for_host(host)
-    }
-
     pub(crate) fn inspect_enabled(&self) -> bool {
         self.inspect
     }
@@ -152,17 +153,17 @@ impl MitmState {
 /// Proxy inner HTTP traffic, terminating TLS with a generated leaf certificate for HTTPS.
 pub(crate) async fn mitm_stream<S>(stream: S, scheme: Scheme) -> Result<()>
 where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
+    S: rama_core::io::Io + Unpin + ExtensionsRef,
 {
     let mitm = stream
         .extensions()
-        .get_ref::<Arc<MitmState>>()
-        .cloned()
+        .get_ref::<MitmStateRef>()
+        .map(|state| state.0.clone())
         .context("missing MITM state")?;
     let app_state = stream
         .extensions()
-        .get_ref::<Arc<NetworkProxyState>>()
-        .cloned()
+        .get_ref::<NetworkProxyStateRef>()
+        .map(|state| state.0.clone())
         .context("missing app state")?;
     let target = stream
         .extensions()
@@ -173,7 +174,7 @@ where
     let target_host = normalize_host(&target.host.to_string());
     let target_port = target.port;
     let acceptor_data = if scheme == Scheme::HTTPS {
-        Some(mitm.tls_acceptor_data_for_host(&target_host)?)
+        Some(TlsServerConfig::new().with_dynamic_config(mitm.ca.clone()))
     } else {
         None
     };
@@ -265,11 +266,7 @@ async fn forward_request(req: Request, request_ctx: &MitmRequestContext) -> Resu
 
     let (mut parts, body) = req.into_parts();
     let authority = authority_header_value(&target_host, target_port, &request_ctx.policy.scheme);
-    parts.uri = Uri::builder()
-        .scheme(request_ctx.policy.scheme.clone())
-        .authority(authority.as_str())
-        .path(path.as_str())
-        .build()?;
+    parts.uri = Uri::parse(format!("{}://{authority}{path}", request_ctx.policy.scheme))?;
     request_ctx
         .policy
         .app_state
@@ -328,9 +325,9 @@ async fn evaluate_mitm_policy(
 ) -> Result<MitmPolicyDecision> {
     if policy.scheme == Scheme::HTTP {
         let matches_target = |authority: &rama_net::address::Authority| {
-            !authority.as_str().contains('@')
-                && normalize_host(authority.host()) == policy.target_host
-                && authority.port_u16().unwrap_or(80) == policy.target_port
+            authority.user_info.is_none()
+                && normalize_host(&authority.address.host.to_string()) == policy.target_host
+                && authority.address.port.as_u16().unwrap_or(80) == policy.target_port
         };
         let invalid_destination = req
             .uri()
@@ -339,7 +336,8 @@ async fn evaluate_mitm_policy(
             || req
                 .uri()
                 .authority()
-                .is_some_and(|authority| !matches_target(authority))
+                .map(|authority| authority.into_owned())
+                .is_some_and(|authority| !matches_target(&authority))
             || req.headers().get_all(HOST).iter().any(|value| {
                 value
                     .to_str()
@@ -610,7 +608,7 @@ fn extract_request_host(req: &Request) -> Option<String> {
         .get(HOST)
         .and_then(|v| v.to_str().ok())
         .map(ToString::to_string)
-        .or_else(|| req.uri().authority().map(|a| a.as_str().to_string()))
+        .or_else(|| req.uri().authority().map(|authority| authority.to_string()))
 }
 
 fn authority_header_value(host: &str, port: u16, scheme: &Scheme) -> String {
@@ -640,7 +638,7 @@ fn path_and_query(uri: &Uri) -> String {
 }
 
 fn path_for_log(uri: &Uri) -> String {
-    uri.path().to_string()
+    uri.path_or_root().into_owned()
 }
 
 #[cfg(test)]

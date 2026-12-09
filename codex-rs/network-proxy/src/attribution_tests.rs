@@ -45,8 +45,8 @@ async fn framed_connection_receives_registered_execution_state() -> Result<(), B
         service_fn(|stream: RamaTcpStream| async move {
             let state = stream
                 .extensions()
-                .get_ref::<Arc<NetworkProxyState>>()
-                .cloned();
+                .get_ref::<crate::state::NetworkProxyStateRef>()
+                .map(|state| state.0.clone());
             Ok::<_, io::Error>(state)
         }),
         state,

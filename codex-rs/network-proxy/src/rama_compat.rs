@@ -1,3 +1,5 @@
+use rama_core::error::BoxError;
+use rama_core::error::ErrorExt as _;
 use rama_core::extensions::ExtensionsRef;
 use rama_net::Protocol;
 use rama_net::address::Host;
@@ -19,6 +21,16 @@ pub(crate) use rama_core::error::extra::OpaqueError;
 pub(crate) use rama_net::client::ConnectorTarget as ProxyTarget;
 pub(crate) use rama_net::client::Request as TcpRequest;
 pub(crate) use rama_net::proxy::IoForwardService;
+
+pub(crate) trait OpaqueErrorCompat {
+    fn from_display(value: impl std::fmt::Display) -> Self;
+}
+
+impl OpaqueErrorCompat for rama_core::error::extra::OpaqueError {
+    fn from_display(value: impl std::fmt::Display) -> Self {
+        BoxError::from(std::io::Error::other(value.to_string())).into_opaque_error()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RequestContext {
@@ -58,9 +70,15 @@ impl RequestContext {
             .and_then(|host| Host::try_from(host.as_ref()).ok())
             .map(|host| HostWithOptPort::from((host, default_port)))
             .or_else(|| {
-                extensions
-                    .get_ref::<ProxyTarget>()
-                    .and_then(|target| target.0.host.is_domain().then(|| target.0.clone().into()))
+                extensions.get_ref::<ProxyTarget>().and_then(|target| {
+                    target
+                        .0
+                        .host
+                        .clone()
+                        .try_into_domain()
+                        .ok()
+                        .map(|_| target.0.clone().into())
+                })
             })
             .or_else(|| {
                 extensions
@@ -93,7 +111,7 @@ impl RequestContext {
                     .get(rama_http::header::HOST)
                     .and_then(|value| HostWithOptPort::try_from(value.as_bytes()).ok())
             })
-            .ok_or_else(|| OpaqueError::from_display("request has no authority"))?;
+            .ok_or_else(|| OpaqueError::from_static_str("request has no authority"))?;
 
         let http_version = extensions
             .get_ref::<Forwarded>()
@@ -122,6 +140,10 @@ impl RequestContext {
                 .default_port()
                 .unwrap_or(Protocol::HTTP_DEFAULT_PORT),
         )
+    }
+
+    pub(crate) fn authority_has_default_port(&self) -> bool {
+        self.authority.port.as_u16() == self.protocol.default_port()
     }
 }
 
@@ -168,7 +190,7 @@ impl<P: AsyncRead + Unpin, S: AsyncRead + Unpin> AsyncRead for PeekStream<P, S> 
     }
 }
 
-impl<P, S: AsyncWrite + Unpin> AsyncWrite for PeekStream<P, S> {
+impl<P: Unpin, S: AsyncWrite + Unpin> AsyncWrite for PeekStream<P, S> {
     fn poll_write(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,

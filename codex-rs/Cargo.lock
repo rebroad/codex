@@ -4200,6 +4200,7 @@ dependencies = [
  "rama-net",
  "rama-socks5",
  "rama-tcp",
+ "rama-tls",
  "rama-tls-rustls",
  "rama-unix",
  "rand 0.9.3",

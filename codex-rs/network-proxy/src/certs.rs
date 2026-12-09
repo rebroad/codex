@@ -5,7 +5,7 @@ use anyhow::anyhow;
 use base64::Engine as _;
 use codex_utils_home_dir::find_codex_home;
 use rama_tls_rustls::dep::rustls;
-use rama_tls_rustls::server::TlsAcceptorData;
+use rama_tls_rustls::server::DynamicConfigProvider;
 use rama_tls_rustls::types::ApplicationProtocol;
 use rcgen::BasicConstraints;
 use rcgen::CertificateParams;
@@ -28,6 +28,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::fs::OpenOptions;
+use std::future::Future;
 use std::io::Read as _;
 use std::io::Write;
 use std::net::IpAddr;
@@ -151,7 +152,7 @@ impl ManagedMitmCa {
         &self.certificate_path
     }
 
-    pub(super) fn tls_acceptor_data_for_host(&self, host: &str) -> Result<TlsAcceptorData> {
+    pub(super) fn tls_server_config_for_host(&self, host: &str) -> Result<rustls::ServerConfig> {
         let (cert_pem, key_pem) = issue_host_certificate_pem(host, &self.issuer)?;
         let cert = CertificateDer::from_pem_slice(cert_pem.as_bytes())
             .context("failed to parse host cert PEM")?;
@@ -167,7 +168,29 @@ impl ManagedMitmCa {
             ApplicationProtocol::HTTP_11.as_bytes().to_vec(),
         ];
 
-        Ok(TlsAcceptorData::from(server_config))
+        Ok(server_config)
+    }
+}
+
+impl DynamicConfigProvider for ManagedMitmCa {
+    fn get_config(
+        &self,
+        client_hello: rustls::server::ClientHello<'_>,
+    ) -> impl Future<Output = Result<Arc<rustls::ServerConfig>, rama_core::error::BoxError>> + Send
+    {
+        let host = client_hello.server_name().map(ToOwned::to_owned);
+        async move {
+            let host = host.ok_or_else(|| {
+                rama_core::error::BoxError::from_static_str(
+                    "MITM TLS client hello has no server name",
+                )
+            })?;
+            self.tls_server_config_for_host(&host)
+                .map(Arc::new)
+                .map_err(|err| {
+                    rama_core::error::BoxError::from(std::io::Error::other(err.to_string()))
+                })
+        }
     }
 }
 
@@ -931,7 +954,7 @@ mod tests {
         ensure_rustls_crypto_provider();
         let dir = tempdir().unwrap();
         let ca = ManagedMitmCa::create(dir.path()).unwrap();
-        ca.tls_acceptor_data_for_host("example.com").unwrap();
+        ca.tls_server_config_for_host("example.com").unwrap();
         let mut persisted_files = fs::read_dir(dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().path())

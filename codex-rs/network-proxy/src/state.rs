@@ -12,6 +12,7 @@ use crate::policy::compile_allowlist;
 use crate::policy::compile_denylist;
 use crate::policy::is_global_wildcard_domain_pattern;
 use crate::runtime::ConfigState;
+use rama_core::extensions::Extension;
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -20,6 +21,9 @@ pub use crate::runtime::BlockedRequest;
 pub use crate::runtime::BlockedRequestArgs;
 pub use crate::runtime::NetworkProxyAuditMetadata;
 pub use crate::runtime::NetworkProxyState;
+
+#[derive(Clone, Extension)]
+pub(crate) struct NetworkProxyStateRef(pub(crate) Arc<NetworkProxyState>);
 #[cfg(test)]
 pub(crate) use crate::runtime::network_proxy_state_for_policy;
 

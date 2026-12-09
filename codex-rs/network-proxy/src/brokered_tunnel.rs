@@ -43,7 +43,7 @@ pub(crate) async fn peek_protocol<S>(
     protocols: BrokeredProtocols,
 ) -> Result<(TunnelProtocol, PeekStream<Cursor<Vec<u8>>, S>)>
 where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
+    S: rama_core::io::Io + Unpin + ExtensionsRef,
 {
     let mut prefix = Vec::new();
     let mut buf = [0_u8; 5];

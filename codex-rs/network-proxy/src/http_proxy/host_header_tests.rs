@@ -157,7 +157,9 @@ async fn rejects_duplicate_hosts_before_unix_socket_routing() {
         .header("x-unix-socket", "/not-an-allowed-socket")
         .body(Body::empty())
         .unwrap();
-    request.extensions().insert(state);
+    request
+        .extensions()
+        .insert(crate::state::NetworkProxyStateRef(state));
     let response = http_plain_proxy(
         /*policy_decider*/ None, /*environment_id*/ None, request,
     )

@@ -381,7 +381,17 @@ pub(crate) fn trusted_credential_broker_host(base_url: &str) -> Option<String> {
         .and_then(|url| url.host_str().map(normalize_host))
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    Default,
+    rama_core::extensions::Extension,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum NetworkMode {
     /// Limited (read-only) access: only GET/HEAD/OPTIONS are allowed for HTTP. HTTPS CONNECT is

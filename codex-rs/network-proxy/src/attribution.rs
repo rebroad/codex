@@ -1,4 +1,5 @@
 use crate::state::NetworkProxyState;
+use crate::state::NetworkProxyStateRef;
 use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::extensions::ExtensionsRef;
@@ -68,7 +69,9 @@ where
             )
             .into());
         }
-        stream.extensions().insert(Arc::new(state));
+        stream
+            .extensions()
+            .insert(NetworkProxyStateRef(Arc::new(state)));
         self.inner.serve(stream).await.map_err(Into::into)
     }
 }

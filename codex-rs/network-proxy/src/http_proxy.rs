@@ -16,6 +16,7 @@ use crate::network_policy::emit_block_decision_audit_event;
 use crate::network_policy::evaluate_host_policy;
 use crate::policy::normalize_host;
 use crate::rama_compat::IoForwardService;
+use crate::rama_compat::OpaqueErrorCompat as _;
 use crate::rama_compat::ProxyTarget;
 use crate::rama_compat::RequestContext;
 use crate::rama_compat::TcpRequest;
@@ -36,6 +37,7 @@ use crate::runtime::unix_socket_permissions_supported;
 use crate::state::BlockedRequest;
 use crate::state::BlockedRequestArgs;
 use crate::state::NetworkProxyState;
+use crate::state::NetworkProxyStateRef;
 use crate::upstream::UpstreamClient;
 use crate::upstream::proxy_for_connect;
 use anyhow::Context as _;
@@ -48,6 +50,7 @@ use rama_core::error::extra::OpaqueError;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::graceful::ShutdownGuard;
 use rama_core::io::BridgeIo;
+use rama_core::rt::Executor;
 use rama_core::service::BoxService;
 use rama_core::service::service_fn;
 use rama_http::Body;
@@ -63,6 +66,7 @@ use rama_http::headers::Host;
 use rama_http::io::upgrade::Upgraded;
 use rama_http::layer::remove_header::RemoveResponseHeaderLayer;
 use rama_http::layer::upgrade::UpgradeLayer;
+use rama_http::layer::upgrade::UpgradeResponse;
 use rama_http::matcher::MethodMatcher;
 use rama_http_backend::client::proxy::layer::HttpProxyConnector;
 use rama_http_backend::server::HttpServer;
@@ -83,7 +87,7 @@ use tracing::error;
 use tracing::info;
 use tracing::warn;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, rama_core::extensions::Extension)]
 enum ConnectMitmMode {
     Disabled,
     Enabled,
@@ -97,8 +101,8 @@ pub async fn run_http_proxy(
     environment_id: Option<String>,
     guard: ShutdownGuard,
 ) -> Result<()> {
-    let listener = TcpListener::build()
-        .bind(addr)
+    let listener = TcpListener::build(Executor::graceful(guard))
+        .bind_address(addr)
         .await
         // Rama's `BoxError` is a `Box<dyn Error + Send + Sync>` without an explicit `'static`
         // lifetime bound, which means it doesn't satisfy `anyhow::Context`'s `StdError` constraint.
@@ -108,7 +112,7 @@ pub async fn run_http_proxy(
         .map_err(anyhow::Error::from)
         .with_context(|| format!("bind HTTP proxy: {addr}"))?;
 
-    run_http_proxy_with_listener(state, listener, policy_decider, environment_id, guard).await
+    run_http_proxy_with_listener(state, listener, policy_decider, environment_id).await
 }
 
 pub async fn run_http_proxy_with_std_listener(
@@ -118,9 +122,9 @@ pub async fn run_http_proxy_with_std_listener(
     environment_id: Option<String>,
     guard: ShutdownGuard,
 ) -> Result<()> {
-    let listener =
-        TcpListener::try_from(listener).context("convert std listener to HTTP proxy listener")?;
-    run_http_proxy_with_listener(state, listener, policy_decider, environment_id, guard).await
+    let listener = TcpListener::try_from_std_tcp_listener(listener, Executor::graceful(guard))
+        .context("convert std listener to HTTP proxy listener")?;
+    run_http_proxy_with_listener(state, listener, policy_decider, environment_id).await
 }
 
 async fn run_http_proxy_with_listener(
@@ -128,7 +132,6 @@ async fn run_http_proxy_with_listener(
     listener: TcpListener,
     policy_decider: Option<Arc<dyn NetworkPolicyDecider>>,
     environment_id: Option<String>,
-    guard: ShutdownGuard,
 ) -> Result<()> {
     let addr = listener
         .local_addr()
@@ -137,10 +140,7 @@ async fn run_http_proxy_with_listener(
     info!("HTTP proxy listening on {addr}");
 
     listener
-        .serve_graceful(
-            guard,
-            http_proxy_service(state, policy_decider, environment_id),
-        )
+        .serve(http_proxy_service(state, policy_decider, environment_id))
         .await;
     Ok(())
 }
@@ -159,12 +159,29 @@ pub(crate) fn http_proxy_service(
     let http_service = HttpServer::http1().service(
         (
             UpgradeLayer::new(
+                Executor::default(),
                 MethodMatcher::CONNECT,
                 service_fn({
                     let policy_decider = policy_decider.clone();
                     let environment_id = environment_id.clone();
-                    move |req| {
-                        http_connect_accept(policy_decider.clone(), environment_id.clone(), req)
+                    move |req| async move {
+                        match http_connect_accept(
+                            policy_decider.clone(),
+                            environment_id.clone(),
+                            req,
+                        )
+                        .await
+                        {
+                            Ok((response, request)) => {
+                                let extensions = request.extensions().clone();
+                                Ok(UpgradeResponse {
+                                    response,
+                                    request,
+                                    extensions,
+                                })
+                            }
+                            Err(response) => Err(response),
+                        }
                     }
                 }),
                 service_fn(http_connect_proxy),
@@ -195,8 +212,8 @@ async fn http_connect_accept(
     let started_at = Instant::now();
     let app_state = req
         .extensions()
-        .get_ref::<Arc<NetworkProxyState>>()
-        .cloned()
+        .get_ref::<NetworkProxyStateRef>()
+        .map(|state| state.0.clone())
         .ok_or_else(|| text_response(StatusCode::INTERNAL_SERVER_ERROR, "missing state"))?;
 
     let authority = match RequestContext::try_from_request(&req).map(|ctx| ctx.host_with_port()) {
@@ -373,7 +390,7 @@ async fn http_connect_accept(
     if connect_mitm_mode != ConnectMitmMode::Disabled
         && let Some(mitm_state) = mitm_state
     {
-        req.extensions().insert(mitm_state);
+        req.extensions().insert(mitm::MitmStateRef(mitm_state));
     }
 
     Ok((
@@ -434,7 +451,7 @@ async fn http_connect_proxy(upgraded: Upgraded) -> Result<(), Infallible> {
 
 async fn mitm_connect_tunnel<S>(stream: S) -> Result<(), OpaqueError>
 where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
+    S: rama_core::io::Io + Unpin + ExtensionsRef,
 {
     let target = stream
         .extensions()
@@ -450,7 +467,8 @@ where
         .unwrap_or(NetworkMode::Full);
     if stream
         .extensions()
-        .get_ref::<Arc<mitm::MitmState>>()
+        .get_ref::<mitm::MitmStateRef>()
+        .map(|state| state.0.clone())
         .is_none()
     {
         return Err(OpaqueError::from_display(format!(
@@ -466,7 +484,7 @@ where
 
 async fn forward_connect_tunnel<S>(upgraded: S) -> Result<(), OpaqueError>
 where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + ExtensionsRef,
+    S: rama_core::io::Io + Unpin + ExtensionsRef,
 {
     let authority = upgraded
         .extensions()
@@ -475,8 +493,8 @@ where
         .ok_or_else(|| OpaqueError::from_display("missing forward authority"))?;
     let app_state = upgraded
         .extensions()
-        .get_ref::<Arc<NetworkProxyState>>()
-        .cloned()
+        .get_ref::<NetworkProxyStateRef>()
+        .map(|state| state.0.clone())
         .ok_or_else(|| OpaqueError::from_display("missing app state"))?;
     let allow_upstream_proxy = match app_state.allow_upstream_proxy().await {
         Ok(allowed) => allowed,
@@ -507,11 +525,11 @@ where
     }
 
     let req = TcpRequest::new_with_extensions(authority.clone(), extensions)
-        .application_protocol(Some(Protocol::HTTPS));
+        .with_application_protocol(Some(Protocol::HTTPS));
     let proxy_connector = HttpProxyConnector::optional(TargetCheckedTcpConnector::new(app_state));
     let tls_config = rama_tls_rustls::types::client::TlsClientConfig::default_http();
     let connector = TlsConnectorLayer::tunnel(None)
-        .base_config(Some(tls_config))
+        .with_base_config(Some(tls_config))
         .into_layer(proxy_connector);
     info!("CONNECT upstream dial started (target={authority})");
     let connect_started_at = Instant::now();
@@ -529,8 +547,8 @@ where
                 connect_started_at.elapsed().as_millis()
             );
             return Err(err
-                .into_opaque_error()
-                .with_context(|| format!("establish CONNECT tunnel to {authority}")));
+                .context(format!("establish CONNECT tunnel to {authority}"))
+                .into_opaque_error());
         }
     };
 
@@ -551,8 +569,8 @@ where
                 "CONNECT tunnel forwarding failed (target={authority}, elapsed_ms={})",
                 forward_started_at.elapsed().as_millis()
             );
-            err.into_opaque_error()
-                .with_context(|| format!("forward CONNECT tunnel to {authority}"))
+            err.context(format!("forward CONNECT tunnel to {authority}"))
+                .into_opaque_error()
         })
 }
 
@@ -571,8 +589,8 @@ async fn http_plain_proxy(
     let started_at = Instant::now();
     let app_state = match req
         .extensions()
-        .get_ref::<Arc<NetworkProxyState>>()
-        .cloned()
+        .get_ref::<NetworkProxyStateRef>()
+        .map(|state| state.0.clone())
     {
         Some(state) => state,
         None => {
@@ -1095,8 +1113,8 @@ fn validate_absolute_form_host_header(
         return Err("Host header does not match request target");
     }
 
-    if let Some(host_port) = host_header.0.port {
-        if Some(host_port) != request_ctx.authority.port {
+    if let Some(host_port) = host_header.0.port.as_u16() {
+        if Some(host_port) != request_ctx.authority.port.as_u16() {
             return Err("Host header does not match request target");
         }
         return Ok(());
@@ -1318,7 +1336,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1350,7 +1368,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let (response, _request) = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1380,7 +1398,7 @@ mod tests {
             .header("host", "example.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let (response, _request) =
             http_connect_accept(Some(decider), Some("remote".to_string()), req)
@@ -1415,7 +1433,7 @@ mod tests {
             .header("host", "github.com:22")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let (response, request) = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1606,7 +1624,7 @@ mod tests {
                 .header(header::AUTHORIZATION, format!("Bearer {}", env["GH_TOKEN"]))
                 .body(Body::empty())
                 .expect("absolute-form provider-alias request should build");
-            req.extensions().insert(state.clone());
+            req.extensions().insert(NetworkProxyStateRef(state.clone()));
 
             let response = http_plain_proxy(
                 /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1657,7 +1675,7 @@ mod tests {
             .header("host", "api.github.com:8443")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1856,7 +1874,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1881,7 +1899,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1915,7 +1933,7 @@ mod tests {
             .header("x-unix-socket", "/tmp/test.sock")
             .body(Body::empty())
             .expect("request should build");
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1941,7 +1959,7 @@ mod tests {
             .header("host", "api.openai.com:443")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_connect_accept(
             /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -1981,7 +1999,7 @@ mod tests {
                     .header("host", "100.68.58.50:80")
                     .body(Body::empty())
                     .unwrap();
-                req.extensions().insert(state.clone());
+                req.extensions().insert(NetworkProxyStateRef(state.clone()));
                 let response = if method == Method::CONNECT {
                     http_connect_accept(
                         /*policy_decider*/ None, /*environment_id*/ None, req,
@@ -2013,7 +2031,7 @@ mod tests {
             .header(header::HOST, "api.github.com")
             .body(Body::empty())
             .unwrap();
-        req.extensions().insert(state);
+        req.extensions().insert(NetworkProxyStateRef(state));
 
         let response = http_plain_proxy(
             /*policy_decider*/ None, /*environment_id*/ None, req,

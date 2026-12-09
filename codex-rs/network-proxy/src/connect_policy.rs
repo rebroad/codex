@@ -4,10 +4,10 @@ use crate::state::NetworkProxyState;
 use rama_core::Service;
 use rama_core::error::BoxError;
 use rama_core::error::ErrorExt as _;
-use rama_core::error::extra::OpaqueError;
 use rama_core::extensions::ExtensionsRef;
 use rama_dns::client::DnsConnector;
 use rama_net::ConnectorTargetInputExt;
+use rama_net::TransportProtocolInputExt;
 use rama_net::address::Host;
 use rama_net::address::HostWithPort;
 use rama_net::address::ProxyAddress;
@@ -38,23 +38,19 @@ where
     type Error = BoxError;
 
     async fn serve(&self, input: Input) -> Result<Self::Output, Self::Error> {
-        let connector = DnsConnector::new(TcpConnector::new());
-
         if input.extensions().get_ref::<ProxyAddress>().is_some() {
-            return connector.serve(input).await;
+            return DnsConnector::new(TcpConnector::new()).serve(input).await;
         }
 
         let target = input
             .connector_target()
-            .ok_or_else(|| OpaqueError::from_display("network target is missing a port"))?;
+            .ok_or_else(|| BoxError::from_static_str("network target is missing a port"))?;
 
-        connector
-            .with_connector(TargetCheckedStreamConnector {
-                state: self.state.clone(),
-                target,
-            })
-            .serve(input)
-            .await
+        let tcp = TcpConnector::new().with_connector(TargetCheckedStreamConnector {
+            state: self.state.clone(),
+            target,
+        });
+        DnsConnector::new(tcp).serve(input).await
     }
 }
 
@@ -87,9 +83,7 @@ impl TargetCheckedStreamConnector {
     async fn allows_non_public_target(&self, addr: SocketAddr) -> Result<bool, BoxError> {
         if self.state.allow_local_binding().await.map_err(|err| {
             let err: BoxError = err.into();
-            err.into_opaque_error()
-                .context("read network proxy config")
-                .into_boxed()
+            err.context("read network proxy config")
         })? {
             return Ok(true);
         }
@@ -104,9 +98,7 @@ impl TargetCheckedStreamConnector {
             .map(|decision| decision == HostBlockDecision::Allowed)
             .map_err(|err| {
                 let err: BoxError = err.into();
-                err.into_opaque_error()
-                    .context("evaluate network proxy target")
-                    .into_boxed()
+                err.context("evaluate network proxy target")
             })
     }
 }

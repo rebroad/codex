@@ -25,6 +25,7 @@ use crate::runtime::HostMitmRequirement;
 use crate::state::BlockedRequest;
 use crate::state::BlockedRequestArgs;
 use crate::state::NetworkProxyState;
+use crate::state::NetworkProxyStateRef;
 use anyhow::Context as _;
 use anyhow::Result;
 use rama_core::Service;
@@ -33,6 +34,7 @@ use rama_core::extensions::Extensions;
 use rama_core::extensions::ExtensionsRef;
 use rama_core::graceful::ShutdownGuard;
 use rama_core::io::BridgeIo;
+use rama_core::rt::Executor;
 use rama_core::service::BoxService;
 use rama_core::service::service_fn;
 use rama_net::address::HostWithPort;
@@ -69,8 +71,8 @@ pub async fn run_socks5(
     enable_socks5_udp: bool,
     guard: ShutdownGuard,
 ) -> Result<()> {
-    let listener = TcpListener::build()
-        .bind(addr)
+    let listener = TcpListener::build(Executor::graceful(guard))
+        .bind_address(addr)
         .await
         // See `http_proxy.rs` for details on why we wrap `BoxError` before converting to anyhow.
         .map_err(rama_core::error::extra::OpaqueError::from)
@@ -83,7 +85,6 @@ pub async fn run_socks5(
         policy_decider,
         environment_id,
         enable_socks5_udp,
-        guard,
     )
     .await
 }
@@ -96,15 +97,14 @@ pub async fn run_socks5_with_std_listener(
     enable_socks5_udp: bool,
     guard: ShutdownGuard,
 ) -> Result<()> {
-    let listener =
-        TcpListener::try_from(listener).context("convert std listener to SOCKS5 proxy listener")?;
+    let listener = TcpListener::try_from_std_tcp_listener(listener, Executor::graceful(guard))
+        .context("convert std listener to SOCKS5 proxy listener")?;
     run_socks5_with_listener(
         state,
         listener,
         policy_decider,
         environment_id,
         enable_socks5_udp,
-        guard,
     )
     .await
 }
@@ -115,7 +115,6 @@ async fn run_socks5_with_listener(
     policy_decider: Option<Arc<dyn NetworkPolicyDecider>>,
     environment_id: Option<String>,
     enable_socks5_udp: bool,
-    guard: ShutdownGuard,
 ) -> Result<()> {
     let addr = listener
         .local_addr()
@@ -136,10 +135,12 @@ async fn run_socks5_with_listener(
     }
 
     listener
-        .serve_graceful(
-            guard,
-            socks5_proxy_service(state, policy_decider, environment_id, enable_socks5_udp),
-        )
+        .serve(socks5_proxy_service(
+            state,
+            policy_decider,
+            environment_id,
+            enable_socks5_udp,
+        ))
         .await;
     Ok(())
 }
@@ -198,8 +199,8 @@ async fn handle_socks5_tcp(
 ) -> Result<EstablishedClientConnection<Socks5TcpConnection, TcpRequest>, BoxError> {
     let app_state = req
         .extensions()
-        .get_ref::<Arc<NetworkProxyState>>()
-        .cloned()
+        .get_ref::<NetworkProxyStateRef>()
+        .map(|state| state.0.clone())
         .ok_or_else(|| io::Error::other("missing state"))?;
 
     let host = normalize_host(&req.authority.host.to_string());
@@ -582,7 +583,7 @@ async fn proxy_socks5_tcp(
         } => {
             source.extensions().insert(ProxyTarget(target));
             source.extensions().insert(mode);
-            source.extensions().insert(mitm);
+            source.extensions().insert(mitm::MitmStateRef(mitm));
             mitm::mitm_stream(source, rama_net::Protocol::HTTPS)
                 .await
                 .map_err(Into::into)
@@ -597,7 +598,7 @@ async fn proxy_socks5_tcp(
         } => {
             source.extensions().insert(ProxyTarget(target.clone()));
             source.extensions().insert(mode);
-            source.extensions().insert(mitm);
+            source.extensions().insert(mitm::MitmStateRef(mitm));
             let (protocol, source) = crate::brokered_tunnel::peek_protocol(source, protocols)
                 .await
                 .map_err(|err| -> BoxError { err.into() })?;
@@ -660,7 +661,7 @@ async fn inspect_socks5_udp(
     }
 
     let client = extensions
-        .get::<SocketInfo>()
+        .get_ref::<SocketInfo>()
         .map(|info| info.peer_addr().to_string());
 
     match state.enabled().await {
@@ -903,7 +904,9 @@ mod tests {
         });
         let mut request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let (result, events) = capture_events(|| async {
             handle_socks5_tcp(
@@ -948,7 +951,9 @@ mod tests {
         let state = state_for_settings(settings);
         let mut request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let result = handle_socks5_tcp(
             request,
@@ -973,7 +978,9 @@ mod tests {
         let state = state_for_settings(settings);
         let mut request =
             TcpRequest::new(HostWithPort::try_from("example.com:80").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let (result, events) = capture_events(|| async {
             handle_socks5_tcp(
@@ -1025,7 +1032,9 @@ mod tests {
         let mut request = TcpRequest::new(
             HostWithPort::try_from("api.openai.com:8443").expect("valid authority"),
         );
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let result = handle_socks5_tcp(
             request,
@@ -1053,7 +1062,9 @@ mod tests {
         let state = state_for_settings(settings);
         let mut request =
             TcpRequest::new(HostWithPort::try_from("example.com:443").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let err = handle_socks5_tcp(
             request,
@@ -1091,7 +1102,9 @@ mod tests {
         let state = state_for_settings(settings);
         let mut request =
             TcpRequest::new(HostWithPort::try_from("api.github.com:443").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let result = handle_socks5_tcp(
             request,
@@ -1126,7 +1139,9 @@ mod tests {
         let state = state_for_settings(settings);
         let mut request =
             TcpRequest::new(HostWithPort::try_from("api.github.com:80").expect("valid authority"));
-        request.extensions().insert(state.clone());
+        request
+            .extensions()
+            .insert(NetworkProxyStateRef(state.clone()));
 
         let err = handle_socks5_tcp(
             request,
