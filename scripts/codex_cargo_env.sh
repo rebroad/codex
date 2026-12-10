@@ -681,6 +681,26 @@ if [[ "${HOST_TARGET}" == *-linux-* ]]; then
     linker_lock_file="/var/tmp/codex-cargo-linker-${UID}-${linker_lock_key}.lock"
     printf 'export CODEX_CARGO_LINK_LOCK_FILE=%q CODEX_CARGO_REAL_LINKER=%q CODEX_CARGO_LINKER_TMPDIR=/var/tmp CARGO_TARGET_%s_LINKER=%q\n' \
       "${linker_lock_file}" "${real_linker}" "${target_env}" "${BUILD_REPO}/scripts/codex_linker_lock.sh"
+    if [[ "${TARGET}" != "${HOST_TARGET}" ]]; then
+      host_target_env="${HOST_TARGET^^}"
+      host_target_env="${host_target_env//-/_}"
+      host_linker_env="CARGO_TARGET_${host_target_env}_LINKER"
+      host_real_linker="${!host_linker_env:-}"
+      case "${host_real_linker}" in
+        "${BUILD_REPO}/scripts/codex_linker_lock_host.sh") host_real_linker="${CODEX_CARGO_HOST_REAL_LINKER:-}" ;;
+        "${BUILD_REPO}/scripts/codex_linker_lock.sh") host_real_linker="${CODEX_CARGO_REAL_LINKER:-}" ;;
+      esac
+      if [[ -z "${host_real_linker}" ]]; then
+        host_cc_env="CC_${HOST_TARGET//-/_}"
+        host_real_linker="${!host_cc_env:-}"
+      fi
+      if [[ -z "${host_real_linker}" ]]; then
+        host_real_linker="$(command -v clang || command -v cc || true)"
+      fi
+      [[ -n "${host_real_linker}" ]] || { echo "no linker driver found for ${HOST_TARGET}" >&2; exit 1; }
+      printf 'export CODEX_CARGO_HOST_REAL_LINKER=%q CARGO_TARGET_%s_LINKER=%q\n' \
+        "${host_real_linker}" "${host_target_env}" "${BUILD_REPO}/scripts/codex_linker_lock_host.sh"
+    fi
   else
     echo "flock is required to serialize Codex Cargo linker invocations on Linux hosts" >&2
     exit 1
