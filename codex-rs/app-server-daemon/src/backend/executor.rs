@@ -274,6 +274,43 @@ impl ExecutorSupervisor {
         Ok(())
     }
 
+    pub(crate) async fn wait_for_legacy_retirements(&self) -> Result<()> {
+        let draining_file = self.draining_state_file();
+        let mut logged_waiting = false;
+        loop {
+            let contents = match tokio::fs::read(&draining_file).await {
+                Ok(contents) => contents,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("failed to read {}", draining_file.display()));
+                }
+            };
+            let records = serde_json::from_slice::<Vec<ExecutorRecord>>(&contents)
+                .context("invalid draining exec-server state")?;
+            let mut active_pids = Vec::new();
+            for record in records.iter().filter(|record| !record.retirement_supported) {
+                if self.record_is_active(record).await {
+                    active_pids.push(record.pid);
+                }
+            }
+            if active_pids.is_empty() {
+                if logged_waiting {
+                    crate::diagnostics::event("executor_legacy_retirements_finished", ());
+                }
+                return Ok(());
+            }
+            if !logged_waiting {
+                crate::diagnostics::event(
+                    "executor_legacy_retirements_waiting",
+                    serde_json::json!({ "pids": active_pids }),
+                );
+                logged_waiting = true;
+            }
+            sleep(POLL_INTERVAL).await;
+        }
+    }
+
     async fn write_draining_record(&self, record: &ExecutorRecord) -> Result<()> {
         let path = self.draining_state_file();
         let mut records = match tokio::fs::read(&path).await {

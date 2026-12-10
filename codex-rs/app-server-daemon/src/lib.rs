@@ -290,6 +290,24 @@ pub async fn restart_detached(
     Ok(output)
 }
 
+/// Keeps the detached restart worker alive while legacy exec-server generations retire.
+#[cfg(unix)]
+pub async fn wait_for_legacy_exec_server_retirement() -> Result<()> {
+    ensure_supported_platform()?;
+    let daemon = Daemon::from_environment()?;
+    backend::ExecutorSupervisor::new(
+        daemon.backend_codex_bin().to_path_buf(),
+        daemon.pid_file.with_file_name("exec-server.json"),
+    )
+    .wait_for_legacy_retirements()
+    .await
+}
+
+#[cfg(not(unix))]
+pub async fn wait_for_legacy_exec_server_retirement() -> Result<()> {
+    Ok(())
+}
+
 pub async fn bootstrap(options: BootstrapOptions) -> Result<BootstrapOutput> {
     ensure_supported_platform()?;
     #[cfg(windows)]

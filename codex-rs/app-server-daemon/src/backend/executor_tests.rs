@@ -215,6 +215,15 @@ async fn rotation_migrates_executor_state_from_managed_app_server() {
     );
 
     supervisor
+        .wait_for_legacy_retirements()
+        .await
+        .expect("detached restart worker should wait for legacy executor retirement");
+    assert!(
+        !super::tcp_connects(&old_url).await,
+        "legacy executor should retire before the detached restart worker exits"
+    );
+
+    supervisor
         .stop()
         .await
         .expect("current and draining executor generations should stop cleanly");
