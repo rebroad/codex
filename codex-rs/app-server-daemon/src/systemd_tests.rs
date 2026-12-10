@@ -29,7 +29,7 @@ fn unit_values_escape_systemd_specifiers_and_quotes() {
     )
     .expect("render unit");
 
-    assert!(unit.contains("codex%% app-server daemon start"));
+    assert!(unit.contains("codex%%\" app-server daemon start"));
     assert!(unit.contains("Environment=\"CODEX_HOME=/home/example/with\\\"quote\""));
 }
 
