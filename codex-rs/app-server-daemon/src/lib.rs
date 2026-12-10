@@ -974,7 +974,7 @@ impl Daemon {
                 #[cfg(target_os = "linux")]
                 systemd::install_and_enable(
                     &selected.managed_codex_bin,
-                    selected.codex_home()?,
+                    &selected.codex_home()?,
                     std::env::var(APP_SERVER_PROFILE_ENV_VAR).ok(),
                 )
                 .await?;
@@ -1119,7 +1119,7 @@ impl Daemon {
         #[cfg(target_os = "linux")]
         systemd::install_and_enable(
             &managed.managed_codex_bin,
-            managed.codex_home()?,
+            &managed.codex_home()?,
             std::env::var(APP_SERVER_PROFILE_ENV_VAR).ok(),
         )
         .await?;
