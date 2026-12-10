@@ -141,6 +141,85 @@ async fn legacy_executor_waits_for_its_child_before_retiring() {
         .expect("current and draining executor generations should stop cleanly");
 }
 
+#[tokio::test]
+async fn rotation_migrates_executor_state_from_managed_app_server() {
+    let directory = test_tempdir("codex-legacy-local-executor-test-");
+    let executable = directory.path().join("fake-codex");
+    std::fs::write(
+        &executable,
+        "#!/bin/sh\n\
+         exec /usr/bin/python3 -c 'import signal, socket; signal.signal(signal.SIGUSR1, signal.SIG_IGN); listener = socket.socket(); listener.bind((\"127.0.0.1\", 0)); listener.listen(); print(\"ws://%s:%s\" % listener.getsockname(), flush=True); exec(\"while True:\\n connection, _ = listener.accept()\\n connection.close()\")'\n",
+    )
+    .expect("fake Codex executable should be written");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))
+            .expect("fake Codex executable should be executable");
+    }
+
+    let legacy_state_file = directory.path().join("legacy-exec-server.json");
+    let legacy_supervisor = ExecutorSupervisor::new(executable.clone(), legacy_state_file.clone());
+    let old_url = legacy_supervisor
+        .ensure_running()
+        .await
+        .expect("legacy executor should start");
+    let state: serde_json::Value = serde_json::from_slice(
+        &tokio::fs::read(&legacy_state_file)
+            .await
+            .expect("legacy test executor state exists"),
+    )
+    .expect("state should be valid");
+    let old_pid = state["pid"].as_u64().expect("PID should be present");
+    let state_file = directory.path().join("exec-server.json");
+    let supervisor = ExecutorSupervisor::new(executable, state_file.clone());
+    let current_url = supervisor
+        .ensure_running()
+        .await
+        .expect("current executor should start");
+    tokio::fs::write(
+        state_file.with_file_name("local-executor.json"),
+        serde_json::json!({ "pid": old_pid, "url": old_url.clone() }).to_string(),
+    )
+    .await
+    .expect("legacy executor state should be written");
+    tokio::fs::write(
+        state_file.with_file_name("local-executor-session-id"),
+        "legacy-session-id",
+    )
+    .await
+    .expect("legacy session ID should be written");
+
+    let new_url = supervisor
+        .rotate()
+        .await
+        .expect("replacement executor should start");
+    let draining: Vec<super::ExecutorRecord> = serde_json::from_slice(
+        &tokio::fs::read(directory.path().join("exec-server-draining.json"))
+            .await
+            .expect("legacy record should be migrated to draining state"),
+    )
+    .expect("draining state should be valid");
+    assert_eq!(draining.len(), 2);
+    assert_eq!(draining[0].url, current_url);
+    assert_eq!(draining[1].pid, old_pid as u32);
+    assert_eq!(draining[1].url, old_url);
+    assert_eq!(draining[1].session_id.as_deref(), Some("legacy-session-id"));
+    assert!(!draining[1].retirement_supported);
+    assert!(super::tcp_connects(&new_url).await);
+    assert!(
+        tokio::fs::metadata(state_file.with_file_name("local-executor.json"))
+            .await
+            .is_err(),
+        "migrated legacy state should be removed"
+    );
+
+    supervisor
+        .stop()
+        .await
+        .expect("current and draining executor generations should stop cleanly");
+}
+
 fn test_tempdir(prefix: &str) -> tempfile::TempDir {
     let root = std::env::var_os("TMPDIR")
         .filter(|path| !path.is_empty())

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
+use std::time::Instant;
 
 use anyhow::Context;
 use anyhow::Result;
@@ -164,21 +165,73 @@ impl ExecutorSupervisor {
 
     /// Starts a new executor generation and leaves the previous one available for handoff.
     pub(crate) async fn rotate(&self) -> Result<String> {
-        if let Some(mut record) = self.read_record().await?
-            && self.record_is_active(&record).await
-        {
-            record.session_id = tokio::fs::read_to_string(self.session_id_file())
-                .await
-                .ok()
-                .map(|session_id| session_id.trim().to_string())
-                .filter(|session_id| !session_id.is_empty());
-            self.write_draining_record(&record).await?;
-            if record.retirement_supported {
-                signal_retirement(&record)?;
+        let started = Instant::now();
+        let current = crate::diagnostics::result(
+            "executor_rotation_state_read",
+            started,
+            self.read_record().await,
+        )?;
+        match current {
+            Some(mut record) if self.record_is_active(&record).await => {
+                record.session_id = tokio::fs::read_to_string(self.session_id_file())
+                    .await
+                    .ok()
+                    .map(|session_id| session_id.trim().to_string())
+                    .filter(|session_id| !session_id.is_empty());
+                let started = Instant::now();
+                crate::diagnostics::result(
+                    "executor_draining_record_write",
+                    started,
+                    self.write_draining_record(&record).await,
+                )?;
+                if record.retirement_supported {
+                    let started = Instant::now();
+                    crate::diagnostics::result(
+                        "executor_retirement_signal",
+                        started,
+                        signal_retirement(&record),
+                    )?;
+                }
+                crate::diagnostics::event(
+                    "executor_generation_draining",
+                    serde_json::json!({ "pid": record.pid, "legacy": false }),
+                );
             }
+            Some(record) => {
+                crate::diagnostics::event(
+                    "executor_current_record_inactive",
+                    serde_json::json!({ "pid": record.pid }),
+                );
+            }
+            None => crate::diagnostics::event("executor_current_record_missing", ()),
         }
+
+        let started = Instant::now();
+        if let Some(record) = crate::diagnostics::result(
+            "executor_legacy_state_read",
+            started,
+            super::legacy_executor::read_record(&self.state_file).await,
+        )? {
+            let started = Instant::now();
+            crate::diagnostics::result(
+                "executor_legacy_draining_record_write",
+                started,
+                self.write_draining_record(&record).await,
+            )?;
+            crate::diagnostics::event(
+                "executor_legacy_state_migrated",
+                serde_json::json!({ "pid": record.pid }),
+            );
+            super::legacy_executor::remove_state(&self.state_file).await;
+        }
+
         let _ = tokio::fs::remove_file(&self.state_file).await;
-        self.ensure_running().await
+        let started = Instant::now();
+        crate::diagnostics::result(
+            "executor_replacement_start",
+            started,
+            self.ensure_running().await,
+        )
     }
 
     pub(crate) async fn stop(&self) -> Result<()> {
@@ -396,7 +449,7 @@ pub(super) async fn tcp_connects(url: &str) -> bool {
     TcpStream::connect(address).await.is_ok()
 }
 
-fn process_exists(pid: u32) -> bool {
+pub(super) fn process_exists(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
     };
@@ -405,7 +458,7 @@ fn process_exists(pid: u32) -> bool {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
-async fn read_process_identity(pid: u32) -> Option<ProcessIdentity> {
+pub(super) async fn read_process_identity(pid: u32) -> Option<ProcessIdentity> {
     super::pid::read_process_identity_details(pid)
         .await
         .ok()
