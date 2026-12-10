@@ -646,6 +646,14 @@ elif [[ "${TARGET}" == "${HOST_TARGET}" && "${TARGET}" == *-linux-* ]]; then
   if [[ -n "${rustflags_suffix}" ]]; then
     printf 'export RUSTFLAGS=\"${RUSTFLAGS:-}%s\"\n' "${rustflags_suffix}"
   fi
+elif [[ "${DENY_WARNINGS_VALUE}" == 1 ]]; then
+  printf 'export RUSTFLAGS=\"${RUSTFLAGS:-} -D warnings\"\n'
+fi
+
+# Serialize linker driver invocations for every target built on Linux. Cross
+# target builds can still launch the same expensive linker concurrently, so
+# the lock is keyed by the source checkout rather than the target triple.
+if [[ "${HOST_TARGET}" == *-linux-* ]]; then
   if command -v flock >/dev/null 2>&1; then
     target_env="${TARGET^^}"
     target_env="${target_env//-/_}"
@@ -655,19 +663,28 @@ elif [[ "${TARGET}" == "${HOST_TARGET}" && "${TARGET}" == *-linux-* ]]; then
       real_linker="${CODEX_CARGO_REAL_LINKER:-}"
     fi
     if [[ -z "${real_linker}" ]]; then
+      cc_env="CC_${TARGET//-/_}"
+      real_linker="${!cc_env:-}"
+    fi
+    if [[ -z "${real_linker}" ]]; then
+      case "${TARGET}" in
+        x86_64-unknown-linux-musl) real_linker="$(command -v musl-gcc || true)" ;;
+        armv7-unknown-linux-gnueabihf) real_linker="$(command -v arm-linux-gnueabihf-gcc || true)" ;;
+        aarch64-linux-android) real_linker="$(command -v aarch64-linux-android-clang || true)" ;;
+      esac
+    fi
+    if [[ -z "${real_linker}" ]]; then
       real_linker="$(command -v clang || command -v cc || true)"
     fi
-    [[ -n "${real_linker}" ]] || { echo "no native Linux linker driver found" >&2; exit 1; }
+    [[ -n "${real_linker}" ]] || { echo "no linker driver found for ${TARGET}" >&2; exit 1; }
     linker_lock_key="$(printf '%s' "${SOURCE_REPO_REAL}" | sha256sum | awk '{print $1}')"
     linker_lock_file="/var/tmp/codex-cargo-linker-${UID}-${linker_lock_key}.lock"
     printf 'export CODEX_CARGO_LINK_LOCK_FILE=%q CODEX_CARGO_REAL_LINKER=%q CODEX_CARGO_LINKER_TMPDIR=/var/tmp CARGO_TARGET_%s_LINKER=%q\n' \
       "${linker_lock_file}" "${real_linker}" "${target_env}" "${BUILD_REPO}/scripts/codex_linker_lock.sh"
   else
-    echo "flock is required to serialize Codex Cargo linker invocations on Linux" >&2
+    echo "flock is required to serialize Codex Cargo linker invocations on Linux hosts" >&2
     exit 1
   fi
-elif [[ "${DENY_WARNINGS_VALUE}" == 1 ]]; then
-  printf 'export RUSTFLAGS=\"${RUSTFLAGS:-} -D warnings\"\n'
 fi
  
 # Both just test and build_codex.sh evaluate this same Cargo setup output.
