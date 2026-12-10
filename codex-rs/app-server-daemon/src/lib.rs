@@ -20,6 +20,8 @@ pub use prepare_install::InstallRequest;
 pub use prepare_install::update_from_cli;
 mod remote_control_client;
 mod settings;
+#[cfg(target_os = "linux")]
+mod systemd;
 pub mod telemetry;
 mod thread_recovery;
 mod update_loop;
@@ -521,6 +523,14 @@ impl Daemon {
         ))
     }
 
+    fn codex_home(&self) -> Result<PathBuf> {
+        self.settings_file
+            .parent()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .context("daemon settings path has no Codex home")
+    }
+
     // Call only after taking the operation lock: an explicit update may have
     // migrated the package and PID namespace while this command was waiting.
     fn current_installation(&self) -> Result<Self> {
@@ -944,28 +954,47 @@ impl Daemon {
     }
 
     async fn bootstrap(&self, options: BootstrapOptions) -> Result<BootstrapOutput> {
-        let _operation_lock = self.acquire_operation_lock().await?;
-        self.current_installation()?.bootstrap_locked(options).await
+        let output = {
+            let _operation_lock = self.acquire_operation_lock().await?;
+            self.current_installation()?
+                .bootstrap_locked(options)
+                .await?
+        };
+        #[cfg(target_os = "linux")]
+        systemd::start_service().await?;
+        Ok(output)
     }
 
     async fn ensure_remote_control_started(&self) -> Result<RemoteControlStartOutput> {
-        let _operation_lock = self.acquire_operation_lock().await?;
-        let selected = self.current_installation()?;
-        let settings = selected.load_settings().await?;
-        if selected.is_bootstrapped(&settings).await? {
-            let _ = selected
-                .set_remote_control_locked(RemoteControlMode::Enabled)
+        let output = {
+            let _operation_lock = self.acquire_operation_lock().await?;
+            let selected = self.current_installation()?;
+            let settings = selected.load_settings().await?;
+            if selected.is_bootstrapped(&settings).await? {
+                #[cfg(target_os = "linux")]
+                systemd::install_and_enable(
+                    &selected.managed_codex_bin,
+                    selected.codex_home()?,
+                    std::env::var(APP_SERVER_PROFILE_ENV_VAR).ok(),
+                )
                 .await?;
-            let output = selected.start(&BTreeMap::new()).await?;
-            return Ok(RemoteControlStartOutput::Start(output));
-        }
-
-        let output = selected
-            .bootstrap_locked(BootstrapOptions {
-                remote_control_enabled: true,
-            })
-            .await?;
-        Ok(RemoteControlStartOutput::Bootstrap(output))
+                let _ = selected
+                    .set_remote_control_locked(RemoteControlMode::Enabled)
+                    .await?;
+                RemoteControlStartOutput::Start(selected.start(&BTreeMap::new()).await?)
+            } else {
+                RemoteControlStartOutput::Bootstrap(
+                    selected
+                        .bootstrap_locked(BootstrapOptions {
+                            remote_control_enabled: true,
+                        })
+                        .await?,
+                )
+            }
+        };
+        #[cfg(target_os = "linux")]
+        systemd::start_service().await?;
+        Ok(output)
     }
 
     async fn ensure_remote_control_ready(&self) -> Result<RemoteControlReadyOutput> {
@@ -1087,6 +1116,13 @@ impl Daemon {
                 .await?;
         }
 
+        #[cfg(target_os = "linux")]
+        systemd::install_and_enable(
+            &managed.managed_codex_bin,
+            managed.codex_home()?,
+            std::env::var(APP_SERVER_PROFILE_ENV_VAR).ok(),
+        )
+        .await?;
         let backend = backend::pid_backend(managed.backend_paths(&settings));
         backend.start().await?;
         let info = self.wait_until_ready().await?;

@@ -107,6 +107,14 @@ app-server as a pidfile-backed detached process. The daemon does not fetch or
 execute remote installer scripts; update the package explicitly with
 `npm install -g @reb.ai/codex`.
 
+On Linux with systemd, bootstrap also installs and enables the per-user
+`codex-app-server.service`, enables user lingering, and starts the daemon through
+that unit. Lingering lets the user service run before login. During system
+shutdown, systemd stops the unit and gives the managed daemon up to seven minutes
+to checkpoint active turns for recovery on the next boot. Enabling lingering may
+require system authorization through polkit. Linux systems without systemd cannot
+use this boot-start flow.
+
 ## Installation and update cases
 
 New daemons use `CODEX_HOME/packages/app-server-daemon/current/bin/codex`
