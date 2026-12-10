@@ -2,14 +2,13 @@
 
 ## Local build and validation workflow
 
-- Use sccache for local Rust builds and tests through the repository tooling.
+- Use zccache for local Rust builds and tests through the repository tooling.
   Prefer `scripts/build_codex.sh` for end-to-end builds or the repository
   `just` recipes for tests. `scripts/codex_cargo_env.sh` configures the
-  repository wrapper and enables `SCCACHE_IN_PROCESS=1` when the selected
-  sccache binary supports that mode. Do not invoke Cargo with a bare sccache
-  wrapper or bypass this environment setup; do not manage a separate sccache
-  server manually. Do not change the normal sccache installation or global
-  `PATH` without a specific request.
+  repository wrapper and a private zccache session scoped to each build/test
+  command. Do not invoke Cargo with a bare zccache wrapper or bypass this
+  environment setup. Set `CODEX_CARGO_ENABLE_ZCCACHE=0` only to disable the
+  cache for troubleshooting or toolchain-specific incompatibilities.
 - Edit source files only in the source checkout. Build in the `../codex.build`
   sibling by default; it may be a symlink to storage elsewhere. Synchronize
   source with `scripts/sync_build_tree.sh`, which uses `cpto --no-lngit`,
@@ -130,7 +129,7 @@ In the codex-rs folder where the rust code lives:
     the new implementation so the invariants stay close to the code that owns them.
   - Avoid adding new standalone methods to `codex-rs/tui/src/chatwidget.rs` unless the change is
     trivial; prefer new modules/files and keep `chatwidget.rs` focused on orchestration.
-- When running Rust commands (e.g. `just fix` or `just test`), be patient; Rust locks can make them slow. Do not kill Cargo or rustc by PID. If an unnecessary diagnostic build must be stopped, interrupt its owning exec session (for example, Ctrl+C) instead, then verify the process tree: sccache may leave a rustc child running after the parent exits. Wait for those children to finish before starting another Cargo operation against the same target directory.
+- When running Rust commands (e.g. `just fix` or `just test`), be patient; Rust locks can make them slow. Do not kill Cargo or rustc by PID. If an unnecessary diagnostic build must be stopped, interrupt its owning exec session (for example, Ctrl+C) instead, then verify the process tree: zccache's private daemon ends with its owner session. Wait for compiler children to finish before starting another Cargo operation against the same target directory.
 
 After you have finished making code changes anywhere in this repository, run the tests:
 

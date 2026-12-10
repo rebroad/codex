@@ -105,12 +105,11 @@ TERM, then KILL after two seconds, and returns status 75 so Cargo reports a
 failed build. The OOM adjustment remains 800. Android's own medium-pressure
 policy should also prefer these compiler processes over Termux at score 200.
 
-When sccache is active, Cargo uses sccache client-side mode so the compiler
-stays in the supervised process group instead of running in the long-lived
-sccache server. The guard covers Rust compiler invocations launched through
+When zccache is active, Cargo uses a private session whose daemon ends with the
+build process. The guard covers Rust compiler invocations launched through
 `RUSTC_WRAPPER`; it does not supervise unrelated processes or direct C compiler
-calls made by build scripts. This mode is supported by the installed sccache
-0.18.0 and documented in [sccache configuration](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md).
+calls made by build scripts. The daemon inherits OOM score 800 before it starts
+so cached build work does not outlive the owning build session.
 `CARGO_BUILD_JOBS=1` remains the Android default.
 
 These limits are calibrated to the captured phone configuration. They are

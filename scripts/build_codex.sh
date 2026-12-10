@@ -82,7 +82,7 @@ export CODEX_CARGO_PURPOSE="${CODEX_CARGO_PURPOSE:-rebuild}"
 # The script is deliberately sourced from the source checkout before it
 # synchronizes that checkout into the build tree.
 source "${SOURCE_REPO}/scripts/openssl_artifacts.sh"
-source "${SOURCE_REPO}/scripts/codex_sccache_server.sh"
+source "${SOURCE_REPO}/scripts/codex_zccache_session.sh"
 
 usage() {
   cat <<'EOF'
@@ -342,7 +342,7 @@ cleanup_build_process() {
     ANDROID_RUST_TIMING_DIR=""
   fi
   release_cargo_target_lock
-  codex_sccache_server_stop
+  codex_zccache_session_stop
   if [[ -n "${SSH_CONTROL_DIR}" ]]; then
     local target
     for target in "${SSH_MUX_TARGETS[@]}"; do
@@ -950,7 +950,7 @@ PY
       fi
     fi
   fi
-  codex_sccache_server_start || return $?
+  codex_zccache_session_start || return $?
 
   if [[ "${target_mode}" == armv7 ]]; then
     local armv7_builder="${BUILD_REPO}/scripts/build_armv7.sh"

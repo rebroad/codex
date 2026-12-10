@@ -1538,7 +1538,7 @@ if [[ "${PROFILE}" == "release" && "${FAST_RELEASE_BUILD}" == "true" ]]; then
 fi
 build_log="$(mktemp /var/tmp/build_armv7.cargo.XXXXXX)"
 # Keep incremental compilation disabled while inheriting the configured
-# sccache wrapper from build_codex.sh.
+# zccache wrapper and private session from build_codex.sh.
 cargo_env=(RUSTUP_DISABLE_SELF_UPDATE=1 CARGO_INCREMENTAL=0)
 if [[ -n "${BUILD_JOBS}" ]]; then
   cargo_env+=(CARGO_BUILD_JOBS="${BUILD_JOBS}")

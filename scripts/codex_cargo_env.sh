@@ -152,32 +152,26 @@ if [[ "${HOST_TARGET}" == aarch64-linux-android ]]; then
     chmod 700 "${TMPDIR}"
   fi
 fi
-# Use sccache by default for non-incremental builds. It can be disabled
+# Use zccache by default for non-incremental builds. It can be disabled
 # explicitly for troubleshooting or toolchain-specific incompatibilities.
-if [[ "${CODEX_CARGO_ENABLE_SCCACHE:-1}" == "1" \
-  && "${CODEX_CARGO_DISABLE_SCCACHE:-0}" != "1" \
+if [[ "${CODEX_CARGO_ENABLE_ZCCACHE:-1}" == "1" \
+  && "${CODEX_CARGO_DISABLE_ZCCACHE:-0}" != "1" \
   && "${CARGO_INCREMENTAL:-0}" != "1" ]]; then
-  SCCACHE_BIN="${CODEX_SCCACHE_BIN:-$(command -v sccache || true)}"
+  ZCCACHE_BIN="${CODEX_ZCCACHE_BIN:-$(command -v zccache || true)}"
 else
-  SCCACHE_BIN=""
+  ZCCACHE_BIN=""
 fi
-SCCACHE_IN_PROCESS=""
-if [[ -n "${SCCACHE_BIN}" \
-  && "${SCCACHE_BIN}" == "${HOME}/.cargo/bin/sccache" ]]; then
-  SCCACHE_IN_PROCESS=1
-fi
-if [[ "${HOST_TARGET}" == aarch64-linux-android \
-  && -n "${SCCACHE_BIN}" ]]; then
-  sccache_version="$("${SCCACHE_BIN}" --version | sed -n 's/^sccache \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\).*$/\1.\2.\3/p')"
-  if [[ "${sccache_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] \
-    && ((BASH_REMATCH[1] > 0 || BASH_REMATCH[2] >= 19)); then
-    SCCACHE_IN_PROCESS=1
-  else
-    echo "Android sandbox builds require the Codex sccache fork 0.19 or newer for in-process caching" >&2
+if [[ -n "${ZCCACHE_BIN}" ]]; then
+  zccache_version="$(${ZCCACHE_BIN} --version | sed -n 's/^zccache \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\).*$/\1.\2.\3/p')"
+  if [[ ! "${zccache_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] \
+    || ((BASH_REMATCH[1] < 1)) \
+    || ((BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 15)) \
+    || ((BASH_REMATCH[1] == 1 && BASH_REMATCH[2] == 15 && BASH_REMATCH[3] < 29)); then
+    echo "Builds require zccache 1.15.29 or newer for private sessions" >&2
     exit 1
   fi
 fi
-SCCACHE_WRAPPER="${BUILD_REPO}/scripts/codex_sccache_wrapper.sh"
+ZCCACHE_WRAPPER="${BUILD_REPO}/scripts/codex_zccache_wrapper.sh"
 case "${TARGET_MODE}" in
   native) TARGET="${HOST_TARGET}"; TARGET_ROOT="${BUILD_REPO}/codex-rs/target" ;;
   musl) TARGET=x86_64-unknown-linux-musl; BASE_TARGET_DIR="${BUILD_REPO}/build/musl-${MODE}" ;;
@@ -447,19 +441,56 @@ mkdir -p "$(dirname "${TARGET_LOCK_FILE}")"
 
 mkdir -p "${TARGET_DIR}"
 
-if [[ -n "${SCCACHE_BIN}" ]]; then
-  default_sccache_dir="${HOME}/.cache/sccache"
+if [[ -n "${ZCCACHE_BIN}" ]]; then
+  default_zccache_dir="${HOME}/.cache/zccache"
   if [[ "$(uname -s)" == Linux ]]; then
-    default_sccache_dir="/var/tmp/sccache"
+    default_zccache_dir="/var/tmp/zccache"
     if [[ -n "${PREFIX:-}" ]]; then
-      default_sccache_dir="${PREFIX}/tmp/sccache"
+      default_zccache_dir="${PREFIX}/tmp/zccache"
     fi
   fi
-  export SCCACHE_DIR="${SCCACHE_DIR:-${default_sccache_dir}}"
-  export SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-50G}"
-  export SCCACHE_SERVER_UDS="${SCCACHE_SERVER_UDS:-${SCCACHE_DIR%/}/server.sock}"
-  if ! "${SCCACHE_BIN}" --version >/dev/null 2>&1; then
-    echo "Unable to run sccache; refusing to run without the configured cache" >&2
+  export ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR:-${default_zccache_dir}}"
+  if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
+    if [[ -n "${ZCCACHE_CACHE_SIZE_BYTES:-}" ]]; then
+      echo "Set only one of ZCCACHE_CACHE_SIZE_BYTES or ZCCACHE_CACHE_SIZE_PERCENT" >&2
+      exit 1
+    fi
+    [[ "${ZCCACHE_CACHE_SIZE_PERCENT}" =~ ^[0-9]+$ ]] \
+      && ((ZCCACHE_CACHE_SIZE_PERCENT >= 1 && ZCCACHE_CACHE_SIZE_PERCENT <= 100)) || {
+        echo "ZCCACHE_CACHE_SIZE_PERCENT must be from 1 through 100" >&2
+        exit 1
+      }
+    unset ZCCACHE_CACHE_SIZE_BYTES
+  else
+    export ZCCACHE_CACHE_SIZE_BYTES="${ZCCACHE_CACHE_SIZE_BYTES:-53687091200}"
+    [[ "${ZCCACHE_CACHE_SIZE_BYTES}" =~ ^[0-9]+$ ]] \
+      && ((ZCCACHE_CACHE_SIZE_BYTES > 0)) || {
+        echo "ZCCACHE_CACHE_SIZE_BYTES must be a positive integer" >&2
+        exit 1
+      }
+    unset ZCCACHE_CACHE_SIZE_PERCENT
+  fi
+  if [[ "$(uname -s)" == Linux ]]; then
+    if [[ -n "${CODEX_ZCCACHE_ENDPOINT:-}" ]]; then
+      ZCCACHE_ENDPOINT="${CODEX_ZCCACHE_ENDPOINT}"
+      CODEX_ZCCACHE_ENDPOINT_OWNED=0
+    elif [[ "${CODEX_ZCCACHE_ENDPOINT_OWNED:-0}" == 1 && -n "${ZCCACHE_ENDPOINT:-}" ]]; then
+      CODEX_ZCCACHE_ENDPOINT_OWNED=1
+    elif [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
+      CODEX_ZCCACHE_ENDPOINT_OWNED=0
+    else
+      ZCCACHE_ENDPOINT="${ZCCACHE_CACHE_DIR%/}/s$$.sock"
+      CODEX_ZCCACHE_ENDPOINT_OWNED=1
+    fi
+    export ZCCACHE_ENDPOINT CODEX_ZCCACHE_ENDPOINT_OWNED
+    if ((${#ZCCACHE_ENDPOINT} >= 104)); then
+      echo "zccache socket path is too long (${#ZCCACHE_ENDPOINT} bytes): ${ZCCACHE_ENDPOINT}; set CODEX_ZCCACHE_ENDPOINT to a shorter writable path" >&2
+      exit 1
+    fi
+  fi
+  if ! env ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR}" \
+    "${ZCCACHE_BIN}" --version >/dev/null 2>&1; then
+    echo "Unable to run zccache; refusing to run without the configured cache" >&2
     exit 1
   fi
 fi
@@ -598,11 +629,20 @@ else
   echo "warning: flock unavailable; Cargo target writes will not be serialized" >&2
 fi
 if [[ "${HOST_TARGET}" == aarch64-linux-android ]]; then
-  if [[ -n "${SCCACHE_BIN}" ]]; then
-    printf 'export RUSTC_WRAPPER=%q CODEX_SCCACHE_WRAPPER=%q CODEX_SCCACHE_BIN=%q CODEX_RUSTC_OOM_SCORE_ADJ=800 SCCACHE_DIR=%q SCCACHE_CACHE_SIZE=%q SCCACHE_SERVER_UDS=%q SCCACHE_IN_PROCESS=%q\n' \
-      "${BUILD_REPO}/scripts/codex_rustc_oom_wrapper.sh" "${SCCACHE_WRAPPER}" "${SCCACHE_BIN}" "${SCCACHE_DIR}" "${SCCACHE_CACHE_SIZE}" "${SCCACHE_SERVER_UDS}" "${SCCACHE_IN_PROCESS}"
+  if [[ -n "${ZCCACHE_BIN}" ]]; then
+    printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q CODEX_RUSTC_OOM_SCORE_ADJ=800 ZCCACHE_CACHE_DIR=%q\n' \
+      "${BUILD_REPO}/scripts/codex_rustc_oom_wrapper.sh" "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}"
+    if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
+      printf 'export ZCCACHE_CACHE_SIZE_PERCENT=%q; unset ZCCACHE_CACHE_SIZE_BYTES\n' "${ZCCACHE_CACHE_SIZE_PERCENT}"
+    else
+      printf 'export ZCCACHE_CACHE_SIZE_BYTES=%q; unset ZCCACHE_CACHE_SIZE_PERCENT\n' "${ZCCACHE_CACHE_SIZE_BYTES}"
+    fi
+    if [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
+      printf 'export ZCCACHE_ENDPOINT=%q\n' "${ZCCACHE_ENDPOINT}"
+      printf 'export CODEX_ZCCACHE_ENDPOINT_OWNED=%q\n' "${CODEX_ZCCACHE_ENDPOINT_OWNED:-0}"
+    fi
   else
-    printf 'export RUSTC_WRAPPER=%q CODEX_SCCACHE_WRAPPER= CODEX_SCCACHE_BIN= CODEX_RUSTC_OOM_SCORE_ADJ=800\n' \
+    printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_WRAPPER= CODEX_RUSTC_CACHE_BIN= CODEX_RUSTC_OOM_SCORE_ADJ=800\n' \
       "${BUILD_REPO}/scripts/codex_rustc_oom_wrapper.sh"
   fi
   printf 'export CODEX_ANDROID_RUSTC_MEMORY_GUARD=1 CODEX_ANDROID_RUSTC_SWAP_HEADROOM_PERCENT=%q CODEX_ANDROID_LMK_PSI_MEDIUM_MS=%q CODEX_ANDROID_RUSTC_PSI_SOME_GUARD_MS=%q CODEX_ANDROID_LMK_PSI_CRITICAL_MS=%q CODEX_ANDROID_RUSTC_PSI_FULL_GUARD_MS=%q CODEX_ANDROID_RUSTC_MEMAVAILABLE_CRITICAL_PERCENT=%q\n' \
@@ -612,16 +652,20 @@ if [[ "${HOST_TARGET}" == aarch64-linux-android ]]; then
     "${CODEX_ANDROID_LMK_PSI_CRITICAL_MS}" \
     "${CODEX_ANDROID_RUSTC_PSI_FULL_GUARD_MS}" \
     "${CODEX_ANDROID_RUSTC_MEMAVAILABLE_CRITICAL_PERCENT}"
-  if [[ -n "${SCCACHE_BIN}" ]]; then
-    printf 'export SCCACHE_CLIENT_SIDE=1\n'
+elif [[ -n "${ZCCACHE_BIN}" ]]; then
+  printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q ZCCACHE_CACHE_DIR=%q\n' \
+    "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}"
+  if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
+    printf 'export ZCCACHE_CACHE_SIZE_PERCENT=%q; unset ZCCACHE_CACHE_SIZE_BYTES\n' "${ZCCACHE_CACHE_SIZE_PERCENT}"
   else
-    printf 'unset SCCACHE_CLIENT_SIDE\n'
+    printf 'export ZCCACHE_CACHE_SIZE_BYTES=%q; unset ZCCACHE_CACHE_SIZE_PERCENT\n' "${ZCCACHE_CACHE_SIZE_BYTES}"
   fi
-elif [[ -n "${SCCACHE_BIN}" ]]; then
-  printf 'export RUSTC_WRAPPER=%q CODEX_SCCACHE_BIN=%q SCCACHE_DIR=%q SCCACHE_CACHE_SIZE=%q SCCACHE_SERVER_UDS=%q SCCACHE_IN_PROCESS=%q\n' \
-    "${SCCACHE_WRAPPER}" "${SCCACHE_BIN}" "${SCCACHE_DIR}" "${SCCACHE_CACHE_SIZE}" "${SCCACHE_SERVER_UDS}" "${SCCACHE_IN_PROCESS}"
+  if [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
+    printf 'export ZCCACHE_ENDPOINT=%q\n' "${ZCCACHE_ENDPOINT}"
+    printf 'export CODEX_ZCCACHE_ENDPOINT_OWNED=%q\n' "${CODEX_ZCCACHE_ENDPOINT_OWNED:-0}"
+  fi
 else
-  printf 'export RUSTC_WRAPPER= CODEX_SCCACHE_BIN=\n'
+  printf 'export RUSTC_WRAPPER= CODEX_RUSTC_CACHE_BIN=\n'
 fi
 if [[ -n "${TMPDIR:-}" && "${HOST_TARGET}" == aarch64-linux-android ]]; then
   printf 'export TMPDIR=%q\n' "${TMPDIR}"

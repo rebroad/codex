@@ -19,14 +19,14 @@ if [[ -n "${CODEX_RUSTC_OOM_SCORE_ADJ:-}" ]]; then
 fi
 
 codex_compiler_command=("$@")
-if [[ -n "${CODEX_SCCACHE_BIN:-}" ]]; then
-  codex_sccache_wrapper="${CODEX_SCCACHE_WRAPPER:?CODEX_SCCACHE_WRAPPER must be set}"
+if [[ -n "${CODEX_RUSTC_CACHE_BIN:-}" ]]; then
+  codex_rustc_cache_wrapper="${CODEX_RUSTC_CACHE_WRAPPER:?CODEX_RUSTC_CACHE_WRAPPER must be set}"
   if [[ -x /system/bin/setsid ]]; then
     # Android's system `setsid` bypasses Termux's exec shim, so scripts with an
     # /usr/bin/env shebang cannot be launched directly from this process group.
-    codex_compiler_command=("${PREFIX:-/data/data/com.termux/files/usr}/bin/bash" "$codex_sccache_wrapper" "$@")
+    codex_compiler_command=("${PREFIX:-/data/data/com.termux/files/usr}/bin/bash" "$codex_rustc_cache_wrapper" "$@")
   else
-    codex_compiler_command=("$codex_sccache_wrapper" "$@")
+    codex_compiler_command=("$codex_rustc_cache_wrapper" "$@")
   fi
 fi
 

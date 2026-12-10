@@ -2,14 +2,11 @@
 set -euo pipefail
 
 # Cargo holds file descriptor 9 for the shared target lock. Close it before
-# starting sccache so a daemonized sccache server cannot retain that lock.
+# talking to the private daemon so the daemon cannot retain the target lock.
 exec 9>&- || true
-# Keep cache internals quiet during normal builds. Set CODEX_SCCACHE_LOG to opt in.
-export SCCACHE_LOG="${CODEX_SCCACHE_LOG:-error}"
-# Cargo asks rustc for version and target metadata before compiling crates.
-# These requests have no cacheable inputs. Run them directly so sccache's
-# in-process compile path stays focused on actual compilations and does not
-# need to spawn an uncacheable fallback process.
+
+# Rust compiler metadata requests cannot produce reusable artifacts. Pass them
+# directly through and reserve the cache daemon for actual compilations.
 rustc_command="${1:-}"
 shift || true
 for arg in "$@"; do
@@ -21,9 +18,8 @@ for arg in "$@"; do
 done
 set -- "${rustc_command}" "$@"
 
-# Cargo emits `-C extra-filename=...` for dependency artifacts, but also emits
-# `-o` for final binaries. Rustc ignores the former in that combination and
-# warns; remove only that redundant pair so warning-deny builds stay quiet.
+# Cargo emits -C extra-filename for dependency artifacts and also -o for final
+# binaries. Rustc ignores the former combination and warns under -D warnings.
 has_output=false
 for arg in "$@"; do
   if [[ "${arg}" == "-o" ]]; then
@@ -53,4 +49,4 @@ if [[ "${has_output}" == true ]]; then
   set -- "${filtered_args[@]}"
 fi
 
-exec "${CODEX_SCCACHE_BIN:?CODEX_SCCACHE_BIN must be set}" "$@"
+exec "${CODEX_RUSTC_CACHE_BIN:?CODEX_RUSTC_CACHE_BIN must be set}" "$@"
