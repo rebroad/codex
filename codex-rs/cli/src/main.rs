@@ -1464,7 +1464,6 @@ async fn cli_main(
                         })
                         .await?;
                         eprintln!("restart worker completed managed app-server replacement");
-                        codex_app_server_daemon::wait_for_legacy_exec_server_retirement().await?;
                     }
                     AppServerDaemonSubcommand::RestartIfIdle => {
                         print_app_server_daemon_output(AppServerLifecycleCommand::RestartIfIdle)

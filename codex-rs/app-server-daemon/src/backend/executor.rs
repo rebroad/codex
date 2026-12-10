@@ -194,7 +194,7 @@ impl ExecutorSupervisor {
                 }
                 crate::diagnostics::event(
                     "executor_generation_draining",
-                    serde_json::json!({ "pid": record.pid, "legacy": false }),
+                    serde_json::json!({ "pid": record.pid }),
                 );
             }
             Some(record) => {
@@ -203,26 +203,10 @@ impl ExecutorSupervisor {
                     serde_json::json!({ "pid": record.pid }),
                 );
             }
-            None => crate::diagnostics::event("executor_current_record_missing", ()),
-        }
-
-        let started = Instant::now();
-        if let Some(record) = crate::diagnostics::result(
-            "executor_legacy_state_read",
-            started,
-            super::legacy_executor::read_record(&self.state_file).await,
-        )? {
-            let started = Instant::now();
-            crate::diagnostics::result(
-                "executor_legacy_draining_record_write",
-                started,
-                self.write_draining_record(&record).await,
-            )?;
-            crate::diagnostics::event(
-                "executor_legacy_state_migrated",
-                serde_json::json!({ "pid": record.pid }),
-            );
-            super::legacy_executor::remove_state(&self.state_file).await;
+            None => crate::diagnostics::event(
+                "executor_current_record_missing",
+                serde_json::json!({ "path": self.state_file.display().to_string() }),
+            ),
         }
 
         let _ = tokio::fs::remove_file(&self.state_file).await;
@@ -272,43 +256,6 @@ impl ExecutorSupervisor {
             }
         }
         Ok(())
-    }
-
-    pub(crate) async fn wait_for_legacy_retirements(&self) -> Result<()> {
-        let draining_file = self.draining_state_file();
-        let mut logged_waiting = false;
-        loop {
-            let contents = match tokio::fs::read(&draining_file).await {
-                Ok(contents) => contents,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-                Err(error) => {
-                    return Err(error)
-                        .with_context(|| format!("failed to read {}", draining_file.display()));
-                }
-            };
-            let records = serde_json::from_slice::<Vec<ExecutorRecord>>(&contents)
-                .context("invalid draining exec-server state")?;
-            let mut active_pids = Vec::new();
-            for record in records.iter().filter(|record| !record.retirement_supported) {
-                if self.record_is_active(record).await {
-                    active_pids.push(record.pid);
-                }
-            }
-            if active_pids.is_empty() {
-                if logged_waiting {
-                    crate::diagnostics::event("executor_legacy_retirements_finished", ());
-                }
-                return Ok(());
-            }
-            if !logged_waiting {
-                crate::diagnostics::event(
-                    "executor_legacy_retirements_waiting",
-                    serde_json::json!({ "pids": active_pids }),
-                );
-                logged_waiting = true;
-            }
-            sleep(POLL_INTERVAL).await;
-        }
     }
 
     async fn write_draining_record(&self, record: &ExecutorRecord) -> Result<()> {
@@ -486,7 +433,7 @@ pub(super) async fn tcp_connects(url: &str) -> bool {
     TcpStream::connect(address).await.is_ok()
 }
 
-pub(super) fn process_exists(pid: u32) -> bool {
+fn process_exists(pid: u32) -> bool {
     let Ok(pid) = libc::pid_t::try_from(pid) else {
         return false;
     };
@@ -495,7 +442,7 @@ pub(super) fn process_exists(pid: u32) -> bool {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
-pub(super) async fn read_process_identity(pid: u32) -> Option<ProcessIdentity> {
+async fn read_process_identity(pid: u32) -> Option<ProcessIdentity> {
     super::pid::read_process_identity_details(pid)
         .await
         .ok()

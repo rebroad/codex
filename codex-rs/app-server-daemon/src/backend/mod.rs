@@ -1,8 +1,6 @@
 #[cfg(unix)]
 mod executor;
 #[cfg(unix)]
-mod legacy_executor;
-#[cfg(unix)]
 mod legacy_retirement;
 #[cfg(unix)]
 pub(crate) use executor::ExecutorSupervisor;
