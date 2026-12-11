@@ -1119,6 +1119,7 @@ async fn managed_handoff_reattaches_a_running_local_command() -> Result<()> {
 fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<bool> {
     let mut directories = vec![home.to_path_buf()];
     let mut removed_any = false;
+    let mut files = Vec::new();
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(directory)? {
             let entry = entry?;
@@ -1126,6 +1127,7 @@ fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<b
                 directories.push(entry.path());
                 continue;
             }
+            files.push(entry.path().display().to_string());
             if entry
                 .path()
                 .extension()
@@ -1151,6 +1153,9 @@ fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<b
                 std::fs::write(entry.path(), format!("{}\n", retained.join("\n")))?;
             }
         }
+    }
+    if !removed_any {
+        anyhow::bail!("no TurnStarted marker for {turn_id}; files: {files:?}");
     }
     Ok(removed_any)
 }
