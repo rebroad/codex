@@ -1,10 +1,13 @@
 use std::fs;
 use std::io;
+use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
@@ -18,39 +21,41 @@ pub fn write_cache_diagnostics<T: Serialize>(
     rollout_path: &Path,
     diagnostics: &T,
 ) -> io::Result<()> {
-    let path = cache_diagnostics_path(rollout_path)?;
+    let (directory, _) = cache_diagnostics_paths(rollout_path)?;
     let _guard = CACHE_DIAGNOSTICS_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut records = match fs::read(&path) {
-        Ok(bytes) => {
-            match serde_json::from_slice::<serde_json::Value>(&bytes).map_err(io::Error::other)? {
-                serde_json::Value::Array(records) => records,
-                previous => vec![previous],
-            }
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error),
-    };
-    records.push(serde_json::to_value(diagnostics).map_err(io::Error::other)?);
-    let bytes = serde_json::to_vec(&records).map_err(io::Error::other)?;
-    let temporary_path = path.with_file_name(format!(
-        ".cache-diagnostics-{}-{}.tmp",
+    let bytes = serde_json::to_vec(diagnostics).map_err(io::Error::other)?;
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let record_name = format!(
+        "record-{timestamp:032x}-{}-{:016x}.json",
         std::process::id(),
         NEXT_TEMPORARY_FILE_ID.fetch_add(1, Ordering::Relaxed),
-    ));
+    );
+    let temporary_path = directory.join(format!(".{record_name}.tmp"));
+    let record_path = directory.join(record_name);
     let result = (|| {
+        fs::create_dir_all(&directory)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+        }
+
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
-            let mut options = fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true).mode(0o600);
-            use std::io::Write;
-            options.open(&temporary_path)?.write_all(&bytes)?;
+            options.mode(0o600);
         }
-        #[cfg(not(unix))]
-        fs::write(&temporary_path, &bytes)?;
-        fs::rename(&temporary_path, &path)
+        let mut file = options.open(&temporary_path)?;
+        file.write_all(&bytes)?;
+        drop(file);
+        fs::rename(&temporary_path, &record_path)
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary_path);
@@ -58,25 +63,48 @@ pub fn write_cache_diagnostics<T: Serialize>(
     result
 }
 
-/// Removes cache metadata paired with a rollout, tolerating a missing sidecar.
+/// Removes cache metadata paired with a rollout, tolerating missing sidecars.
 pub fn remove_cache_diagnostics_for_rollout(rollout_path: &Path) -> io::Result<()> {
-    match fs::remove_file(cache_diagnostics_path(rollout_path)?) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(err),
-    }
+    let (directory, legacy_file) = cache_diagnostics_paths(rollout_path)?;
+    remove_if_exists(&directory)?;
+    remove_if_exists(&legacy_file)
 }
 
-/// Moves the sidecar when its rollout is archived or restored.
+/// Moves cache metadata when its rollout is archived or restored.
 pub fn move_cache_diagnostics_for_rollout(from: &Path, to: &Path) -> io::Result<()> {
-    match fs::rename(cache_diagnostics_path(from)?, cache_diagnostics_path(to)?) {
-        Ok(()) => Ok(()),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(err) => Err(err),
+    let (from_directory, from_legacy_file) = cache_diagnostics_paths(from)?;
+    let (to_directory, to_legacy_file) = cache_diagnostics_paths(to)?;
+    let moved_directory = move_if_exists(&from_directory, &to_directory)?;
+    if let Err(error) = move_if_exists(&from_legacy_file, &to_legacy_file) {
+        if moved_directory {
+            let _ = fs::rename(&to_directory, &from_directory);
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
     }
 }
 
-fn cache_diagnostics_path(rollout_path: &Path) -> io::Result<PathBuf> {
+fn move_if_exists(from: &Path, to: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(from) {
+        Ok(_) => {
+            fs::rename(from, to)?;
+            Ok(true)
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn cache_diagnostics_paths(rollout_path: &Path) -> io::Result<(PathBuf, PathBuf)> {
     let name = rollout_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -92,7 +120,9 @@ fn cache_diagnostics_path(rollout_path: &Path) -> io::Result<PathBuf> {
             "invalid rollout filename",
         ));
     }
-    Ok(rollout_path.with_file_name(format!("{name}.cache-diagnostics.json")))
+    let directory = rollout_path.with_file_name(format!("{name}.cache-diagnostics"));
+    let legacy_file = rollout_path.with_file_name(format!("{name}.cache-diagnostics.json"));
+    Ok((directory, legacy_file))
 }
 
 #[cfg(test)]

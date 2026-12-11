@@ -1,4 +1,6 @@
 use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 
 use serde_json::json;
 
@@ -6,16 +8,38 @@ use super::move_cache_diagnostics_for_rollout;
 use super::remove_cache_diagnostics_for_rollout;
 use super::write_cache_diagnostics;
 
+fn diagnostics_directory(rollout: &Path) -> PathBuf {
+    let name = rollout.file_name().unwrap().to_string_lossy();
+    rollout.with_file_name(format!("{name}.cache-diagnostics"))
+}
+
+fn legacy_sidecar(rollout: &Path) -> PathBuf {
+    let name = rollout.file_name().unwrap().to_string_lossy();
+    rollout.with_file_name(format!("{name}.cache-diagnostics.json"))
+}
+
+fn read_records(directory: &Path) -> Vec<serde_json::Value> {
+    let mut paths = fs::read_dir(directory)
+        .expect("read diagnostics directory")
+        .map(|entry| entry.expect("read diagnostics entry").path())
+        .collect::<Vec<_>>();
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            serde_json::from_slice(&fs::read(path).expect("read diagnostics record"))
+                .expect("parse diagnostics record")
+        })
+        .collect()
+}
+
 #[test]
 fn diagnostics_are_written_and_removed_beside_rollout() {
     let directory = tempfile::tempdir().expect("create temp directory");
     let rollout = directory
         .path()
         .join("rollout-2026-10-13T13-48-55-01a1354f-0dc5-7463-940b-c320980efc69.jsonl");
-    let sidecar = rollout.with_file_name(format!(
-        "{}.cache-diagnostics.json",
-        rollout.file_name().unwrap().to_string_lossy()
-    ));
+    let sidecar = diagnostics_directory(&rollout);
 
     write_cache_diagnostics(
         &rollout,
@@ -23,13 +47,13 @@ fn diagnostics_are_written_and_removed_beside_rollout() {
     )
     .expect("write diagnostics");
     assert_eq!(
-        fs::read_to_string(&sidecar).expect("read sidecar"),
-        r#"[{"cache_key":"key","fingerprint":"abc"}]"#
+        read_records(&sidecar),
+        vec![json!({ "cache_key": "key", "fingerprint": "abc" })]
     );
 
-    remove_cache_diagnostics_for_rollout(&rollout).expect("remove sidecar");
+    remove_cache_diagnostics_for_rollout(&rollout).expect("remove sidecars");
     assert!(!sidecar.exists());
-    remove_cache_diagnostics_for_rollout(&rollout).expect("missing sidecar is fine");
+    remove_cache_diagnostics_for_rollout(&rollout).expect("missing sidecars are fine");
 }
 
 #[test]
@@ -48,38 +72,33 @@ fn diagnostics_move_with_rollout() {
 
     move_cache_diagnostics_for_rollout(&source, &destination).expect("move diagnostics");
 
-    let source_sidecar = source.with_file_name(format!("{rollout_name}.cache-diagnostics.json"));
-    let destination_sidecar =
-        destination.with_file_name(format!("{rollout_name}.cache-diagnostics.json"));
+    let source_sidecar = diagnostics_directory(&source);
+    let destination_sidecar = diagnostics_directory(&destination);
     assert!(!source_sidecar.exists());
     assert_eq!(
-        fs::read_to_string(destination_sidecar).expect("read moved diagnostics"),
-        r#"[{"cache_key":"key"}]"#
+        read_records(&destination_sidecar),
+        vec![json!({ "cache_key": "key" })]
     );
 }
 
 #[test]
-fn diagnostics_append_each_response_and_preserve_legacy_record() {
+fn diagnostics_preserve_legacy_sidecar_when_writing_new_records() {
     let directory = tempfile::tempdir().expect("create temp directory");
     let rollout = directory
         .path()
         .join("rollout-2026-10-13T13-48-55-01a1354f-0dc5-7463-940b-c320980efc69.jsonl");
-    let sidecar = rollout.with_file_name(format!(
-        "{}.cache-diagnostics.json",
-        rollout.file_name().unwrap().to_string_lossy()
-    ));
+    let legacy = legacy_sidecar(&rollout);
+    fs::write(&legacy, r#"{"response_id":"older"}"#).expect("write legacy sidecar");
 
-    fs::write(&sidecar, r#"{"response_id":"older"}"#).expect("write legacy sidecar");
     write_cache_diagnostics(&rollout, &json!({ "response_id": "newer" }))
-        .expect("append diagnostics");
+        .expect("write diagnostics");
 
-    let records: serde_json::Value =
-        serde_json::from_slice(&fs::read(sidecar).expect("read sidecar")).expect("parse sidecar");
     assert_eq!(
-        records,
-        json!([
-            { "response_id": "older" },
-            { "response_id": "newer" },
-        ])
+        fs::read_to_string(&legacy).expect("read legacy sidecar"),
+        r#"{"response_id":"older"}"#
+    );
+    assert_eq!(
+        read_records(&diagnostics_directory(&rollout)),
+        vec![json!({ "response_id": "newer" })]
     );
 }
