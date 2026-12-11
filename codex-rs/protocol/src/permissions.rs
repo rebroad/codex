@@ -296,6 +296,12 @@ struct ResolvedFileSystemEntry {
     access: FileSystemAccessMode,
 }
 
+struct PreparedAccessEntry {
+    path: PathUri,
+    access: FileSystemAccessMode,
+    lexical_depth: usize,
+}
+
 struct PreparedFileSystemEntry<'a> {
     entry: &'a ResolvedFileSystemEntry,
     effective_path: AbsolutePathBuf,
@@ -1025,27 +1031,84 @@ impl FileSystemSandboxPolicy {
         {
             return FileSystemAccessMode::Deny;
         }
+        let Some(entries) = self.prepare_access_entries(context) else {
+            return FileSystemAccessMode::Deny;
+        };
+        Self::resolve_access_from_prepared(path, &entries)
+    }
 
-        let Some(entries) = self.resolved_entries(context).into_iter().try_fold(
+    fn prepare_access_entries(
+        &self,
+        context: &FileSystemSandboxPolicyContext<'_>,
+    ) -> Option<Vec<PreparedAccessEntry>> {
+        self.resolved_entries(context).into_iter().try_fold(
             Vec::new(),
-            |mut entries, (root, access)| {
-                match root.lexical_depth() {
-                    Some(depth) => entries.push((root, access, depth)),
-                    None if root.is_opaque() => {}
+            |mut entries, (path, access)| {
+                match path.lexical_depth() {
+                    Some(lexical_depth) => entries.push(PreparedAccessEntry {
+                        path,
+                        access,
+                        lexical_depth,
+                    }),
+                    None if path.is_opaque() => {}
                     None => return None,
                 }
                 Some(entries)
             },
-        ) else {
-            return FileSystemAccessMode::Deny;
-        };
+        )
+    }
 
+    fn resolve_access_from_prepared(
+        path: &PathUri,
+        entries: &[PreparedAccessEntry],
+    ) -> FileSystemAccessMode {
         entries
-            .into_iter()
-            .filter(|(root, _, _)| path.starts_with(root))
-            .max_by_key(|(_, access, depth)| (*depth, *access))
-            .map(|(_, access, _)| access)
+            .iter()
+            .filter(|entry| path.starts_with(&entry.path))
+            .max_by_key(|entry| (entry.lexical_depth, entry.access))
+            .map(|entry| entry.access)
             .unwrap_or(FileSystemAccessMode::Deny)
+    }
+
+    /// Returns configured roots that are writable under executor-owned path semantics.
+    /// Resolves policy entries once for the whole query instead of once per root.
+    pub fn writable_paths_with_context(
+        &self,
+        context: &FileSystemSandboxPolicyContext<'_>,
+    ) -> Vec<PathUri> {
+        if !matches!(self.kind, FileSystemSandboxKind::Restricted) {
+            return self
+                .resolved_entries(context)
+                .into_iter()
+                .filter(|(_, access)| access.can_write())
+                .map(|(path, _)| path)
+                .collect();
+        }
+        let Some(convention) = context.cwd.infer_path_convention() else {
+            return Vec::new();
+        };
+        if context.cwd.lexical_depth().is_none() {
+            return Vec::new();
+        }
+        let Some(entries) = self.prepare_access_entries(context) else {
+            return Vec::new();
+        };
+        let full_disk_write = self.has_full_disk_write_access_with_context(context);
+        entries
+            .iter()
+            .filter(|entry| {
+                entry.access.can_write()
+                    && entry.path.infer_path_convention() == Some(convention)
+                    && Self::resolve_access_from_prepared(&entry.path, &entries).can_write()
+            })
+            .filter(|entry| {
+                full_disk_write
+                    || self
+                        .metadata_write_denial_from_prepared(&entry.path, &entries)
+                        .is_none()
+            })
+            .map(|entry| entry.path.clone())
+            .collect()
     }
 
     pub fn can_write_path(
@@ -1069,19 +1132,40 @@ impl FileSystemSandboxPolicy {
             return None;
         }
         let entries = self.resolved_entries(context);
+        Self::metadata_write_denial_from_entries(
+            path,
+            entries.iter().map(|(root, access)| (root, *access)),
+        )
+    }
+
+    fn metadata_write_denial_from_prepared(
+        &self,
+        path: &PathUri,
+        entries: &[PreparedAccessEntry],
+    ) -> Option<&'static str> {
+        Self::metadata_write_denial_from_entries(
+            path,
+            entries.iter().map(|entry| (&entry.path, entry.access)),
+        )
+    }
+
+    fn metadata_write_denial_from_entries<'a>(
+        path: &PathUri,
+        entries: impl Iterator<Item = (&'a PathUri, FileSystemAccessMode)> + Clone,
+    ) -> Option<&'static str> {
         let (protected, metadata_name) = entries
-            .iter()
+            .clone()
             .filter(|(_, access)| access.can_write())
             .find_map(|(root, _)| {
-                PROTECTED_METADATA_PATH_NAMES
-                    .iter()
-                    .find_map(|metadata_name| {
-                        let protected = root.join_descendant(metadata_name).ok()?;
-                        path.starts_with(&protected)
-                            .then_some((protected, *metadata_name))
-                    })
-            })?;
-        (!entries.iter().any(|(root, access)| {
+            PROTECTED_METADATA_PATH_NAMES
+                .iter()
+                .find_map(|metadata_name| {
+                    let protected = root.join_descendant(metadata_name).ok()?;
+                    path.starts_with(&protected)
+                        .then_some((protected, *metadata_name))
+                })
+        })?;
+        (!entries.any(|(root, access)| {
             access.can_write() && path.starts_with(root) && root.starts_with(&protected)
         }))
         .then_some(metadata_name)

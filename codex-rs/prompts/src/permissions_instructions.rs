@@ -175,19 +175,16 @@ impl PermissionsInstructions {
             |paths| file_system_policy.has_full_disk_write_access_with_context(paths),
         );
         let (writable_roots, denied_read_paths, denied_read_globs) = if let Some(paths) = paths {
-            let mut writable_roots = file_system_policy
-                .resolved_entries(paths)
-                .into_iter()
-                .filter(|(path, access)| {
-                    !full_disk_write
-                        && access.can_write()
-                        && file_system_policy.can_write_path(path, paths)
-                })
-                .map(|(path, _)| path)
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .map(|path| path.inferred_native_path_string())
-                .collect::<Vec<_>>();
+            let mut writable_roots = if full_disk_write {
+                Vec::new()
+            } else {
+                file_system_policy.writable_paths_with_context(paths)
+            }
+            .into_iter()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .map(|path| path.inferred_native_path_string())
+            .collect::<Vec<_>>();
             writable_roots.sort();
             let mut denied_read_paths = Vec::new();
             let mut denied_read_globs = Vec::new();
