@@ -1117,7 +1117,7 @@ async fn managed_handoff_reattaches_a_running_local_command() -> Result<()> {
 }
 
 fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<bool> {
-    let mut directories = vec![home.join("sessions")];
+    let mut directories = vec![home.to_path_buf()];
     let mut removed_any = false;
     while let Some(directory) = directories.pop() {
         for entry in std::fs::read_dir(directory)? {
