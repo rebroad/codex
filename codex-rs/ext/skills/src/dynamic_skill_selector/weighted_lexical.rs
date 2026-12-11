@@ -177,10 +177,15 @@ fn phrase_terms(phrase: &str) -> HashSet<&str> {
 }
 
 fn contains_phrase(haystack: &str, needle: &str) -> bool {
-    haystack == needle
-        || haystack.starts_with(&format!("{needle} "))
-        || haystack.ends_with(&format!(" {needle}"))
-        || haystack.contains(&format!(" {needle} "))
+    if haystack == needle {
+        return true;
+    }
+
+    haystack.match_indices(needle).any(|(start, _)| {
+        let end = start + needle.len();
+        (start == 0 || haystack.as_bytes()[start - 1] == b' ')
+            && (end == haystack.len() || haystack.as_bytes()[end] == b' ')
+    })
 }
 
 fn contains_related_term(terms: &HashSet<&str>, query_term: &str) -> bool {

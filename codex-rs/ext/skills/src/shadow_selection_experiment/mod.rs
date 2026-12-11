@@ -159,6 +159,9 @@ impl ShadowSelectionExperiment {
         mut invocations: tokio::sync::mpsc::UnboundedReceiver<String>,
         parent: tracing::Span,
     ) {
+        let Some(metrics_client) = self.metrics_client.as_ref() else {
+            return;
+        };
         let query_script = query_script_tag(&input.query.text);
         let experiment = Arc::clone(&self);
         let Ok(permit) = RANKING_SLOTS.acquire().await else {
@@ -177,9 +180,6 @@ impl ShadowSelectionExperiment {
                 tracing::warn!(%error, "shadow skill selection failed");
                 return;
             }
-        };
-        let Some(metrics_client) = self.metrics_client.as_ref() else {
-            return;
         };
         while let Some(skill_resource) = invocations.recv().await {
             for selection in &ranked_selections {
