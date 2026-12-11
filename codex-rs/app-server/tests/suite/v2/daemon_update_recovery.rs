@@ -121,16 +121,9 @@ async fn managed_restart_resumes_loaded_threads_and_goal_without_client() -> Res
             .into_iter()
             .collect()
     );
-    let turn_id = daemon_recovery::read_snapshot(&recovery_file)?
-        .interrupted
-        .get(&thread.thread.id)
-        .context("active turn missing from handoff snapshot")?
-        .turn_id
-        .clone();
     let mut saved = daemon_recovery::read_candidates(&recovery_file)?;
     saved.insert("!missing".into());
     daemon_recovery::write_candidates(&recovery_file, &saved)?;
-    assert!(remove_turn_started_events(home.path(), &turn_id)?);
     #[cfg(unix)]
     let mut successor = spawn_server_with_executor(home.path(), &socket_path, &executor_binary)?;
     #[cfg(not(unix))]
@@ -474,6 +467,13 @@ async fn managed_handoff_checkpoints_active_parent_and_child_turns() -> Result<(
     let snapshot = daemon_recovery::read_snapshot(&recovery_file)?;
     let active_turns: Vec<_> = snapshot.interrupted.values().collect();
     assert_eq!(active_turns.len(), 2);
+    let parent_turn_id = snapshot
+        .interrupted
+        .get(&parent.thread.id)
+        .context("active parent turn missing from handoff snapshot")?
+        .turn_id
+        .clone();
+    assert!(remove_turn_started_events(home.path(), &parent_turn_id)?);
     assert!(active_turns.iter().all(|turn| turn.suspended.is_some()));
     assert!(active_turns.iter().any(|turn| {
         turn.suspended
