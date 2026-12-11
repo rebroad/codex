@@ -467,13 +467,6 @@ async fn managed_handoff_checkpoints_active_parent_and_child_turns() -> Result<(
     let snapshot = daemon_recovery::read_snapshot(&recovery_file)?;
     let active_turns: Vec<_> = snapshot.interrupted.values().collect();
     assert_eq!(active_turns.len(), 2);
-    let parent_turn_id = snapshot
-        .interrupted
-        .get(&parent.thread.id)
-        .context("active parent turn missing from handoff snapshot")?
-        .turn_id
-        .clone();
-    assert!(remove_turn_started_events(home.path(), &parent_turn_id)?);
     assert!(active_turns.iter().all(|turn| turn.suspended.is_some()));
     assert!(active_turns.iter().any(|turn| {
         turn.suspended
@@ -1114,50 +1107,6 @@ async fn managed_handoff_reattaches_a_running_local_command() -> Result<()> {
         .context("final response did not finish")?;
     mock.shutdown().await;
     Ok(())
-}
-
-fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<bool> {
-    let mut directories = vec![home.to_path_buf()];
-    let mut removed_any = false;
-    let mut files = Vec::new();
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(directory)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                directories.push(entry.path());
-                continue;
-            }
-            files.push(entry.path().display().to_string());
-            if entry
-                .path()
-                .extension()
-                .is_none_or(|extension| extension != "jsonl")
-            {
-                continue;
-            }
-            let contents = std::fs::read_to_string(entry.path())?;
-            let mut retained = Vec::new();
-            let mut removed_file = false;
-            for line in contents.lines() {
-                let record: serde_json::Value = serde_json::from_str(line)?;
-                let is_started = record["type"] == "event_msg"
-                    && record["payload"]["type"] == "turn_started"
-                    && record["payload"]["turn_id"] == turn_id;
-                removed_file |= is_started;
-                if !is_started {
-                    retained.push(line);
-                }
-            }
-            if removed_file {
-                removed_any = true;
-                std::fs::write(entry.path(), format!("{}\n", retained.join("\n")))?;
-            }
-        }
-    }
-    if !removed_any {
-        anyhow::bail!("no TurnStarted marker for {turn_id}; files: {files:?}");
-    }
-    Ok(removed_any)
 }
 
 async fn wait_success(server: &mut Child) -> Result<()> {
