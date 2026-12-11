@@ -78,6 +78,11 @@ if hits is not None and misses is not None:
   else
     echo "Unable to end private zccache session ${ZCCACHE_SESSION_ID}." >&2
   fi
+  local progress_session_key="${ZCCACHE_SESSION_ID//[^[:alnum:]_-]/_}"
+  rm -f -- "${ZCCACHE_CACHE_DIR}/.codex-progress-${progress_session_key}.state" \
+    "${ZCCACHE_CACHE_DIR}/.codex-progress-${progress_session_key}.state.lock/pid"
+  rmdir -- "${ZCCACHE_CACHE_DIR}/.codex-progress-${progress_session_key}.state.lock" \
+    2>/dev/null || true
   unset ZCCACHE_SESSION_ID
   unset CODEX_ZCCACHE_SESSION_OWNED
   if [[ "${CODEX_ZCCACHE_ENDPOINT_OWNED:-0}" == 1 && -n "${ZCCACHE_ENDPOINT:-}" ]]; then
