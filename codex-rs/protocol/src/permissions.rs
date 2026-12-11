@@ -1151,7 +1151,7 @@ impl FileSystemSandboxPolicy {
 
     fn metadata_write_denial_from_entries<'a>(
         path: &PathUri,
-        entries: impl Iterator<Item = (&'a PathUri, FileSystemAccessMode)> + Clone,
+        mut entries: impl Iterator<Item = (&'a PathUri, FileSystemAccessMode)> + Clone,
     ) -> Option<&'static str> {
         let (protected, metadata_name) = entries
             .clone()
