@@ -121,10 +121,16 @@ async fn managed_restart_resumes_loaded_threads_and_goal_without_client() -> Res
             .into_iter()
             .collect()
     );
+    let turn_id = daemon_recovery::read_snapshot(&recovery_file)?
+        .interrupted
+        .get(&thread.thread.id)
+        .context("active turn missing from handoff snapshot")?
+        .turn_id
+        .clone();
     let mut saved = daemon_recovery::read_candidates(&recovery_file)?;
     saved.insert("!missing".into());
     daemon_recovery::write_candidates(&recovery_file, &saved)?;
-    assert!(remove_turn_started_events(home.path(), &thread.thread.id)?);
+    assert!(remove_turn_started_events(home.path(), &turn_id)?);
     #[cfg(unix)]
     let mut successor = spawn_server_with_executor(home.path(), &socket_path, &executor_binary)?;
     #[cfg(not(unix))]
@@ -1110,7 +1116,7 @@ async fn managed_handoff_reattaches_a_running_local_command() -> Result<()> {
     Ok(())
 }
 
-fn remove_turn_started_events(home: &std::path::Path, thread_id: &str) -> Result<bool> {
+fn remove_turn_started_events(home: &std::path::Path, turn_id: &str) -> Result<bool> {
     let mut directories = vec![home.join("sessions")];
     let mut removed_any = false;
     while let Some(directory) = directories.pop() {
@@ -1120,11 +1126,10 @@ fn remove_turn_started_events(home: &std::path::Path, thread_id: &str) -> Result
                 directories.push(entry.path());
                 continue;
             }
-            if !entry.file_name().to_string_lossy().contains(thread_id)
-                || entry
-                    .path()
-                    .extension()
-                    .is_none_or(|extension| extension != "jsonl")
+            if entry
+                .path()
+                .extension()
+                .is_none_or(|extension| extension != "jsonl")
             {
                 continue;
             }
@@ -1133,8 +1138,9 @@ fn remove_turn_started_events(home: &std::path::Path, thread_id: &str) -> Result
             let mut removed_file = false;
             for line in contents.lines() {
                 let record: serde_json::Value = serde_json::from_str(line)?;
-                let is_started =
-                    record["type"] == "event_msg" && record["payload"]["type"] == "turn_started";
+                let is_started = record["type"] == "event_msg"
+                    && record["payload"]["type"] == "turn_started"
+                    && record["payload"]["turn_id"] == turn_id;
                 removed_file |= is_started;
                 if !is_started {
                     retained.push(line);
