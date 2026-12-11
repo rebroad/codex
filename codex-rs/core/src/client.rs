@@ -142,12 +142,46 @@ fn request_cache_component<T: serde::Serialize>(
                 .collect()
         })
         .unwrap_or_default();
-    Some(RequestCacheComponentFingerprint {
+    Some(request_cache_component_fingerprint(
+        name,
+        serialized,
+        item_fingerprints,
+    ))
+}
+
+fn request_cache_array_component<T: serde::Serialize>(
+    name: &str,
+    values: &[T],
+) -> Option<RequestCacheComponentFingerprint> {
+    let item_fingerprints = values
+        .iter()
+        .map(|item| {
+            let item = serde_json::to_value(item).ok()?;
+            Some(
+                blake3::hash(item.to_string().as_bytes())
+                    .to_hex()
+                    .to_string(),
+            )
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(request_cache_component_fingerprint(
+        name,
+        serde_json::to_vec(values).ok()?,
+        item_fingerprints,
+    ))
+}
+
+fn request_cache_component_fingerprint(
+    name: &str,
+    serialized: Vec<u8>,
+    item_fingerprints: Vec<String>,
+) -> RequestCacheComponentFingerprint {
+    RequestCacheComponentFingerprint {
         name: name.to_string(),
         fingerprint: blake3::hash(&serialized).to_hex().to_string(),
         byte_len: serialized.len(),
         item_fingerprints,
-    })
+    }
 }
 
 fn request_cache_diagnostics(
@@ -155,13 +189,13 @@ fn request_cache_diagnostics(
     response_session_id: Option<String>,
 ) -> Option<RequestCacheDiagnostics> {
     let components = vec![
-        request_cache_component("input", &request.input)?,
+        request_cache_array_component("input", &request.input)?,
         request_cache_component("tools", &request.tools)?,
         request_cache_component("tool_choice", &request.tool_choice)?,
         request_cache_component("parallel_tool_calls", &request.parallel_tool_calls)?,
         request_cache_component("reasoning", &request.reasoning)?,
         request_cache_component("text", &request.text)?,
-        request_cache_component("include", &request.include)?,
+        request_cache_array_component("include", &request.include)?,
         request_cache_component("service_tier", &request.service_tier)?,
     ];
     let prefix = serde_json::to_vec(&(&request.model, &components)).ok()?;
