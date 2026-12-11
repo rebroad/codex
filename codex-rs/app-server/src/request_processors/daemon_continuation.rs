@@ -88,25 +88,13 @@ impl ThreadRequestProcessor {
         }
         // The snapshot has complete recorded input, but the old process may have
         // completed or replaced its turn during the shutdown grace period.
-        let started_turn = history
-            .iter()
-            .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TurnStarted(_))));
-        let turn_context = history.iter().rposition(|item| {
-            matches!(item, RolloutItem::TurnContext(context)
-                if context.turn_id.as_ref() == Some(&saved.turn_id))
-        });
-        let Some(start) = started_turn.or(turn_context) else {
+        let Some(history_start) = interrupted_turn_history_start(&history, &saved.turn_id) else {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because history has no started turn");
             return false;
         };
-        let started_turn_matches = match &history[start] {
-            RolloutItem::EventMsg(EventMsg::TurnStarted(event)) => event.turn_id == saved.turn_id,
-            RolloutItem::TurnContext(context) => {
-                started_turn.is_none() && context.turn_id.as_ref() == Some(&saved.turn_id)
-            }
-            _ => false,
-        };
-        if started_turn.is_none() && started_turn_matches {
+        let start = history_start.index;
+        let started_turn_matches = history_start.matches_saved_turn;
+        if history_start.used_turn_context {
             tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, "recovering interrupted turn from matching saved turn context");
         }
         let has_handoff_suspension = history[start..].iter().any(|item| {
@@ -306,6 +294,40 @@ impl ThreadRequestProcessor {
             }
         }
     }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct InterruptedTurnHistoryStart {
+    index: usize,
+    matches_saved_turn: bool,
+    used_turn_context: bool,
+}
+
+fn interrupted_turn_history_start(
+    history: &[RolloutItem],
+    saved_turn_id: &str,
+) -> Option<InterruptedTurnHistoryStart> {
+    if let Some(index) = history
+        .iter()
+        .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TurnStarted(_))))
+    {
+        return Some(InterruptedTurnHistoryStart {
+            index,
+            matches_saved_turn: matches!(&history[index], RolloutItem::EventMsg(EventMsg::TurnStarted(event)) if event.turn_id == saved_turn_id),
+            used_turn_context: false,
+        });
+    }
+    history
+        .iter()
+        .rposition(|item| {
+            matches!(item, RolloutItem::TurnContext(context)
+                if context.turn_id.as_deref() == Some(saved_turn_id))
+        })
+        .map(|index| InterruptedTurnHistoryStart {
+            index,
+            matches_saved_turn: true,
+            used_turn_context: true,
+        })
 }
 
 async fn wait_for_pending_interaction_client(
