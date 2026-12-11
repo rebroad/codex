@@ -31,6 +31,7 @@ pub fn map_api_error(err: ApiError) -> CodexErr {
         | ApiError::ContentFilter
         | ApiError::ResponseIncomplete(_)
         | ApiError::ContextWindowExceeded
+        | ApiError::CompactionRequested
         | ApiError::QuotaExceeded
         | ApiError::UsageNotIncluded
         | ApiError::UsageLimitReached(_)
@@ -51,6 +52,7 @@ pub fn map_api_error(err: ApiError) -> CodexErr {
 
 fn map_api_error_details(err: ApiError) -> CodexErr {
     match err {
+        ApiError::CompactionRequested => CodexErr::new(CodexErrorDetails::CompactionRequested),
         ApiError::ContextWindowExceeded => CodexErr::ContextWindowExceeded,
         ApiError::QuotaExceeded => CodexErr::QuotaExceeded,
         ApiError::UsageNotIncluded => CodexErr::UsageNotIncluded,

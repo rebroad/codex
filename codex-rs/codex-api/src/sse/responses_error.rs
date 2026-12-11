@@ -65,6 +65,7 @@ pub(super) fn parse_failed_response(response: Option<Value>) -> ApiError {
     }
 
     match error.code.as_deref() {
+        Some("codex_compaction_required") => ApiError::CompactionRequested,
         Some("context_length_exceeded") => ApiError::ContextWindowExceeded,
         Some(
             "insufficient_quota"

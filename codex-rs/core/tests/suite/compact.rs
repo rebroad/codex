@@ -5876,6 +5876,67 @@ async fn mid_turn_compaction_uses_refreshed_global_instructions() -> Result<()> 
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn provider_compaction_request_runs_codex_compaction_and_retries_pending_step() -> Result<()>
+{
+    let server = responses::start_mock_server().await;
+    let response_mock = responses::mount_sse_sequence(
+        &server,
+        vec![
+            responses::sse_failed(
+                "provider-compaction-request",
+                "codex_compaction_required",
+                "Codex must compact before retrying.",
+            ),
+            responses::sse(vec![
+                responses::ev_assistant_message("compact-message", SUMMARY_TEXT),
+                responses::ev_completed("compact-response"),
+            ]),
+            responses::sse(vec![
+                responses::ev_assistant_message("final-message", "done"),
+                responses::ev_completed("follow-up-response"),
+            ]),
+        ],
+    )
+    .await;
+    let provider = local_compaction_provider(&server);
+    let mut builder = test_codex().with_config(move |config| {
+        config.model_provider = provider;
+        set_test_compact_prompt(config);
+        config.model_auto_compact_token_limit = Some(200_000);
+    });
+    let test = builder.build(&server).await?;
+
+    test.submit_turn("trigger provider-requested compaction")
+        .await?;
+
+    let requests = response_mock.requests();
+    assert_eq!(
+        requests.len(),
+        3,
+        "Codex should compact once, then retry the pending step"
+    );
+    assert!(body_contains_text(
+        &requests[1].body_json().to_string(),
+        SUMMARIZATION_PROMPT
+    ));
+    assert!(!body_contains_text(
+        &requests[2].body_json().to_string(),
+        SUMMARIZATION_PROMPT
+    ));
+    let compacted_history = replacement_history_from_rollout(
+        &test.session_configured.rollout_path.expect("rollout path"),
+    )?;
+    assert!(
+        compacted_history
+            .iter()
+            .any(|item| { item.to_string().contains(SUMMARY_TEXT) }),
+        "Codex should persist its own compaction summary in the replacement history"
+    );
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn remote_v2_compaction_refreshes_instructions_and_preserves_them_on_cold_resume()
 -> Result<()> {
     skip_if_no_network!(Ok(()));

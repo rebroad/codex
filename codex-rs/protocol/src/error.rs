@@ -130,6 +130,9 @@ pub enum CodexErrorDetails {
         "Codex ran out of room in the model's context window. Start a new thread or clear earlier history before retrying."
     )]
     ContextWindowExceeded,
+    /// A provider requested a Codex-managed compaction before the pending model step is retried.
+    #[error("model provider requested context compaction")]
+    CompactionRequested,
     #[error("no thread with id: {0}")]
     ThreadNotFound(ThreadId),
     #[error("agent thread limit reached")]
@@ -354,6 +357,7 @@ impl CodexErr {
         TurnSuspended,
         SessionBudgetExceeded,
         ContextWindowExceeded,
+        CompactionRequested,
         SessionConfiguredNotFirstEvent,
         Timeout,
         RequestTimeout,
@@ -432,6 +436,7 @@ impl CodexErr {
             | CodexErrorDetails::Sandbox(_)
             | CodexErrorDetails::LandlockSandboxExecutableNotProvided
             | CodexErrorDetails::ContextWindowExceeded
+            | CodexErrorDetails::CompactionRequested
             | CodexErrorDetails::ThreadNotFound(_)
             | CodexErrorDetails::AgentLimitReached { .. }
             | CodexErrorDetails::Spawn

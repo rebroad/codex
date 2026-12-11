@@ -4,6 +4,23 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn codex_compaction_request_is_classified_separately_from_context_overflow() {
+    let error = parse_failed_response(Some(serde_json::json!({
+        "error": {
+            "code": "codex_compaction_required",
+            "message": "Codex must compact before retrying.",
+        },
+    })));
+
+    assert!(matches!(error, ApiError::CompactionRequested));
+    let codex_error = crate::api_bridge::map_api_error(error);
+    assert!(matches!(
+        codex_error.details(),
+        codex_protocol::error::CodexErrorDetails::CompactionRequested
+    ));
+}
+
+#[test]
 fn test_try_parse_retry_delay() {
     let err = Error {
         r#type: None,

@@ -22,6 +22,8 @@ pub enum ApiError {
     ResponseIncomplete(Box<ResponseIncompleteError>),
     #[error("context window exceeded")]
     ContextWindowExceeded,
+    #[error("model provider requested compaction")]
+    CompactionRequested,
     #[error("quota exceeded")]
     QuotaExceeded,
     #[error("usage not included")]
