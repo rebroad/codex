@@ -623,6 +623,10 @@ async fn git_workspaces(
     cwd: &AbsolutePathBuf,
     repo_root: impl Future<Output = Option<PathBuf>>,
 ) -> BTreeMap<String, TurnMetadataWorkspace> {
+    if !cwd.is_dir() {
+        return BTreeMap::new();
+    }
+
     let Some(repo_root) = repo_root.await else {
         return BTreeMap::new();
     };
