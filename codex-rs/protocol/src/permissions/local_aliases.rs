@@ -5,9 +5,11 @@
 use super::FileSystemAccessMode;
 use super::FileSystemPath;
 use super::FileSystemSandboxEntry;
+use super::FileSystemSandboxKind;
 use super::FileSystemSandboxPolicy;
 use super::FileSystemSandboxPolicyContext;
 use super::FileSystemSpecialPath;
+use super::PreparedAccessEntry;
 use super::local_temporary_directories;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_path_uri::PathUri;
