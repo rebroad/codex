@@ -338,7 +338,10 @@ impl ChatWidget {
                     ),
                     TurnAbortReason::Interrupted => PlainHistoryCell::new(vec![
                         Line::from(
-                            "■ Conversation interrupted - use /feedback if something went wrong",
+                            format!(
+                                "■ [{}] Conversation interrupted - use /feedback if something went wrong",
+                                history_cell::error_timestamp()
+                            ),
                         )
                         .style(crate::style::secondary_text_style()),
                     ]),

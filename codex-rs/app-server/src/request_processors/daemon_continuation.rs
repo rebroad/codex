@@ -88,15 +88,27 @@ impl ThreadRequestProcessor {
         }
         // The snapshot has complete recorded input, but the old process may have
         // completed or replaced its turn during the shutdown grace period.
-        let Some(start) = history
+        let started_turn = history
             .iter()
-            .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TurnStarted(_))))
-        else {
+            .rposition(|item| matches!(item, RolloutItem::EventMsg(EventMsg::TurnStarted(_))));
+        let turn_context = history.iter().rposition(|item| {
+            matches!(item, RolloutItem::TurnContext(context)
+                if context.turn_id.as_ref() == Some(&saved.turn_id))
+        });
+        let Some(start) = started_turn.or(turn_context) else {
             tracing::warn!(%thread_id, saved_turn_id = %saved.turn_id, "skipping interrupted turn recovery because history has no started turn");
             return false;
         };
-        let started_turn_matches = matches!(&history[start], RolloutItem::EventMsg(EventMsg::TurnStarted(event))
-            if event.turn_id == saved.turn_id);
+        let started_turn_matches = match &history[start] {
+            RolloutItem::EventMsg(EventMsg::TurnStarted(event)) => event.turn_id == saved.turn_id,
+            RolloutItem::TurnContext(context) => {
+                started_turn.is_none() && context.turn_id.as_ref() == Some(&saved.turn_id)
+            }
+            _ => false,
+        };
+        if started_turn.is_none() && started_turn_matches {
+            tracing::info!(%thread_id, saved_turn_id = %saved.turn_id, "recovering interrupted turn from matching saved turn context");
+        }
         let has_handoff_suspension = history[start..].iter().any(|item| {
             matches!(item, RolloutItem::EventMsg(EventMsg::TurnComplete(event))
             if event.turn_id == saved.turn_id
