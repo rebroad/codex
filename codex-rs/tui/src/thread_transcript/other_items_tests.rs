@@ -215,6 +215,6 @@ fn tool_and_notice_projection_uses_normal_transcript_presentation() {
     • Image generation · in_progress
     • Completed `/root/reviewer`
     << Code review finished: No findings >>
-    • Context compacted
+    • [00:00:00] Context compacted
     ");
 }

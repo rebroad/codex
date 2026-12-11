@@ -327,6 +327,19 @@ pub(crate) fn new_info_event(message: String, hint: Option<String>) -> PlainHist
     PlainHistoryCell { lines }
 }
 
+pub(crate) fn new_context_compaction_event(message: String) -> PlainHistoryCell {
+    let timestamp = error_timestamp();
+    let lines = vec![
+        vec![
+            "• ".magenta(),
+            format!("[{timestamp}] ").into(),
+            message.into(),
+        ]
+        .into(),
+    ];
+    PlainHistoryCell { lines }
+}
+
 pub(crate) fn new_error_event(message: String) -> PlainHistoryCell {
     // Use a hair space (U+200A) to create a subtle, near-invisible separation
     // before the text. VS16 is intentionally omitted to keep spacing tighter

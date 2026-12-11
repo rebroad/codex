@@ -114,9 +114,8 @@ pub(super) fn cells(item: ThreadItem, cwd: &AbsolutePathBuf) -> TranscriptCells 
             ))));
         }
         ThreadItem::ContextCompaction { .. } => {
-            cells.push(Arc::new(history_cell::new_info_event(
+            cells.push(Arc::new(history_cell::new_context_compaction_event(
                 "Context compacted".to_string(),
-                /*hint*/ None,
             )));
         }
         // These items do not have richer history-cell presentations yet.
