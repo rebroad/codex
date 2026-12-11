@@ -1022,7 +1022,7 @@ impl FileSystemSandboxPolicy {
         self.resolve_access_with_prepared_entries(path, context, entries.as_deref())
     }
 
-    pub(super) fn resolve_access_with_prepared_entries(
+    fn resolve_access_with_prepared_entries(
         &self,
         path: &PathUri,
         context: &FileSystemSandboxPolicyContext<'_>,
@@ -1136,7 +1136,7 @@ impl FileSystemSandboxPolicy {
         self.can_write_path_with_prepared_entries(path, context, entries.as_deref())
     }
 
-    pub(super) fn can_write_path_with_prepared_entries(
+    fn can_write_path_with_prepared_entries(
         &self,
         path: &PathUri,
         context: &FileSystemSandboxPolicyContext<'_>,
