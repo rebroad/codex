@@ -1015,6 +1015,19 @@ impl FileSystemSandboxPolicy {
         path: &PathUri,
         context: &FileSystemSandboxPolicyContext<'_>,
     ) -> FileSystemAccessMode {
+        if !matches!(self.kind, FileSystemSandboxKind::Restricted) {
+            return FileSystemAccessMode::Write;
+        }
+        let entries = self.prepare_access_entries(context);
+        self.resolve_access_with_prepared_entries(path, context, entries.as_deref())
+    }
+
+    pub(super) fn resolve_access_with_prepared_entries(
+        &self,
+        path: &PathUri,
+        context: &FileSystemSandboxPolicyContext<'_>,
+        entries: Option<&[PreparedAccessEntry]>,
+    ) -> FileSystemAccessMode {
         match self.kind {
             FileSystemSandboxKind::Unrestricted | FileSystemSandboxKind::ExternalSandbox => {
                 return FileSystemAccessMode::Write;
@@ -1031,10 +1044,10 @@ impl FileSystemSandboxPolicy {
         {
             return FileSystemAccessMode::Deny;
         }
-        let Some(entries) = self.prepare_access_entries(context) else {
+        let Some(entries) = entries else {
             return FileSystemAccessMode::Deny;
         };
-        Self::resolve_access_from_prepared(path, &entries)
+        Self::resolve_access_from_prepared(path, entries)
     }
 
     fn prepare_access_entries(
@@ -1116,11 +1129,30 @@ impl FileSystemSandboxPolicy {
         path: &PathUri,
         context: &FileSystemSandboxPolicyContext<'_>,
     ) -> bool {
-        if !self.resolve_access(path, context).can_write() {
+        if !matches!(self.kind, FileSystemSandboxKind::Restricted) {
+            return true;
+        }
+        let entries = self.prepare_access_entries(context);
+        self.can_write_path_with_prepared_entries(path, context, entries.as_deref())
+    }
+
+    pub(super) fn can_write_path_with_prepared_entries(
+        &self,
+        path: &PathUri,
+        context: &FileSystemSandboxPolicyContext<'_>,
+        entries: Option<&[PreparedAccessEntry]>,
+    ) -> bool {
+        if !self
+            .resolve_access_with_prepared_entries(path, context, entries)
+            .can_write()
+        {
             return false;
         }
         self.has_full_disk_write_access_with_context(context)
-            || self.metadata_write_denial(path, context).is_none()
+            || entries.is_some_and(|entries| {
+                self.metadata_write_denial_from_prepared(path, entries)
+                    .is_none()
+            })
     }
 
     fn metadata_write_denial(

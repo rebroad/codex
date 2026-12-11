@@ -47,6 +47,7 @@ impl LocalPolicyContext {
 pub struct LocalFileSystemPolicyMatcher<'a> {
     policy: Cow<'a, FileSystemSandboxPolicy>,
     context: FileSystemSandboxPolicyContext<'a>,
+    prepared_entries: Option<Vec<PreparedAccessEntry>>,
 }
 
 impl FileSystemSandboxPolicy {
@@ -92,9 +93,15 @@ impl FileSystemSandboxPolicy {
                     .push(FileSystemSandboxEntry::new(normalized.into(), access));
             }
         }
+        let prepared_entries = if matches!(policy.kind, FileSystemSandboxKind::Restricted) {
+            policy.prepare_access_entries(context)
+        } else {
+            None
+        };
         Ok(LocalFileSystemPolicyMatcher {
             policy,
             context: *context,
+            prepared_entries,
         })
     }
 }
@@ -102,12 +109,24 @@ impl FileSystemSandboxPolicy {
 impl LocalFileSystemPolicyMatcher<'_> {
     /// Check write access, preserving any failure to normalize the target path.
     pub fn can_write_path(&self, path: &PathUri) -> io::Result<bool> {
-        self.with_path(path, |path| self.policy.can_write_path(path, &self.context))
+        self.with_path(path, |path| {
+            self.policy.can_write_path_with_prepared_entries(
+                path,
+                &self.context,
+                self.prepared_entries.as_deref(),
+            )
+        })
     }
 
     pub(super) fn resolve_access(&self, path: &PathUri) -> FileSystemAccessMode {
-        self.with_path(path, |path| self.policy.resolve_access(path, &self.context))
-            .unwrap_or(FileSystemAccessMode::Deny)
+        self.with_path(path, |path| {
+            self.policy.resolve_access_with_prepared_entries(
+                path,
+                &self.context,
+                self.prepared_entries.as_deref(),
+            )
+        })
+        .unwrap_or(FileSystemAccessMode::Deny)
     }
 
     fn with_path<T>(&self, path: &PathUri, evaluate: impl FnOnce(&PathUri) -> T) -> io::Result<T> {
