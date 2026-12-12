@@ -292,7 +292,7 @@ fn registry_preserves_external_winners_and_trusted_synthetic_order() {
     let canonical_first_name = first_name.clone().with_default_namespace();
     assert_eq!(registry.first_collision(), Some(&canonical_first_name));
     assert!(registry.register_external(handler(second_name.clone())));
-    registry.prepend_trusted(handler(synthetic_name.clone()));
+    registry.prepend_trusted_many([handler(synthetic_name.clone())]);
 
     assert_eq!(
         registry

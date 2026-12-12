@@ -444,21 +444,6 @@ impl ToolRegistry {
         }
     }
 
-    pub(crate) fn prepend_trusted(&mut self, runtime: Arc<dyn CoreToolRuntime>) {
-        let tool_name = runtime.tool_name().with_default_namespace();
-        if !self.tool_policy.allows(&tool_name) {
-            return;
-        }
-        if self.tools.contains_key(&tool_name) {
-            error_or_panic(format!("tool {tool_name} already registered"));
-            return;
-        }
-
-        let exposure = runtime.exposure();
-        let tool = self.prepare_tool(runtime, exposure);
-        self.tools.shift_insert(0, tool_name, tool);
-    }
-
     /// Prepends trusted runtimes together, avoiding repeated shifts of existing tools.
     pub(crate) fn prepend_trusted_many(
         &mut self,
