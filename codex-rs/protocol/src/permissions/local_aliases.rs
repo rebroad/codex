@@ -50,6 +50,7 @@ pub struct LocalFileSystemPolicyMatcher<'a> {
     policy: Cow<'a, FileSystemSandboxPolicy>,
     context: FileSystemSandboxPolicyContext<'a>,
     prepared_entries: Option<Vec<PreparedAccessEntry>>,
+    full_disk_write: bool,
 }
 
 impl FileSystemSandboxPolicy {
@@ -100,10 +101,12 @@ impl FileSystemSandboxPolicy {
         } else {
             None
         };
+        let full_disk_write = policy.has_full_disk_write_access_with_context(context);
         Ok(LocalFileSystemPolicyMatcher {
             policy,
             context: *context,
             prepared_entries,
+            full_disk_write,
         })
     }
 }
@@ -116,6 +119,7 @@ impl LocalFileSystemPolicyMatcher<'_> {
                 path,
                 &self.context,
                 self.prepared_entries.as_deref(),
+                self.full_disk_write,
             )
         })
     }

@@ -302,6 +302,16 @@ struct PreparedAccessEntry {
     lexical_depth: usize,
 }
 
+/// An operation-scoped view of a policy with executor-owned paths resolved.
+/// Reuse it for each target in one operation; prepare again when policy or
+/// executor path bindings change.
+pub struct FileSystemSandboxPolicyMatcher<'a> {
+    policy: &'a FileSystemSandboxPolicy,
+    context: FileSystemSandboxPolicyContext<'a>,
+    prepared_entries: Option<Vec<PreparedAccessEntry>>,
+    full_disk_write: bool,
+}
+
 struct PreparedFileSystemEntry<'a> {
     entry: &'a ResolvedFileSystemEntry,
     effective_path: AbsolutePathBuf,
@@ -1133,7 +1143,32 @@ impl FileSystemSandboxPolicy {
             return true;
         }
         let entries = self.prepare_access_entries(context);
-        self.can_write_path_with_prepared_entries(path, context, entries.as_deref())
+        let full_disk_write = self.has_full_disk_write_access_with_context(context);
+        self.can_write_path_with_prepared_entries(
+            path,
+            context,
+            entries.as_deref(),
+            full_disk_write,
+        )
+    }
+
+    /// Prepare policy entries once for repeated checks against executor-owned paths.
+    pub fn prepare_matching<'a>(
+        &'a self,
+        context: &FileSystemSandboxPolicyContext<'a>,
+    ) -> FileSystemSandboxPolicyMatcher<'a> {
+        let prepared_entries = if matches!(self.kind, FileSystemSandboxKind::Restricted) {
+            self.prepare_access_entries(context)
+        } else {
+            None
+        };
+        let full_disk_write = self.has_full_disk_write_access_with_context(context);
+        FileSystemSandboxPolicyMatcher {
+            policy: self,
+            context: *context,
+            prepared_entries,
+            full_disk_write,
+        }
     }
 
     fn can_write_path_with_prepared_entries(
@@ -1141,6 +1176,7 @@ impl FileSystemSandboxPolicy {
         path: &PathUri,
         context: &FileSystemSandboxPolicyContext<'_>,
         entries: Option<&[PreparedAccessEntry]>,
+        full_disk_write: bool,
     ) -> bool {
         if !self
             .resolve_access_with_prepared_entries(path, context, entries)
@@ -1148,7 +1184,7 @@ impl FileSystemSandboxPolicy {
         {
             return false;
         }
-        self.has_full_disk_write_access_with_context(context)
+        full_disk_write
             || entries.is_some_and(|entries| {
                 self.metadata_write_denial_from_prepared(path, entries)
                     .is_none()
@@ -2462,6 +2498,18 @@ fn sorted_writable_roots(mut roots: Vec<WritableRoot>) -> Vec<WritableRoot> {
     roots
 }
 
+impl FileSystemSandboxPolicyMatcher<'_> {
+    /// Check write access using the policy entries resolved when this matcher was prepared.
+    pub fn can_write_path(&self, path: &PathUri) -> bool {
+        self.policy.can_write_path_with_prepared_entries(
+            path,
+            &self.context,
+            self.prepared_entries.as_deref(),
+            self.full_disk_write,
+        )
+    }
+}
+
 fn normalize_effective_absolute_path(path: AbsolutePathBuf) -> AbsolutePathBuf {
     let raw_path = path.to_path_buf();
     for ancestor in raw_path.ancestors() {
@@ -2981,6 +3029,7 @@ mod tests {
                 FileSystemAccessMode::Write,
             ),
         ]);
+        let matcher = policy.prepare_matching(&context);
 
         for (candidate, expected) in [
             (
@@ -3004,8 +3053,14 @@ mod tests {
                 expected,
                 "resolving {candidate}"
             );
+            assert_eq!(
+                matcher.can_write_path(&path(candidate)),
+                expected.can_write(),
+                "matching write access for {candidate}"
+            );
         }
         assert!(!policy.can_write_path(&path("file:///c:/WORKSPACE/.git/config"), &context,));
+        assert!(!matcher.can_write_path(&path("file:///c:/WORKSPACE/.git/config")));
 
         let scoped = FileSystemSandboxPolicy::restricted(vec![FileSystemSandboxEntry::new(
             FileSystemPath::Special {

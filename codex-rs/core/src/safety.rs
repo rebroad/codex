@@ -4,6 +4,7 @@ use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::models::PermissionProfile;
 use codex_protocol::permissions::FileSystemSandboxPolicy;
 use codex_protocol::permissions::FileSystemSandboxPolicyContext;
+use codex_protocol::permissions::FileSystemSandboxPolicyMatcher;
 use codex_protocol::permissions::LocalFileSystemPolicyMatcher;
 use codex_protocol::protocol::AskForApproval;
 use codex_sandboxing::get_platform_sandbox;
@@ -34,6 +35,7 @@ pub(crate) struct PatchPolicyMatcher<'a> {
     pub(crate) context: FileSystemSandboxPolicyContext<'a>,
     pub(crate) sandbox_route: PatchSandboxRoute,
     local_matching: Option<LocalFileSystemPolicyMatcher<'a>>,
+    executor_matching: Option<FileSystemSandboxPolicyMatcher<'a>>,
 }
 
 impl PatchSandboxRoute {
@@ -42,24 +44,31 @@ impl PatchSandboxRoute {
         configured_policy: &'a FileSystemSandboxPolicy,
         context: &FileSystemSandboxPolicyContext<'a>,
     ) -> io::Result<PatchPolicyMatcher<'a>> {
-        let local_matching = match self {
-            Self::Platform(_) => Some(configured_policy.prepare_local_matching(context)?),
-            Self::ExecutorManaged => None,
+        let (local_matching, executor_matching) = match self {
+            Self::Platform(_) => (
+                Some(configured_policy.prepare_local_matching(context)?),
+                None,
+            ),
+            Self::ExecutorManaged => (None, Some(configured_policy.prepare_matching(context))),
         };
         Ok(PatchPolicyMatcher {
             configured_policy,
             context: *context,
             sandbox_route: self,
             local_matching,
+            executor_matching,
         })
     }
 }
 
 impl PatchPolicyMatcher<'_> {
     pub(crate) fn can_write_path(&self, path: &PathUri) -> io::Result<bool> {
-        match &self.local_matching {
-            Some(matching) => matching.can_write_path(path),
-            None => Ok(self.configured_policy.can_write_path(path, &self.context)),
+        if let Some(matching) = &self.local_matching {
+            matching.can_write_path(path)
+        } else if let Some(matching) = &self.executor_matching {
+            Ok(matching.can_write_path(path))
+        } else {
+            unreachable!("patch policy matcher must match its sandbox route")
         }
     }
 }
