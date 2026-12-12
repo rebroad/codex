@@ -67,6 +67,14 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
     tracing::trace!(target: "codex_api::sse", "dropped-sse-parent");
     tracing::trace!(target: "codex_api::sse::responses", "dropped-sse-payload");
     tracing::debug!(target: "codex_api::sse::responses", "retained-sse-diagnostic");
+    tracing::trace!(
+        target: "tokio_tungstenite::compat",
+        "dropped-websocket-io-trace"
+    );
+    tracing::debug!(
+        target: "tokio_tungstenite::compat",
+        "retained-websocket-io-diagnostic"
+    );
     tracing::trace!(target: "codex_state", "retained-trace");
     tracing::trace!(
         target: "codex_tui::streaming::controller",
@@ -152,6 +160,11 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
                 "DEBUG",
                 "codex_api::sse::responses",
                 Some("retained-sse-diagnostic")
+            ),
+            (
+                "DEBUG",
+                "tokio_tungstenite::compat",
+                Some("retained-websocket-io-diagnostic")
             ),
             ("TRACE", "codex_state", Some("retained-trace")),
             (

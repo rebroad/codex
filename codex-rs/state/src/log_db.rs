@@ -69,6 +69,8 @@ pub fn default_filter() -> Targets {
         .with_target("codex_rmcp_client", LevelFilter::INFO)
         .with_target("opentelemetry-otlp", LevelFilter::OFF)
         .with_target("opentelemetry-http", LevelFilter::OFF)
+        // tokio-tungstenite emits TRACE for every socket read/write/flush.
+        .with_target("tokio_tungstenite", LevelFilter::DEBUG)
         .with_target("tonic::transport", LevelFilter::WARN)
         .with_target("tower::buffer", LevelFilter::WARN)
         .with_target("codex_otel.log_only", LevelFilter::OFF)

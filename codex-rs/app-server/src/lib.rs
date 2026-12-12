@@ -78,12 +78,12 @@ use tokio_util::sync::CancellationToken;
 use tracing::error;
 use tracing::info;
 use tracing::warn;
+use tracing_log::AsLog;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::Layer;
 use tracing_subscriber::fmt::format::FmtSpan;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::Registry;
-use tracing_subscriber::util::SubscriberInitExt;
 
 const SQLITE_RECOVERY_CONFIG_WARNING_SUMMARY: &str = "Codex rebuilt its local database";
 
@@ -848,13 +848,22 @@ pub async fn run_main_with_transport_options(
         .clone()
         .map(|layer| layer.with_filter(log_db::default_filter()));
     let (otel_layers, otel_logger_reload_handle) = otel_reloader::layers(otel.as_ref());
-    let _ = tracing_subscriber::registry()
+    let subscriber = tracing_subscriber::registry()
         .with(stderr_fmt)
         .with(feedback_layer)
         .with(feedback_metadata_layer)
         .with(log_db_layer)
-        .with(otel_layers)
-        .try_init();
+        .with(otel_layers);
+    if tracing::subscriber::set_global_default(subscriber).is_ok() {
+        let log_tracer = tracing_log::LogTracer::builder()
+            .with_max_level(tracing::level_filters::LevelFilter::current().as_log());
+        let log_tracer = if std::env::var("RUST_LOG").is_ok_and(|filter| filter.contains('[')) {
+            log_tracer
+        } else {
+            log_tracer.with_interest_cache(tracing_log::InterestCacheConfig::default())
+        };
+        let _ = log_tracer.init();
+    }
     #[cfg(unix)]
     if let Some(Err(err)) = nofile_limit_result {
         warn!(%err, "failed to raise managed app-server file descriptor limit");

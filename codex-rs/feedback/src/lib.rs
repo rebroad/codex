@@ -266,6 +266,8 @@ impl CodexFeedback {
                     // target before re-emitting them as `log`; tungstenite TRACE
                     // includes full websocket frames and authenticated handshakes.
                     .with_target("tungstenite", LevelFilter::DEBUG)
+                    // tokio-tungstenite emits TRACE for every socket read/write/flush.
+                    .with_target("tokio_tungstenite", LevelFilter::DEBUG)
                     .with_target("codex_api::responses_websocket_timing", LevelFilter::OFF)
                     .with_target("codex_core::post_sampling_token_estimate", LevelFilter::OFF),
             )
@@ -1091,6 +1093,8 @@ mod tests {
         );
         log::trace!(target: "tungstenite::protocol", "websocket-frame-payload");
         log::debug!(target: "tungstenite::protocol", "websocket-debug");
+        log::trace!(target: "tokio_tungstenite::compat", "websocket-io-trace");
+        log::debug!(target: "tokio_tungstenite::compat", "websocket-io-debug");
 
         let logs = String::from_utf8(fb.snapshot(/*session_id*/ None).bytes).unwrap();
         for excluded in [
@@ -1104,6 +1108,7 @@ mod tests {
             "metadata-span",
             "websocket-handshake-payload",
             "websocket-frame-payload",
+            "websocket-io-trace",
         ] {
             assert!(!logs.contains(excluded));
         }
@@ -1115,6 +1120,7 @@ mod tests {
             "inotify-debug",
             "metadata-debug",
             "websocket-debug",
+            "websocket-io-debug",
         ] {
             assert!(logs.contains(retained));
         }
