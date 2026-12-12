@@ -337,11 +337,9 @@ where
         {
             return;
         }
-        let thread_id = visitor
-            .thread_id
-            .clone()
-            .or_else(|| event_thread_id(event, &ctx));
-        let feedback_log_body = format_feedback_log_body(event, &ctx);
+        let (feedback_log_body, span_thread_id) =
+            format_feedback_log_body_and_thread_id(event, &ctx);
+        let thread_id = visitor.thread_id.or(span_thread_id);
 
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -428,39 +426,22 @@ impl Visit for SpanFieldVisitor {
     }
 }
 
-fn event_thread_id<S>(
+fn format_feedback_log_body_and_thread_id<S>(
     event: &Event<'_>,
     ctx: &tracing_subscriber::layer::Context<'_, S>,
-) -> Option<String>
-where
-    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
-{
-    let mut thread_id = None;
-    if let Some(scope) = ctx.event_scope(event) {
-        for span in scope.from_root() {
-            let extensions = span.extensions();
-            if let Some(log_context) = extensions.get::<SpanLogContext>()
-                && log_context.thread_id.is_some()
-            {
-                thread_id = log_context.thread_id.clone();
-            }
-        }
-    }
-    thread_id
-}
-
-fn format_feedback_log_body<S>(
-    event: &Event<'_>,
-    ctx: &tracing_subscriber::layer::Context<'_, S>,
-) -> String
+) -> (String, Option<String>)
 where
     S: tracing::Subscriber + for<'a> LookupSpan<'a>,
 {
     let mut feedback_log_body = String::new();
+    let mut thread_id = None;
     if let Some(scope) = ctx.event_scope(event) {
         for span in scope.from_root() {
             let extensions = span.extensions();
             if let Some(log_context) = extensions.get::<SpanLogContext>() {
+                if log_context.thread_id.is_some() {
+                    thread_id = log_context.thread_id.clone();
+                }
                 feedback_log_body.push_str(&log_context.name);
                 if !log_context.formatted_fields.is_empty() {
                     feedback_log_body.push('{');
@@ -477,7 +458,7 @@ where
         }
     }
     feedback_log_body.push_str(&format_fields(event));
-    feedback_log_body
+    (feedback_log_body, thread_id)
 }
 
 fn format_fields<R>(fields: R) -> String
