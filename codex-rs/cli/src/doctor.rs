@@ -2440,6 +2440,7 @@ fn websocket_error_detail(err: &ApiError) -> String {
         ApiError::ContentFilter
         | ApiError::ResponseIncomplete(_)
         | ApiError::ContextWindowExceeded
+        | ApiError::CompactionRequested
         | ApiError::QuotaExceeded
         | ApiError::UsageNotIncluded
         | ApiError::UsageLimitReached(_)

@@ -49,6 +49,7 @@ pub(super) fn sampler_failure_reason(error: &LunaSamplerError) -> &'static str {
             ApiError::Stream(_) | ApiError::ContentFilter => "stream_error",
             ApiError::ResponseIncomplete(_) => "incomplete_response",
             ApiError::ContextWindowExceeded => "context_window_exceeded",
+            ApiError::CompactionRequested => "compaction_requested",
             ApiError::QuotaExceeded => "quota_exceeded",
             ApiError::UsageNotIncluded => "usage_not_included",
             ApiError::UsageLimitReached(_) => "usage_limit_reached",
