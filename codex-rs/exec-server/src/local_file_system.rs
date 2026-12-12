@@ -3,6 +3,9 @@ use codex_file_system::MAX_WALK_DIRECTORIES;
 use codex_file_system::MAX_WALK_ENTRIES;
 use codex_file_system::MAX_WALK_RESPONSE_BYTES;
 use codex_file_system::WALK_RESPONSE_ITEM_OVERHEAD_BYTES;
+use codex_protocol::models::ManagedFileSystemPermissions;
+use codex_protocol::models::PermissionProfile;
+use codex_protocol::permissions::FileSystemPath;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_path_uri::PathUri;
 use std::collections::HashSet;
@@ -11,6 +14,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::LazyLock;
+use std::sync::Mutex;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 use tokio::io;
@@ -103,6 +107,32 @@ fn remap_android_temporary_path(
 pub static LOCAL_FS: LazyLock<Arc<dyn ExecutorFileSystem>> =
     LazyLock::new(|| -> Arc<dyn ExecutorFileSystem> { Arc::new(LocalFileSystem::unsandboxed()) });
 
+const MAX_CACHED_PERMISSION_PATH_SETS: usize = 64;
+const MAX_PERMISSION_PATHS_PER_CACHE_ENTRY: usize = 64;
+
+#[derive(Default)]
+struct PermissionPathValidationCache {
+    paths: HashSet<Vec<PathUri>>,
+    insertion_order: VecDeque<Vec<PathUri>>,
+}
+
+impl PermissionPathValidationCache {
+    fn contains(&self, paths: &[PathUri]) -> bool {
+        self.paths.contains(paths)
+    }
+
+    fn insert(&mut self, paths: Vec<PathUri>) {
+        if self.paths.insert(paths.clone()) {
+            self.insertion_order.push_back(paths);
+        }
+        while self.insertion_order.len() > MAX_CACHED_PERMISSION_PATH_SETS {
+            if let Some(oldest) = self.insertion_order.pop_front() {
+                self.paths.remove(&oldest);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct DirectFileSystem;
 
@@ -115,6 +145,7 @@ pub(crate) struct UnsandboxedFileSystem {
 pub struct LocalFileSystem {
     unsandboxed: UnsandboxedFileSystem,
     sandboxed: Option<SandboxedFileSystem>,
+    permission_path_validation_cache: Arc<Mutex<PermissionPathValidationCache>>,
 }
 
 impl LocalFileSystem {
@@ -122,6 +153,7 @@ impl LocalFileSystem {
         Self {
             unsandboxed: UnsandboxedFileSystem::default(),
             sandboxed: None,
+            permission_path_validation_cache: Arc::default(),
         }
     }
 
@@ -129,7 +161,45 @@ impl LocalFileSystem {
         Self {
             unsandboxed: UnsandboxedFileSystem::default(),
             sandboxed: Some(SandboxedFileSystem::new(runtime_paths)),
+            permission_path_validation_cache: Arc::default(),
         }
+    }
+
+    fn validate_sandbox_paths(&self, sandbox: &FileSystemSandboxContext) -> io::Result<()> {
+        let paths = match &sandbox.permissions {
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Restricted { entries, .. },
+                ..
+            } => entries
+                .iter()
+                .filter_map(|entry| match &entry.path {
+                    FileSystemPath::Path { path } => Some(path.clone()),
+                    FileSystemPath::GlobPattern { .. } | FileSystemPath::Special { .. } => None,
+                })
+                .collect::<Vec<_>>(),
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Unrestricted,
+                ..
+            }
+            | PermissionProfile::Disabled
+            | PermissionProfile::External { .. } => Vec::new(),
+        };
+
+        if paths.is_empty() || paths.len() > MAX_PERMISSION_PATHS_PER_CACHE_ENTRY {
+            return sandbox.validate_file_system_paths_for_current_host();
+        }
+
+        if let Ok(cache) = self.permission_path_validation_cache.lock()
+            && cache.contains(&paths)
+        {
+            return Ok(());
+        }
+
+        sandbox.validate_file_system_paths_for_current_host()?;
+        if let Ok(mut cache) = self.permission_path_validation_cache.lock() {
+            cache.insert(paths);
+        }
+        Ok(())
     }
 
     pub(crate) fn sandboxed(&self) -> io::Result<&SandboxedFileSystem> {
@@ -149,7 +219,7 @@ impl LocalFileSystem {
         Option<&'a FileSystemSandboxContext>,
     )> {
         if let Some(sandbox) = sandbox {
-            sandbox.validate_file_system_paths_for_current_host()?;
+            self.validate_sandbox_paths(sandbox)?;
         }
         if sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox) {
             Ok((self.sandboxed()?, sandbox))
@@ -166,7 +236,7 @@ impl LocalFileSystem {
         Option<&'a FileSystemSandboxContext>,
     )> {
         if let Some(sandbox) = sandbox {
-            sandbox.validate_file_system_paths_for_current_host()?;
+            self.validate_sandbox_paths(sandbox)?;
         }
         if sandbox.is_some_and(FileSystemSandboxContext::should_write_into_sandbox) {
             Ok((self.sandboxed()?, sandbox))
@@ -184,7 +254,7 @@ impl LocalFileSystem {
         sandbox: Option<&FileSystemSandboxContext>,
     ) -> FileSystemResult<tokio::fs::File> {
         if let Some(sandbox) = sandbox {
-            sandbox.validate_file_system_paths_for_current_host()?;
+            self.validate_sandbox_paths(sandbox)?;
             let needs_sandbox = match mode {
                 FsOpenMode::Read => sandbox.should_read_from_sandbox(),
                 FsOpenMode::Replace => sandbox.should_write_into_sandbox(),
@@ -1434,9 +1504,50 @@ mod tests {
 mod walk_tests {
     use super::*;
     use codex_protocol::models::PermissionProfile;
+    use codex_protocol::permissions::FileSystemAccessMode;
+    use codex_protocol::permissions::FileSystemSandboxEntry;
     use codex_protocol::permissions::FileSystemSandboxPolicy;
     use codex_protocol::permissions::NetworkSandboxPolicy;
     use pretty_assertions::assert_eq;
+
+    #[cfg(unix)]
+    #[test]
+    fn permission_path_validation_cache_revalidates_changed_paths() -> io::Result<()> {
+        let temp_dir = tempfile::tempdir()?;
+        let cwd = PathUri::from_host_native_path(temp_dir.path())?;
+        let valid_path = PathUri::from_host_native_path(temp_dir.path().join("allowed"))?;
+        let policy = FileSystemSandboxPolicy::restricted(vec![FileSystemSandboxEntry::new(
+            valid_path.clone().into(),
+            FileSystemAccessMode::Write,
+        )]);
+        let mut sandbox = FileSystemSandboxContext::from_permission_profile(
+            PermissionProfile::from_runtime_permissions(&policy, NetworkSandboxPolicy::Restricted),
+            cwd.clone(),
+        );
+        let file_system = LocalFileSystem::unsandboxed();
+        file_system.validate_sandbox_paths(&sandbox)?;
+        assert!(
+            file_system
+                .permission_path_validation_cache
+                .lock()
+                .expect("validation cache lock")
+                .contains(&[valid_path])
+        );
+
+        let invalid_path =
+            PathUri::parse("file://example.invalid/path").expect("valid remote file URI");
+        let invalid_policy =
+            FileSystemSandboxPolicy::restricted(vec![FileSystemSandboxEntry::new(
+                invalid_path.into(),
+                FileSystemAccessMode::Write,
+            )]);
+        sandbox.permissions = PermissionProfile::from_runtime_permissions(
+            &invalid_policy,
+            NetworkSandboxPolicy::Restricted,
+        );
+        assert!(file_system.validate_sandbox_paths(&sandbox).is_err());
+        Ok(())
+    }
 
     #[tokio::test]
     async fn sync_walk_rejects_sandbox_context() -> io::Result<()> {
