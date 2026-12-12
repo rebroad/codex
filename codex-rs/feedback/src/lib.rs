@@ -382,9 +382,7 @@ impl RingBuffer {
         let needed = self.len() + data.len();
         if needed > self.max {
             let to_drop = needed - self.max;
-            for _ in 0..to_drop {
-                let _ = self.buf.pop_front();
-            }
+            drop(self.buf.drain(..to_drop));
         }
 
         self.buf.extend(data.iter().copied());
