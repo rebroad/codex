@@ -349,9 +349,7 @@ async fn prepare_from_package(
                         "warning: failed to clear stale daemon recovery before replacement: {error}"
                     );
                 }
-                backend
-                    .stop_with_grace(settings.shutdown_grace_seconds)
-                    .await?;
+                backend.stop_after_handoff().await?;
             }
             Ok::<(), anyhow::Error>(())
         }

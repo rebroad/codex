@@ -133,9 +133,7 @@ pub(super) async fn run(http: &impl InstallerHttp, legacy: &Daemon) -> Result<Up
         );
         if let Some(running) = &running {
             crate::thread_recovery::discard_pending(legacy)?;
-            running
-                .stop_with_grace(settings.shutdown_grace_seconds)
-                .await?;
+            running.stop_after_handoff().await?;
         }
         std::fs::rename(&pending, root.join("current"))
             .context("failed to select the new daemon package; retry the update")

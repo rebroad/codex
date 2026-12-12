@@ -656,9 +656,7 @@ impl Daemon {
             if let Err(err) = thread_recovery::discard_pending(self) {
                 eprintln!("warning: failed to clear stale daemon recovery before restart: {err}");
             }
-            backend
-                .stop_with_grace(settings.shutdown_grace_seconds)
-                .await?;
+            backend.stop_after_handoff().await?;
             self.diagnostic(format_args!("restart phase=app_server_stopped"));
             #[cfg(unix)]
             managed.rotate_managed_executor().await?;
@@ -805,18 +803,10 @@ impl Daemon {
                     }
                     diagnostics::event(
                         "restart_requested",
-                        serde_json::json!({
-                                "shutdownGraceSeconds": settings.shutdown_grace_seconds,
-                        }),
+                        serde_json::json!({ "waitForHandoff": true }),
                     );
                     let started = std::time::Instant::now();
-                    diagnostics::result(
-                        "shutdown",
-                        started,
-                        backend
-                            .stop_with_grace(settings.shutdown_grace_seconds)
-                            .await,
-                    )?;
+                    diagnostics::result("shutdown", started, backend.stop_after_handoff().await)?;
                     let started = std::time::Instant::now();
                     diagnostics::result(
                         "replacement_launch",
@@ -1065,9 +1055,7 @@ impl Daemon {
                     "warning: failed to clear stale recovery before remote-control restart: {err}"
                 );
             }
-            backend
-                .stop_with_grace(settings.shutdown_grace_seconds)
-                .await?;
+            backend.stop_after_handoff().await?;
             let _ = self.start_managed_backend(&settings).await?;
             let info = self.wait_until_ready().await?;
             if let Err(err) = self.ensure_managed_updater(&settings).await {
@@ -1111,9 +1099,7 @@ impl Daemon {
             if let Err(err) = thread_recovery::discard_pending(self) {
                 eprintln!("warning: failed to clear stale daemon recovery before bootstrap: {err}");
             }
-            backend
-                .stop_with_grace(settings.shutdown_grace_seconds)
-                .await?;
+            backend.stop_after_handoff().await?;
         }
 
         #[cfg(target_os = "linux")]

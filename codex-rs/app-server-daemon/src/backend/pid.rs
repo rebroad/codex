@@ -87,6 +87,12 @@ enum PidFileState {
     Running(PidRecord),
 }
 
+#[derive(Clone, Copy)]
+enum StopPolicy {
+    ForceAfter(Duration),
+    WaitForHandoff,
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(not(any(unix, windows)), allow(dead_code))]
 enum PidCommandKind {
@@ -169,6 +175,18 @@ impl PidBackend {
     }
 
     pub(crate) async fn stop_with_grace(&self, grace_seconds: u32) -> Result<()> {
+        self.stop_with_policy(StopPolicy::ForceAfter(Duration::from_secs(
+            grace_seconds.into(),
+        )))
+        .await
+    }
+
+    /// Requests an app-server handoff and waits for it to exit without a force-kill timeout.
+    pub(crate) async fn stop_after_handoff(&self) -> Result<()> {
+        self.stop_with_policy(StopPolicy::WaitForHandoff).await
+    }
+
+    async fn stop_with_policy(&self, policy: StopPolicy) -> Result<()> {
         loop {
             let Some(record) = self.wait_for_pid_start().await? else {
                 return Ok(());
@@ -183,8 +201,12 @@ impl PidBackend {
             let pid = record.pid;
             crate::diagnostics::event("shutdown_requested", serde_json::json!({ "pid": pid }));
             let started_at = tokio::time::Instant::now();
-            let force_after = Duration::from_secs(grace_seconds.into());
-            let deadline = started_at + force_after + STOP_FORCE_TIMEOUT;
+            let force_after = match policy {
+                StopPolicy::ForceAfter(duration) => Some(duration),
+                StopPolicy::WaitForHandoff => None,
+            };
+            let deadline = force_after.map(|duration| started_at + duration + STOP_FORCE_TIMEOUT);
+            let mut next_handoff_diagnostic = started_at + Duration::from_secs(30);
             #[cfg(unix)]
             self.terminate_process(pid)?;
             #[cfg(windows)]
@@ -233,16 +255,26 @@ impl PidBackend {
                         PidFileState::Starting | PidFileState::Running(_) => break,
                     }
                 }
-                if tokio::time::Instant::now() >= deadline {
+                if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
                     break;
                 }
-                if !forced && started_at.elapsed() >= force_after {
+                if !forced && force_after.is_some_and(|duration| started_at.elapsed() >= duration) {
                     crate::diagnostics::event("shutdown_forced", serde_json::json!({ "pid": pid }));
                     #[cfg(unix)]
                     self.force_terminate_process(pid)?;
                     #[cfg(windows)]
                     process.terminate()?;
                     forced = true;
+                }
+                if force_after.is_none() && tokio::time::Instant::now() >= next_handoff_diagnostic {
+                    crate::diagnostics::event(
+                        "handoff_waiting",
+                        serde_json::json!({
+                            "pid": pid,
+                            "elapsedMs": started_at.elapsed().as_millis(),
+                        }),
+                    );
+                    next_handoff_diagnostic += Duration::from_secs(30);
                 }
                 sleep(STOP_POLL_INTERVAL).await;
             }
