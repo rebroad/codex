@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -24,7 +23,7 @@ const MAX_SNAPSHOT_BYTES: usize = 8 * 1024 * 1024;
 const POST_EXIT_STABILITY_WINDOW: Duration = Duration::from_millis(150);
 const PROTECTED_METADATA_DIRECTORIES: &[&str] = &[".git", ".agents", ".codex", ".aws"];
 
-pub(crate) type FileSnapshot = BTreeMap<PathBuf, Option<Vec<u8>>>;
+pub(crate) type FileSnapshot = HashMap<PathBuf, Option<Vec<u8>>>;
 
 /// Keeps the command's starting state until the command is known to have exited.
 /// The executor is shared with the environment so this also works for remote filesystems.
@@ -100,7 +99,7 @@ pub(crate) async fn snapshot_command_files(
         return None;
     }
 
-    let mut files = BTreeMap::new();
+    let mut files = HashMap::new();
     let mut visited = HashSet::new();
     let mut total_bytes = 0usize;
     let mut entry_count = 0usize;
@@ -180,13 +179,11 @@ pub(crate) fn file_changes_between(
     before: &FileSnapshot,
     after: &FileSnapshot,
 ) -> HashMap<PathBuf, FileChange> {
-    let mut paths = before
+    let paths = before
         .keys()
         .chain(after.keys())
         .cloned()
-        .collect::<Vec<_>>();
-    paths.sort();
-    paths.dedup();
+        .collect::<HashSet<_>>();
 
     let mut changes = HashMap::new();
     for path in paths {

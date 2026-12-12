@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -10,11 +9,11 @@ use super::file_changes_between_stable;
 
 #[test]
 fn file_changes_between_reports_added_updated_and_deleted_text_files() {
-    let before = BTreeMap::from([
+    let before = HashMap::from([
         (PathBuf::from("deleted.txt"), Some(b"gone\n".to_vec())),
         (PathBuf::from("updated.txt"), Some(b"before\n".to_vec())),
     ]);
-    let after = BTreeMap::from([
+    let after = HashMap::from([
         (PathBuf::from("added.txt"), Some(b"new\n".to_vec())),
         (PathBuf::from("updated.txt"), Some(b"after\n".to_vec())),
     ]);
@@ -52,11 +51,11 @@ fn file_changes_between_reports_added_updated_and_deleted_text_files() {
 
 #[test]
 fn file_changes_between_skips_identical_and_binary_files() {
-    let before = BTreeMap::from([
+    let before = HashMap::from([
         (PathBuf::from("same.txt"), Some(b"same\n".to_vec())),
         (PathBuf::from("binary.bin"), Some([0, 1, 2].to_vec())),
     ]);
-    let after = BTreeMap::from([
+    let after = HashMap::from([
         (PathBuf::from("same.txt"), Some(b"same\n".to_vec())),
         (PathBuf::from("binary.bin"), Some([0, 4, 5].to_vec())),
     ]);
@@ -66,11 +65,11 @@ fn file_changes_between_skips_identical_and_binary_files() {
 
 #[test]
 fn file_changes_between_does_not_infer_changes_for_unknown_file_contents() {
-    let before = BTreeMap::from([
+    let before = HashMap::from([
         (PathBuf::from("large.txt"), None),
         (PathBuf::from("gone.txt"), None),
     ]);
-    let after = BTreeMap::from([(PathBuf::from("large.txt"), Some(b"now small\n".to_vec()))]);
+    let after = HashMap::from([(PathBuf::from("large.txt"), Some(b"now small\n".to_vec()))]);
 
     assert!(file_changes_between(&before, &after).is_empty());
 }
@@ -78,9 +77,9 @@ fn file_changes_between_does_not_infer_changes_for_unknown_file_contents() {
 #[test]
 fn reports_only_files_stable_across_post_exit_observations() {
     let path = PathBuf::from("/workspace/src/main.rs");
-    let before = BTreeMap::from([(path.clone(), Some(b"old\n".to_vec()))]);
-    let observed = BTreeMap::from([(path.clone(), Some(b"new\n".to_vec()))]);
-    let still_changing = BTreeMap::from([(path.clone(), Some(b"newer\n".to_vec()))]);
+    let before = HashMap::from([(path.clone(), Some(b"old\n".to_vec()))]);
+    let observed = HashMap::from([(path.clone(), Some(b"new\n".to_vec()))]);
+    let still_changing = HashMap::from([(path.clone(), Some(b"newer\n".to_vec()))]);
 
     assert!(file_changes_between_stable(&before, &observed, &still_changing).is_empty());
 
