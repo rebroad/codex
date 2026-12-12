@@ -391,7 +391,7 @@ impl LocalFileSystem {
 
     #[tracing::instrument(
         name = "fs.get_metadata",
-        level = "debug",
+        level = "trace",
         skip_all,
         fields(sandboxed = tracing::field::Empty)
     )]
