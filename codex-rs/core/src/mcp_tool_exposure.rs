@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::Weak;
 
 use codex_connectors::AppToolPolicyEvaluator;
 use codex_connectors::AppToolPolicyInput;
@@ -24,7 +25,13 @@ use crate::tools::registry::ToolRegistry;
 
 #[derive(Default)]
 pub(crate) struct McpHandlerCache {
-    handlers: Mutex<HashMap<ToolName, CachedMcpHandler>>,
+    state: Mutex<McpHandlerCacheState>,
+}
+
+#[derive(Default)]
+struct McpHandlerCacheState {
+    handlers: HashMap<ToolName, CachedMcpHandler>,
+    last_binding: Option<Weak<McpBinding>>,
 }
 
 struct CachedMcpHandler {
@@ -43,23 +50,36 @@ impl McpHandlerCache {
         search_tool_enabled: bool,
         registry: &mut ToolRegistry,
     ) -> HashSet<ToolName> {
-        let mut handlers = self
-            .handlers
+        let mut state = self
+            .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        append_mcp_tools(
+        let same_binding = state
+            .last_binding
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|last| Arc::ptr_eq(&last, binding));
+        // The binding's tool metadata is immutable. Policy and exposure are still recalculated
+        // for every step below.
+        if !same_binding {
+            state.last_binding = None;
+        }
+        let registered_tools = append_mcp_tools_with_binding(
             binding.tools(),
             config,
             apps_enabled,
             mcp_server_catalog,
             search_tool_enabled,
-            &mut handlers,
+            same_binding,
+            &mut state.handlers,
             registry,
-        )
+        );
+        state.last_binding = Some(Arc::downgrade(binding));
+        registered_tools
     }
 }
 
-#[instrument(level = "trace", skip_all)]
+#[cfg(test)]
 fn append_mcp_tools(
     all_mcp_tools: &[McpToolInfo],
     config: &Config,
@@ -69,11 +89,36 @@ fn append_mcp_tools(
     handlers: &mut HashMap<ToolName, CachedMcpHandler>,
     registry: &mut ToolRegistry,
 ) -> HashSet<ToolName> {
-    let current_tools: HashSet<_> = all_mcp_tools
-        .iter()
-        .map(McpToolInfo::canonical_tool_name)
-        .collect();
-    handlers.retain(|name, _| current_tools.contains(name));
+    append_mcp_tools_with_binding(
+        all_mcp_tools,
+        config,
+        apps_enabled,
+        mcp_server_catalog,
+        search_tool_enabled,
+        /*same_binding*/ false,
+        handlers,
+        registry,
+    )
+}
+
+#[instrument(name = "append_mcp_tools", level = "trace", skip_all)]
+fn append_mcp_tools_with_binding(
+    all_mcp_tools: &[McpToolInfo],
+    config: &Config,
+    apps_enabled: bool,
+    mcp_server_catalog: &codex_mcp::ResolvedMcpCatalog,
+    search_tool_enabled: bool,
+    same_binding: bool,
+    handlers: &mut HashMap<ToolName, CachedMcpHandler>,
+    registry: &mut ToolRegistry,
+) -> HashSet<ToolName> {
+    if !same_binding {
+        let current_tools: HashSet<_> = all_mcp_tools
+            .iter()
+            .map(McpToolInfo::canonical_tool_name)
+            .collect();
+        handlers.retain(|name, _| current_tools.contains(name));
+    }
 
     // Keep regular MCP tools first; Apps tools also require connector and policy checks.
     let non_app_tools = filter_non_codex_apps_mcp_tools_only(all_mcp_tools);
@@ -97,7 +142,7 @@ fn append_mcp_tools(
         // Handlers contain immutable tool metadata, not a connection or authorization snapshot.
         // Preserve their identity across equivalent bindings so the search index can also be reused.
         let handler = if let Some(cached) = handlers.get(&tool_name).filter(|cached| {
-            cached.handler.tool_info() == tool
+            (same_binding || cached.handler.tool_info() == tool)
                 && cached.agent_plugin == agent_plugin
                 && cached.schema_max_bytes == tool_input_schema_max_bytes
         }) {

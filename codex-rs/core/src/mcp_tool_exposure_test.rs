@@ -263,32 +263,35 @@ async fn cached_app_handlers_still_obey_current_apps_enablement_and_tool_policy(
         .runtime;
 
     let mut disabled_registry = ToolRegistry::default();
-    let disabled = append_mcp_tools(
+    let disabled = append_mcp_tools_with_binding(
         &tools,
         &config,
         /*apps_enabled*/ false,
         &catalog,
         /*search_tool_enabled*/ false,
+        /*same_binding*/ true,
         &mut handlers,
         &mut disabled_registry,
     );
     let mut restricted_registry = ToolRegistry::default();
-    let restricted = append_mcp_tools(
+    let restricted = append_mcp_tools_with_binding(
         &tools,
         &restricted_config,
         /*apps_enabled*/ true,
         &catalog,
         /*search_tool_enabled*/ false,
+        /*same_binding*/ true,
         &mut handlers,
         &mut restricted_registry,
     );
     let mut restored_registry = ToolRegistry::default();
-    let restored = append_mcp_tools(
+    let restored = append_mcp_tools_with_binding(
         &tools,
         &config,
         /*apps_enabled*/ true,
         &catalog,
         /*search_tool_enabled*/ true,
+        /*same_binding*/ true,
         &mut handlers,
         &mut restored_registry,
     );
