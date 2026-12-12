@@ -416,10 +416,22 @@ impl FileSystemSandboxContext {
 
     /// Whether filesystem reads need a platform sandbox on the selected executor.
     pub fn should_read_from_sandbox(&self) -> bool {
-        !self
-            .permissions
-            .file_system_sandbox_policy()
-            .has_full_disk_read_access_for_convention(self.cwd.infer_path_convention())
+        let full_disk_access = match &self.permissions {
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Restricted { entries, .. },
+                ..
+            } => FileSystemSandboxPolicy::has_full_disk_read_access_for_restricted_entries(
+                entries,
+                self.cwd.infer_path_convention(),
+            ),
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Unrestricted,
+                ..
+            }
+            | PermissionProfile::Disabled
+            | PermissionProfile::External { .. } => true,
+        };
+        !full_disk_access
     }
 
     /// Whether filesystem writes need a platform sandbox on the selected executor.

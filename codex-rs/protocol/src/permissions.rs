@@ -940,10 +940,33 @@ impl FileSystemSandboxPolicy {
         match self.kind {
             FileSystemSandboxKind::Unrestricted | FileSystemSandboxKind::ExternalSandbox => true,
             FileSystemSandboxKind::Restricted => {
-                self.has_root_access(FileSystemAccessMode::can_read)
-                    && !self.has_denied_read_restrictions_for_convention(convention)
+                Self::has_full_disk_read_access_for_restricted_entries(&self.entries, convention)
             }
         }
+    }
+
+    /// Returns true when borrowed restricted entries grant full-disk reads.
+    /// This avoids cloning the entries when callers only need the full-access decision.
+    pub fn has_full_disk_read_access_for_restricted_entries(
+        entries: &[FileSystemSandboxEntry],
+        convention: Option<PathConvention>,
+    ) -> bool {
+        entries.iter().any(|entry| {
+            matches!(
+                &entry.path,
+                FileSystemPath::Special {
+                    value: FileSystemSpecialPath::Root
+                } if entry.access.can_read()
+            )
+        }) && !entries.iter().any(|entry| {
+            entry.access == FileSystemAccessMode::Deny
+                && !matches!(
+                    &entry.path,
+                    FileSystemPath::Special {
+                        value: FileSystemSpecialPath::SlashTmp,
+                    } if convention == Some(PathConvention::Windows)
+                )
+        })
     }
 
     /// Returns true when filesystem writes are unrestricted on this host.

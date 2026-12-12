@@ -270,7 +270,7 @@ fn full_disk_read_policy_uses_the_executor_convention() {
         if let Some(value) = denial {
             entries.push(deny(FileSystemPath::Special { value }));
         }
-        let policy = FileSystemSandboxPolicy::restricted(entries);
+        let policy = FileSystemSandboxPolicy::restricted(entries.clone());
         for (convention, expected) in [
             (Some(PathConvention::Posix), posix),
             (Some(PathConvention::Windows), windows),
@@ -280,6 +280,13 @@ fn full_disk_read_policy_uses_the_executor_convention() {
                 policy.has_full_disk_read_access_for_convention(convention),
                 expected,
                 "policy={policy:?}, convention={convention:?}",
+            );
+            assert_eq!(
+                FileSystemSandboxPolicy::has_full_disk_read_access_for_restricted_entries(
+                    &entries, convention,
+                ),
+                expected,
+                "entries={entries:?}, convention={convention:?}",
             );
         }
         assert_eq!(
