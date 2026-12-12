@@ -1533,16 +1533,30 @@ impl FileSystemSandboxPolicy {
             return self;
         }
 
-        for path in additional_readable_roots {
-            if self.can_read_local_path_with_cwd(path.as_path(), cwd) {
-                continue;
-            }
-
-            self.entries.push(FileSystemSandboxEntry::new(
-                path.clone().into(),
-                FileSystemAccessMode::Read,
-            ));
-        }
+        let additional_entries = LocalPolicyContext::new(cwd)
+            .and_then(|local_context| {
+                self.prepare_local_matching(&local_context.as_context())
+                    .ok()
+                    .map(|matching| {
+                        additional_readable_roots
+                            .iter()
+                            .filter(|path| {
+                                !matching
+                                    .resolve_access(&PathUri::from_abs_path(path))
+                                    .can_read()
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+            })
+            // The former per-path compatibility check failed closed, adding each
+            // requested root when local policy preparation failed.
+            .unwrap_or_else(|| additional_readable_roots.to_vec());
+        self.entries.extend(
+            additional_entries
+                .into_iter()
+                .map(|path| FileSystemSandboxEntry::new(path.into(), FileSystemAccessMode::Read)),
+        );
 
         self
     }
@@ -1552,16 +1566,29 @@ impl FileSystemSandboxPolicy {
         cwd: &Path,
         additional_writable_roots: &[AbsolutePathBuf],
     ) -> Self {
-        for path in additional_writable_roots {
-            if self.can_write_local_path_with_cwd(path.as_path(), cwd) {
-                continue;
-            }
-
-            self.entries.push(FileSystemSandboxEntry::new(
-                path.clone().into(),
-                FileSystemAccessMode::Write,
-            ));
-        }
+        let additional_entries = LocalPolicyContext::new(cwd)
+            .and_then(|local_context| {
+                self.prepare_local_matching(&local_context.as_context())
+                    .ok()
+                    .map(|matching| {
+                        additional_writable_roots
+                            .iter()
+                            .filter(|path| {
+                                !matching
+                                    .can_write_path(&PathUri::from_abs_path(path))
+                                    .unwrap_or(false)
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+            })
+            // Preserve the previous fail-closed behavior if policy preparation fails.
+            .unwrap_or_else(|| additional_writable_roots.to_vec());
+        self.entries.extend(
+            additional_entries
+                .into_iter()
+                .map(|path| FileSystemSandboxEntry::new(path.into(), FileSystemAccessMode::Write)),
+        );
 
         self
     }
