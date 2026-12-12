@@ -243,14 +243,19 @@ where
         id: &Id,
         ctx: tracing_subscriber::layer::Context<'_, S>,
     ) {
-        let mut visitor = SpanFieldVisitor::default();
-        attrs.record(&mut visitor);
+        let thread_id = if attrs.metadata().fields().field("thread_id").is_some() {
+            let mut visitor = SpanFieldVisitor::default();
+            attrs.record(&mut visitor);
+            visitor.thread_id
+        } else {
+            None
+        };
 
         if let Some(span) = ctx.span(id) {
             span.extensions_mut().insert(SpanLogContext {
                 name: span.metadata().name().to_string(),
                 formatted_fields: format_fields(attrs),
-                thread_id: visitor.thread_id,
+                thread_id,
             });
         }
     }
@@ -261,10 +266,11 @@ where
         values: &Record<'_>,
         ctx: tracing_subscriber::layer::Context<'_, S>,
     ) {
-        let mut visitor = SpanFieldVisitor::default();
-        values.record(&mut visitor);
-
         if let Some(span) = ctx.span(id) {
+            let mut visitor = SpanFieldVisitor::default();
+            if span.metadata().fields().field("thread_id").is_some() {
+                values.record(&mut visitor);
+            }
             let mut extensions = span.extensions_mut();
             if let Some(log_context) = extensions.get_mut::<SpanLogContext>() {
                 if let Some(thread_id) = visitor.thread_id {
