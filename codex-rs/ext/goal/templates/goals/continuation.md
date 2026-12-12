@@ -27,6 +27,8 @@ No-progress check:
 Progress visibility:
 If update_plan is available and the next work is meaningfully multi-step, use it to show a concise plan tied to the real objective. Keep the plan current as steps complete or the next best action changes. Skip planning overhead for trivial one-step progress, and do not treat a plan update as a substitute for doing the work.
 
+Keep the user informed while the goal is active. Send concise, concrete progress updates through the normal user-visible commentary channel when meaningful work completes or before a lengthy operation. A progress update is not a final answer: continue working toward the objective in the same turn when possible, and leave the goal active until it is complete, explicitly paused by the user, or the blocked audit passes.
+
 Fidelity:
 - Optimize each turn for movement toward the requested end state, not for the smallest stable-looking subset or easiest passing change.
 - Do not substitute a narrower, safer, smaller, merely compatible, or easier-to-test solution because it is more likely to pass current tests.

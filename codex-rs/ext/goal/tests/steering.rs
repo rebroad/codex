@@ -55,6 +55,7 @@ fn disabled_checklist_preserves_goal_text_that_mentions_the_tool() {
     };
     assert!(text.contains(objective));
     assert!(!text.contains("If update_plan is available"));
+    assert!(text.contains("Keep the user informed while the goal is active"));
     assert!(text.contains("Completion audit:"));
 }
 
