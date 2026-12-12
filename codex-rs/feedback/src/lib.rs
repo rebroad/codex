@@ -254,6 +254,8 @@ impl CodexFeedback {
             .with_filter(
                 Targets::new()
                     .with_default(Level::TRACE)
+                    // notify emits one TRACE record for each filesystem event.
+                    .with_target("notify", LevelFilter::DEBUG)
                     // Opted-in content belongs to the configured OTLP destination, not feedback.
                     .with_target("codex_otel.log_only", LevelFilter::OFF)
                     .with_target("codex_http_client::transport", LevelFilter::DEBUG)
@@ -1071,6 +1073,8 @@ mod tests {
         tracing::debug!(target: "codex_api::sse::responses", "sse-debug");
         tracing::trace!(target: "codex_feedback_test", "unrelated-trace");
         log::trace!(target: "codex_feedback_test", "unrelated-log-trace");
+        log::trace!(target: "notify::inotify", "inotify-event");
+        log::debug!(target: "notify::inotify", "inotify-debug");
         log::trace!(
             target: "tungstenite::handshake::client",
             "websocket-handshake-payload"
@@ -1086,6 +1090,7 @@ mod tests {
             "transport-trace",
             "sse-trace",
             "nested-sse-trace",
+            "inotify-event",
             "websocket-handshake-payload",
             "websocket-frame-payload",
         ] {
@@ -1096,6 +1101,7 @@ mod tests {
             "sse-debug",
             "unrelated-trace",
             "unrelated-log-trace",
+            "inotify-debug",
             "websocket-debug",
         ] {
             assert!(logs.contains(retained));
