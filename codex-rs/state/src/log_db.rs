@@ -465,7 +465,7 @@ where
             feedback_log_body.push(' ');
         }
     }
-    feedback_log_body.push_str(&format_fields(event));
+    append_formatted_fields(&mut feedback_log_body, event);
     (feedback_log_body, thread_id)
 }
 
@@ -473,10 +473,19 @@ fn format_fields<R>(fields: R) -> String
 where
     R: RecordFields,
 {
+    let mut formatted = String::new();
+    append_formatted_fields(&mut formatted, fields);
+    formatted
+}
+
+fn append_formatted_fields<R>(output: &mut String, fields: R)
+where
+    R: RecordFields,
+{
     let formatter = DefaultFields::default();
-    let mut formatted = FormattedFields::<DefaultFields>::new(String::new());
+    let mut formatted = FormattedFields::<DefaultFields>::new(std::mem::take(output));
     let _ = formatter.format_fields(formatted.as_writer(), fields);
-    formatted.fields
+    *output = formatted.fields;
 }
 
 fn append_fields(fields: &mut String, values: &Record<'_>) {
