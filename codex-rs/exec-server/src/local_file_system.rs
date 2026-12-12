@@ -10,6 +10,7 @@ use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_path_uri::PathUri;
 use std::collections::HashSet;
 use std::collections::VecDeque;
+use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -91,6 +92,12 @@ fn filesystem_host_uri(path: &PathUri) -> io::Result<PathUri> {
     {
         Ok(path.clone())
     }
+}
+
+fn os_string_to_lossy_string(value: OsString) -> String {
+    value
+        .into_string()
+        .unwrap_or_else(|value| value.to_string_lossy().into_owned())
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -838,7 +845,7 @@ impl DirectFileSystem {
                 file_type = metadata.file_type();
             }
             entries.push(ReadDirectoryEntry {
-                file_name: entry.file_name().to_string_lossy().into_owned(),
+                file_name: os_string_to_lossy_string(entry.file_name()),
                 is_directory: file_type.is_dir(),
                 is_file: file_type.is_file(),
             });
@@ -1244,7 +1251,7 @@ fn walk_read_directory(path: &PathUri, cancelled: &CancellationToken) -> io::Res
                 continue;
             }
         }
-        entries.push(entry.file_name().to_string_lossy().into_owned());
+        entries.push(os_string_to_lossy_string(entry.file_name()));
     }
     Ok(entries)
 }
@@ -1509,6 +1516,25 @@ mod walk_tests {
     use codex_protocol::permissions::FileSystemSandboxPolicy;
     use codex_protocol::permissions::NetworkSandboxPolicy;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn os_string_to_lossy_string_preserves_utf8_names() {
+        assert_eq!(
+            os_string_to_lossy_string(OsString::from("src/main.rs")),
+            "src/main.rs"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn os_string_to_lossy_string_preserves_replacement_for_invalid_utf8() {
+        use std::os::unix::ffi::OsStringExt;
+
+        assert_eq!(
+            os_string_to_lossy_string(OsString::from_vec(b"invalid-\xff".to_vec())),
+            "invalid-\u{fffd}"
+        );
+    }
 
     #[cfg(unix)]
     #[test]
