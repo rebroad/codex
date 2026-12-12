@@ -378,7 +378,7 @@ impl RingBuffer {
         if data.len() >= self.max {
             self.buf.clear();
             let start = data.len() - self.max;
-            self.buf.extend(data[start..].iter().copied());
+            self.buf.extend(&data[start..]);
             return;
         }
 
@@ -389,7 +389,7 @@ impl RingBuffer {
             drop(self.buf.drain(..to_drop));
         }
 
-        self.buf.extend(data.iter().copied());
+        self.buf.extend(data);
     }
 
     fn snapshot_bytes(&self) -> Vec<u8> {
@@ -1050,6 +1050,13 @@ mod tests {
         let snap = fb.snapshot(/*session_id*/ None);
         // Capacity 8: after writing 10 bytes, we should keep the last 8.
         pretty_assertions::assert_eq!(std::str::from_utf8(&snap.bytes).unwrap(), "cdefghij");
+
+        {
+            let mut w = fb.make_writer().make_writer();
+            w.write_all(b"0123456789").unwrap();
+        }
+        let snap = fb.snapshot(/*session_id*/ None);
+        pretty_assertions::assert_eq!(std::str::from_utf8(&snap.bytes).unwrap(), "23456789");
     }
 
     #[test]
