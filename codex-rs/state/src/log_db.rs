@@ -63,6 +63,8 @@ pub fn default_filter() -> Targets {
         .with_default(LevelFilter::TRACE)
         // notify emits one TRACE record for each filesystem event.
         .with_target("notify", LevelFilter::DEBUG)
+        // Filesystem metadata lookups create a TRACE span for every request.
+        .with_target("codex_exec_server::local_file_system", LevelFilter::DEBUG)
         .with_target("h2", LevelFilter::WARN)
         .with_target("hyper_util", LevelFilter::WARN)
         .with_target("log", LevelFilter::OFF)

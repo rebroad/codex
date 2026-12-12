@@ -33,6 +33,14 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
     tracing::info!(target: "opentelemetry_sdk", "retained-info");
     tracing::trace!(target: "notify::inotify", "dropped-inotify-event");
     tracing::debug!(target: "notify::inotify", "retained-inotify-diagnostic");
+    tracing::trace!(
+        target: "codex_exec_server::local_file_system",
+        "dropped-filesystem-metadata-trace"
+    );
+    tracing::debug!(
+        target: "codex_exec_server::local_file_system",
+        "retained-filesystem-diagnostic"
+    );
     tracing::warn!(target: "sqlx::query", "dropped-slow-query-warning");
     tracing::warn!(target: "sqlx::pool::acquire", "dropped-slow-acquire-warning");
     tracing::warn!(target: "sqlx::other", "dropped-sqlx-warning");
@@ -125,6 +133,11 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
                 "DEBUG",
                 "notify::inotify",
                 Some("retained-inotify-diagnostic")
+            ),
+            (
+                "DEBUG",
+                "codex_exec_server::local_file_system",
+                Some("retained-filesystem-diagnostic")
             ),
             (
                 "INFO",
