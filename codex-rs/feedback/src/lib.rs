@@ -277,12 +277,11 @@ impl CodexFeedback {
     /// uploads later.
     pub fn metadata_layer<S>(&self) -> impl Layer<S> + Send + Sync + 'static
     where
-        S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+        S: tracing::Subscriber,
     {
         FeedbackMetadataLayer {
             inner: self.inner.clone(),
         }
-        .with_filter(Targets::new().with_target(FEEDBACK_TAGS_TARGET, Level::TRACE))
     }
 
     pub fn snapshot(&self, session_id: Option<ThreadId>) -> FeedbackSnapshot {
@@ -936,11 +935,11 @@ struct FeedbackMetadataLayer {
 
 impl<S> Layer<S> for FeedbackMetadataLayer
 where
-    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+    S: tracing::Subscriber,
 {
     fn on_event(&self, event: &Event<'_>, _ctx: tracing_subscriber::layer::Context<'_, S>) {
-        // This layer is filtered by `Targets`, but keep the guard anyway in case it is used without
-        // the filter.
+        // Keep this event-only layer unfiltered: `Filtered::on_enter` looks up per-span enablement
+        // even though this layer has no span callbacks. Ignore unrelated events here instead.
         if event.metadata().target() != FEEDBACK_TAGS_TARGET {
             return;
         }
