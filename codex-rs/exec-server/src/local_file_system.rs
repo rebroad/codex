@@ -8,9 +8,13 @@ use codex_protocol::models::PermissionProfile;
 use codex_protocol::permissions::FileSystemPath;
 use codex_utils_absolute_path::AbsolutePathBuf;
 use codex_utils_path_uri::PathUri;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
+use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsString;
+use std::hash::Hash;
+use std::hash::Hasher;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -119,25 +123,56 @@ const MAX_PERMISSION_PATHS_PER_CACHE_ENTRY: usize = 64;
 
 #[derive(Default)]
 struct PermissionPathValidationCache {
-    paths: HashSet<Vec<PathUri>>,
-    insertion_order: VecDeque<Vec<PathUri>>,
+    paths: HashMap<u64, Vec<Vec<PathUri>>>,
+    insertion_order: VecDeque<(u64, Vec<PathUri>)>,
 }
 
 impl PermissionPathValidationCache {
-    fn contains(&self, paths: &[PathUri]) -> bool {
-        self.paths.contains(paths)
+    fn contains<'a>(&self, paths: impl Iterator<Item = &'a PathUri> + Clone) -> bool {
+        let hash = permission_paths_hash(paths.clone());
+        self.paths.get(&hash).is_some_and(|candidate_sets| {
+            candidate_sets
+                .iter()
+                .any(|candidate| candidate.iter().eq(paths.clone()))
+        })
     }
 
     fn insert(&mut self, paths: Vec<PathUri>) {
-        if self.paths.insert(paths.clone()) {
-            self.insertion_order.push_back(paths);
+        let hash = permission_paths_hash(paths.iter());
+        let candidate_sets = self.paths.entry(hash).or_default();
+        if candidate_sets.iter().any(|candidate| candidate == &paths) {
+            return;
         }
+        candidate_sets.push(paths.clone());
+        self.insertion_order.push_back((hash, paths));
+
         while self.insertion_order.len() > MAX_CACHED_PERMISSION_PATH_SETS {
-            if let Some(oldest) = self.insertion_order.pop_front() {
-                self.paths.remove(&oldest);
+            if let Some((oldest_hash, oldest_paths)) = self.insertion_order.pop_front() {
+                let remove_bucket = if let Some(candidate_sets) = self.paths.get_mut(&oldest_hash) {
+                    if let Some(index) = candidate_sets
+                        .iter()
+                        .position(|candidate| candidate == &oldest_paths)
+                    {
+                        candidate_sets.swap_remove(index);
+                    }
+                    candidate_sets.is_empty()
+                } else {
+                    false
+                };
+                if remove_bucket {
+                    self.paths.remove(&oldest_hash);
+                }
             }
         }
     }
+}
+
+fn permission_paths_hash<'a>(paths: impl Iterator<Item = &'a PathUri>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for path in paths {
+        path.hash(&mut hasher);
+    }
+    hasher.finish()
 }
 
 #[derive(Clone, Default)]
@@ -173,38 +208,39 @@ impl LocalFileSystem {
     }
 
     fn validate_sandbox_paths(&self, sandbox: &FileSystemSandboxContext) -> io::Result<()> {
-        let paths = match &sandbox.permissions {
+        let Some(entries) = (match &sandbox.permissions {
             PermissionProfile::Managed {
                 file_system: ManagedFileSystemPermissions::Restricted { entries, .. },
                 ..
-            } => entries
-                .iter()
-                .filter_map(|entry| match &entry.path {
-                    FileSystemPath::Path { path } => Some(path.clone()),
-                    FileSystemPath::GlobPattern { .. } | FileSystemPath::Special { .. } => None,
-                })
-                .collect::<Vec<_>>(),
+            } => Some(entries),
             PermissionProfile::Managed {
                 file_system: ManagedFileSystemPermissions::Unrestricted,
                 ..
             }
             | PermissionProfile::Disabled
-            | PermissionProfile::External { .. } => Vec::new(),
+            | PermissionProfile::External { .. } => None,
+        }) else {
+            return sandbox.validate_file_system_paths_for_current_host();
         };
+        let paths = entries.iter().filter_map(|entry| match &entry.path {
+            FileSystemPath::Path { path } => Some(path),
+            FileSystemPath::GlobPattern { .. } | FileSystemPath::Special { .. } => None,
+        });
+        let path_count = paths.clone().count();
 
-        if paths.is_empty() || paths.len() > MAX_PERMISSION_PATHS_PER_CACHE_ENTRY {
+        if path_count == 0 || path_count > MAX_PERMISSION_PATHS_PER_CACHE_ENTRY {
             return sandbox.validate_file_system_paths_for_current_host();
         }
 
         if let Ok(cache) = self.permission_path_validation_cache.lock()
-            && cache.contains(&paths)
+            && cache.contains(paths.clone())
         {
             return Ok(());
         }
 
         sandbox.validate_file_system_paths_for_current_host()?;
         if let Ok(mut cache) = self.permission_path_validation_cache.lock() {
-            cache.insert(paths);
+            cache.insert(paths.cloned().collect());
         }
         Ok(())
     }
@@ -1557,7 +1593,7 @@ mod walk_tests {
                 .permission_path_validation_cache
                 .lock()
                 .expect("validation cache lock")
-                .contains(&[valid_path])
+                .contains(std::iter::once(&valid_path))
         );
 
         let invalid_path =
