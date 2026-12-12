@@ -9,6 +9,7 @@ use super::X_CODEX_PARENT_THREAD_ID_HEADER;
 use super::X_CODEX_TURN_METADATA_HEADER;
 use super::X_CODEX_WINDOW_ID_HEADER;
 use super::X_OPENAI_SUBAGENT_HEADER;
+use super::request_cache_array_component;
 use crate::AttestationContext;
 use crate::AttestationProvider;
 use crate::GenerateAttestationFuture;
@@ -104,6 +105,31 @@ use wiremock::MockServer;
 use wiremock::ResponseTemplate;
 use wiremock::matchers::method;
 use wiremock::matchers::path;
+
+#[test]
+fn request_cache_array_component_preserves_fingerprints() {
+    let values = vec![
+        serde_json::json!({"z": 1, "a": "text with \"quotes\""}),
+        serde_json::json!([null, true, 3.5]),
+    ];
+    let component = request_cache_array_component("test", &values).expect("fingerprints");
+    let serialized = serde_json::to_vec(&values).expect("serialized array");
+    let expected_item_fingerprints = values
+        .iter()
+        .map(|value| {
+            blake3::hash(value.to_string().as_bytes())
+                .to_hex()
+                .to_string()
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        component.fingerprint,
+        blake3::hash(&serialized).to_hex().to_string()
+    );
+    assert_eq!(component.byte_len, serialized.len());
+    assert_eq!(component.item_fingerprints, expected_item_fingerprints);
+}
 
 const TEST_INSTALLATION_ID: &str = "11111111-1111-4111-8111-111111111111";
 

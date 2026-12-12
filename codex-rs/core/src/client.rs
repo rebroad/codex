@@ -26,6 +26,7 @@
 //! fails, normal stream retry/fallback logic handles recovery on the same turn.
 
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::sync::OnceLock;
@@ -127,26 +128,23 @@ fn request_cache_component<T: serde::Serialize>(
     name: &str,
     value: &T,
 ) -> Option<RequestCacheComponentFingerprint> {
-    let serialized = serde_json::to_vec(value).ok()?;
+    let (fingerprint, byte_len) = request_cache_fingerprint(value)?;
     let item_fingerprints = serde_json::to_value(value)
         .ok()?
         .as_array()
-        .map(|items| {
+        .and_then(|items| {
             items
                 .iter()
-                .map(|item| {
-                    blake3::hash(item.to_string().as_bytes())
-                        .to_hex()
-                        .to_string()
-                })
-                .collect()
+                .map(request_cache_value_fingerprint)
+                .collect::<Option<Vec<_>>>()
         })
         .unwrap_or_default();
-    Some(request_cache_component_fingerprint(
-        name,
-        serialized,
+    Some(RequestCacheComponentFingerprint {
+        name: name.to_string(),
+        fingerprint,
+        byte_len,
         item_fingerprints,
-    ))
+    })
 }
 
 fn request_cache_array_component<T: serde::Serialize>(
@@ -157,30 +155,48 @@ fn request_cache_array_component<T: serde::Serialize>(
         .iter()
         .map(|item| {
             let item = serde_json::to_value(item).ok()?;
-            Some(
-                blake3::hash(item.to_string().as_bytes())
-                    .to_hex()
-                    .to_string(),
-            )
+            Some(request_cache_value_fingerprint(&item))
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(request_cache_component_fingerprint(
-        name,
-        serde_json::to_vec(values).ok()?,
+    let (fingerprint, byte_len) = request_cache_fingerprint(values)?;
+    Some(RequestCacheComponentFingerprint {
+        name: name.to_string(),
+        fingerprint,
+        byte_len,
         item_fingerprints,
+    })
+}
+
+fn request_cache_value_fingerprint(value: &serde_json::Value) -> Option<String> {
+    let mut writer = Blake3Writer::default();
+    serde_json::to_writer(&mut writer, value).ok()?;
+    Some(writer.hasher.finalize().to_hex().to_string())
+}
+
+fn request_cache_fingerprint<T: serde::Serialize>(value: &T) -> Option<(String, usize)> {
+    let mut writer = Blake3Writer::default();
+    serde_json::to_writer(&mut writer, value).ok()?;
+    Some((
+        writer.hasher.finalize().to_hex().to_string(),
+        writer.byte_len,
     ))
 }
 
-fn request_cache_component_fingerprint(
-    name: &str,
-    serialized: Vec<u8>,
-    item_fingerprints: Vec<String>,
-) -> RequestCacheComponentFingerprint {
-    RequestCacheComponentFingerprint {
-        name: name.to_string(),
-        fingerprint: blake3::hash(&serialized).to_hex().to_string(),
-        byte_len: serialized.len(),
-        item_fingerprints,
+#[derive(Default)]
+struct Blake3Writer {
+    hasher: blake3::Hasher,
+    byte_len: usize,
+}
+
+impl Write for Blake3Writer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.hasher.update(bytes);
+        self.byte_len += bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
