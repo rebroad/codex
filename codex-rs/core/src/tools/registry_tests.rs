@@ -309,6 +309,25 @@ fn registry_preserves_external_winners_and_trusted_synthetic_order() {
 }
 
 #[test]
+fn registry_bulk_prepend_preserves_trusted_tool_order() {
+    let handler = |tool_name| Arc::new(TestHandler { tool_name }) as Arc<dyn CoreToolRuntime>;
+    let [first_name, second_name, wait_name, execute_name] =
+        ["first", "second", "wait", "execute"].map(codex_tools::ToolName::plain);
+    let mut registry =
+        ToolRegistry::from_tools([handler(first_name.clone()), handler(second_name.clone())]);
+
+    registry.prepend_trusted_many([handler(wait_name.clone()), handler(execute_name.clone())]);
+
+    assert_eq!(
+        registry
+            .entries()
+            .map(|tool| tool.runtime.tool_name())
+            .collect::<Vec<_>>(),
+        vec![execute_name, wait_name, first_name, second_name],
+    );
+}
+
+#[test]
 fn reserved_command_tools_reject_external_runtimes_without_a_builtin() {
     let handler = |tool_name| Arc::new(TestHandler { tool_name }) as Arc<dyn CoreToolRuntime>;
     let mut registry = ToolRegistry::default();

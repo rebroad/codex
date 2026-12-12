@@ -54,6 +54,7 @@ use crate::tools::handlers::view_image_spec::ViewImageToolOptions;
 use crate::tools::hosted_spec::WebSearchToolOptions;
 use crate::tools::hosted_spec::create_web_search_tool;
 use crate::tools::multi_agent_tool::multi_agent_v2_handler;
+use crate::tools::registry::CoreToolRuntime;
 use crate::tools::registry::RegisteredTool;
 use crate::tools::registry::ToolExposure;
 use crate::tools::registry::ToolRegistry;
@@ -1090,11 +1091,12 @@ fn register_code_mode_executors(
         code_mode_nested_tool_specs,
     );
 
-    registry.prepend_trusted(Arc::new(CodeModeWaitHandler::new(
+    let wait_handler: Arc<dyn CoreToolRuntime> = Arc::new(CodeModeWaitHandler::new(
         model_messages.code_mode_wait_description_override(),
         model_messages.code_mode_wait_parameters_override(),
-    )));
-    registry.prepend_trusted(Arc::new(execute_handler));
+    ));
+    let execute_handler: Arc<dyn CoreToolRuntime> = Arc::new(execute_handler);
+    registry.prepend_trusted_many([wait_handler, execute_handler]);
 
     code_mode_tool_names
 }

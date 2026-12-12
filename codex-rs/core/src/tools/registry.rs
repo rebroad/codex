@@ -459,6 +459,43 @@ impl ToolRegistry {
         self.tools.shift_insert(0, tool_name, tool);
     }
 
+    /// Prepends trusted runtimes together, avoiding repeated shifts of existing tools.
+    pub(crate) fn prepend_trusted_many(
+        &mut self,
+        runtimes: impl IntoIterator<Item = Arc<dyn CoreToolRuntime>>,
+    ) {
+        let mut prefix: Vec<(ToolName, RegisteredTool)> = Vec::new();
+        for runtime in runtimes {
+            let tool_name = runtime.tool_name().with_default_namespace();
+            if !self.tool_policy.allows(&tool_name) {
+                continue;
+            }
+            if self.tools.contains_key(&tool_name)
+                || prefix
+                    .iter()
+                    .any(|(registered_name, _)| registered_name == &tool_name)
+            {
+                error_or_panic(format!("tool {tool_name} already registered"));
+                continue;
+            }
+
+            let exposure = runtime.exposure();
+            let tool = self.prepare_tool(runtime, exposure);
+            prefix.push((tool_name, tool));
+        }
+
+        if prefix.is_empty() {
+            return;
+        }
+
+        let mut tools = IndexMap::with_capacity(self.tools.len() + prefix.len());
+        for (tool_name, tool) in prefix.into_iter().rev() {
+            tools.insert(tool_name, tool);
+        }
+        tools.extend(std::mem::take(&mut self.tools));
+        self.tools = tools;
+    }
+
     pub(crate) fn register_external(&mut self, runtime: Arc<dyn CoreToolRuntime>) -> bool {
         let exposure = runtime.exposure();
         self.register_external_with_exposure(runtime, exposure)
