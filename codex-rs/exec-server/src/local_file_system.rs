@@ -261,10 +261,22 @@ impl LocalFileSystem {
         &'a dyn ExecutorFileSystem,
         Option<&'a FileSystemSandboxContext>,
     )> {
+        let sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox);
+        self.file_system_for_reads_with_decision(sandbox, sandboxed)
+    }
+
+    fn file_system_for_reads_with_decision<'a>(
+        &'a self,
+        sandbox: Option<&'a FileSystemSandboxContext>,
+        sandboxed: bool,
+    ) -> io::Result<(
+        &'a dyn ExecutorFileSystem,
+        Option<&'a FileSystemSandboxContext>,
+    )> {
         if let Some(sandbox) = sandbox {
             self.validate_sandbox_paths(sandbox)?;
         }
-        if sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox) {
+        if sandboxed {
             Ok((self.sandboxed()?, sandbox))
         } else {
             Ok((&self.unsandboxed, None))
@@ -326,7 +338,7 @@ impl LocalFileSystem {
     #[tracing::instrument(
         name = "fs.read_file",
         skip_all,
-        fields(sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox))
+        fields(sandboxed = tracing::field::Empty)
     )]
     async fn read_file(
         &self,
@@ -334,8 +346,11 @@ impl LocalFileSystem {
         options: ReadFileOptions,
         sandbox: Option<&FileSystemSandboxContext>,
     ) -> FileSystemResult<Vec<u8>> {
+        let sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox);
+        tracing::Span::current().record("sandboxed", sandboxed);
         let path = filesystem_host_uri(path)?;
-        let (file_system, sandbox) = self.file_system_for_reads(sandbox)?;
+        let (file_system, sandbox) =
+            self.file_system_for_reads_with_decision(sandbox, sandboxed)?;
         file_system.read_file(&path, options, sandbox).await
     }
 
@@ -378,7 +393,7 @@ impl LocalFileSystem {
         name = "fs.get_metadata",
         level = "debug",
         skip_all,
-        fields(sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox))
+        fields(sandboxed = tracing::field::Empty)
     )]
     async fn get_metadata(
         &self,
@@ -386,8 +401,11 @@ impl LocalFileSystem {
         options: GetMetadataOptions,
         sandbox: Option<&FileSystemSandboxContext>,
     ) -> FileSystemResult<FileMetadata> {
+        let sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox);
+        tracing::Span::current().record("sandboxed", sandboxed);
         let path = filesystem_host_uri(path)?;
-        let (file_system, sandbox) = self.file_system_for_reads(sandbox)?;
+        let (file_system, sandbox) =
+            self.file_system_for_reads_with_decision(sandbox, sandboxed)?;
         file_system.get_metadata(&path, options, sandbox).await
     }
 
