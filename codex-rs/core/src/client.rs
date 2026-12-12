@@ -155,7 +155,7 @@ fn request_cache_array_component<T: serde::Serialize>(
         .iter()
         .map(|item| {
             let item = serde_json::to_value(item).ok()?;
-            Some(request_cache_value_fingerprint(&item))
+            request_cache_value_fingerprint(&item)
         })
         .collect::<Option<Vec<_>>>()?;
     let (fingerprint, byte_len) = request_cache_fingerprint(values)?;
@@ -173,7 +173,7 @@ fn request_cache_value_fingerprint(value: &serde_json::Value) -> Option<String> 
     Some(writer.hasher.finalize().to_hex().to_string())
 }
 
-fn request_cache_fingerprint<T: serde::Serialize>(value: &T) -> Option<(String, usize)> {
+fn request_cache_fingerprint<T: serde::Serialize + ?Sized>(value: &T) -> Option<(String, usize)> {
     let mut writer = Blake3Writer::default();
     serde_json::to_writer(&mut writer, value).ok()?;
     Some((
