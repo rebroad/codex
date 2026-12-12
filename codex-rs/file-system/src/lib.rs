@@ -436,10 +436,22 @@ impl FileSystemSandboxContext {
 
     /// Whether filesystem writes need a platform sandbox on the selected executor.
     pub fn should_write_into_sandbox(&self) -> bool {
-        !self
-            .permissions
-            .file_system_sandbox_policy()
-            .has_full_disk_write_access_for_convention(self.cwd.infer_path_convention())
+        let full_disk_access = match &self.permissions {
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Restricted { entries, .. },
+                ..
+            } => FileSystemSandboxPolicy::has_full_disk_write_access_for_restricted_entries(
+                entries,
+                self.cwd.infer_path_convention(),
+            ),
+            PermissionProfile::Managed {
+                file_system: ManagedFileSystemPermissions::Unrestricted,
+                ..
+            }
+            | PermissionProfile::Disabled
+            | PermissionProfile::External { .. } => true,
+        };
+        !full_disk_access
     }
 
     /// Whether this context selects either supported Windows sandbox implementation.

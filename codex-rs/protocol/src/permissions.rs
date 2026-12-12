@@ -690,17 +690,6 @@ impl FileSystemSandboxPolicy {
         })
     }
 
-    fn has_root_access(&self, predicate: impl Fn(FileSystemAccessMode) -> bool) -> bool {
-        matches!(self.kind, FileSystemSandboxKind::Restricted)
-            && self.entries.iter().any(|entry| {
-                matches!(
-                    &entry.path,
-                    FileSystemPath::Special { value }
-                        if matches!(value, FileSystemSpecialPath::Root) && predicate(entry.access)
-                )
-            })
-    }
-
     pub fn has_denied_read_restrictions(&self) -> bool {
         // TODO(anp) Migrate callers to select the executor's path convention explicitly.
         self.has_denied_read_restrictions_for_convention(Some(PathConvention::native()))
@@ -781,6 +770,24 @@ impl FileSystemSandboxPolicy {
         }
     }
 
+    /// Returns true when borrowed restricted entries grant full-disk writes.
+    /// This avoids cloning the entries when callers only need the full-access decision.
+    pub fn has_full_disk_write_access_for_restricted_entries(
+        entries: &[FileSystemSandboxEntry],
+        convention: Option<PathConvention>,
+    ) -> bool {
+        convention.is_some_and(|convention| {
+            entries.iter().any(|entry| {
+                matches!(
+                    &entry.path,
+                    FileSystemPath::Special {
+                        value: FileSystemSpecialPath::Root
+                    } if entry.access.can_write()
+                )
+            }) && !Self::has_write_narrowing_entries_for_restricted_entries(entries, convention)
+        })
+    }
+
     /// Returns true when a restricted policy contains any entry that really
     /// reduces a broader `:root = write` grant.
     ///
@@ -788,42 +795,42 @@ impl FileSystemSandboxPolicy {
     /// entry for the same target wins under the normal precedence rules, so a
     /// shadowed `read` entry must not downgrade the policy out of full-disk
     /// write mode.
-    fn has_write_narrowing_entries(&self, convention: PathConvention) -> bool {
-        matches!(self.kind, FileSystemSandboxKind::Restricted)
-            && self.entries.iter().any(|entry| {
-                if entry.access.can_write() {
-                    return false;
-                }
+    fn has_write_narrowing_entries_for_restricted_entries(
+        entries: &[FileSystemSandboxEntry],
+        convention: PathConvention,
+    ) -> bool {
+        entries.iter().any(|entry| {
+            if entry.access.can_write() {
+                return false;
+            }
 
-                match &entry.path {
-                    FileSystemPath::Path { .. } => {
-                        !self.has_same_target_write_override(entry, convention)
-                    }
-                    FileSystemPath::GlobPattern { .. } => true,
-                    FileSystemPath::Special { value } => match value {
-                        FileSystemSpecialPath::Root => entry.access == FileSystemAccessMode::Deny,
-                        FileSystemSpecialPath::SlashTmp
-                            if convention == PathConvention::Windows =>
-                        {
-                            false
-                        }
-                        FileSystemSpecialPath::Minimal | FileSystemSpecialPath::Unknown { .. } => {
-                            false
-                        }
-                        _ => !self.has_same_target_write_override(entry, convention),
-                    },
+            match &entry.path {
+                FileSystemPath::Path { .. } => {
+                    !Self::has_same_target_write_override_in_entries(entries, entry, convention)
                 }
-            })
+                FileSystemPath::GlobPattern { .. } => true,
+                FileSystemPath::Special { value } => match value {
+                    FileSystemSpecialPath::Root => entry.access == FileSystemAccessMode::Deny,
+                    FileSystemSpecialPath::SlashTmp if convention == PathConvention::Windows => {
+                        false
+                    }
+                    FileSystemSpecialPath::Minimal | FileSystemSpecialPath::Unknown { .. } => false,
+                    _ => {
+                        !Self::has_same_target_write_override_in_entries(entries, entry, convention)
+                    }
+                },
+            }
+        })
     }
 
     /// Returns true when a higher-priority `write` entry targets the same
     /// location as `entry`, so `entry` cannot narrow effective write access.
-    fn has_same_target_write_override(
-        &self,
+    fn has_same_target_write_override_in_entries(
+        entries: &[FileSystemSandboxEntry],
         entry: &FileSystemSandboxEntry,
         convention: PathConvention,
     ) -> bool {
-        self.entries.iter().any(|candidate| {
+        entries.iter().any(|candidate| {
             candidate.access.can_write()
                 && candidate.access > entry.access
                 && file_system_paths_share_target(&candidate.path, &entry.path, convention)
@@ -990,10 +997,9 @@ impl FileSystemSandboxPolicy {
     ) -> bool {
         match self.kind {
             FileSystemSandboxKind::Unrestricted | FileSystemSandboxKind::ExternalSandbox => true,
-            FileSystemSandboxKind::Restricted => convention.is_some_and(|convention| {
-                self.has_root_access(FileSystemAccessMode::can_write)
-                    && !self.has_write_narrowing_entries(convention)
-            }),
+            FileSystemSandboxKind::Restricted => {
+                Self::has_full_disk_write_access_for_restricted_entries(&self.entries, convention)
+            }
         }
     }
 
@@ -2348,7 +2354,7 @@ fn local_temporary_directories() -> Vec<PathUri> {
 ///
 /// This is intentionally narrower than full path resolution: it only answers
 /// the "can one entry shadow another at the same specificity?" question used
-/// by `has_write_narrowing_entries`.
+/// by `has_write_narrowing_entries_for_restricted_entries`.
 fn file_system_paths_share_target(
     left: &FileSystemPath,
     right: &FileSystemPath,
