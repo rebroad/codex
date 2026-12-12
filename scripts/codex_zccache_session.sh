@@ -13,6 +13,7 @@ codex_zccache_session_start() {
     --owner-pid "$$"
     --cache-dir "${ZCCACHE_CACHE_DIR:?ZCCACHE_CACHE_DIR must be set}"
     --cwd "${PWD}"
+    --private-env "KERNAL_API_CRASH_SPOOL_DIR=${KERNAL_API_CRASH_SPOOL_DIR:?KERNAL_API_CRASH_SPOOL_DIR must be set}"
     --stats
   )
   if [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then

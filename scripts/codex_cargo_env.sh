@@ -450,6 +450,14 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
     fi
   fi
   export ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR:-${default_zccache_dir}}"
+  default_zccache_crash_spool="${HOME}/.cache/zccache-crash-spool"
+  if [[ "$(uname -s)" == Linux ]]; then
+    default_zccache_crash_spool="/var/tmp/codex-zccache-crash-spool-${UID:-$(id -u)}"
+    if [[ -n "${PREFIX:-}" ]]; then
+      default_zccache_crash_spool="${PREFIX}/tmp/zccache-crash-spool"
+    fi
+  fi
+  export KERNAL_API_CRASH_SPOOL_DIR="${KERNAL_API_CRASH_SPOOL_DIR:-${default_zccache_crash_spool}}"
   if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
     if [[ -n "${ZCCACHE_CACHE_SIZE_BYTES:-}" ]]; then
       echo "Set only one of ZCCACHE_CACHE_SIZE_BYTES or ZCCACHE_CACHE_SIZE_PERCENT" >&2
@@ -489,6 +497,7 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
     fi
   fi
   if ! env ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR}" \
+    KERNAL_API_CRASH_SPOOL_DIR="${KERNAL_API_CRASH_SPOOL_DIR}" \
     "${ZCCACHE_BIN}" --version >/dev/null 2>&1; then
     echo "Unable to run zccache; refusing to run without the configured cache" >&2
     exit 1
@@ -630,8 +639,8 @@ else
 fi
 if [[ "${HOST_TARGET}" == aarch64-linux-android ]]; then
   if [[ -n "${ZCCACHE_BIN}" ]]; then
-    printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q CODEX_RUSTC_OOM_SCORE_ADJ=800 ZCCACHE_CACHE_DIR=%q\n' \
-      "${BUILD_REPO}/scripts/codex_rustc_oom_wrapper.sh" "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}"
+    printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q CODEX_RUSTC_OOM_SCORE_ADJ=800 ZCCACHE_CACHE_DIR=%q KERNAL_API_CRASH_SPOOL_DIR=%q\n' \
+      "${BUILD_REPO}/scripts/codex_rustc_oom_wrapper.sh" "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}" "${KERNAL_API_CRASH_SPOOL_DIR}"
     if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
       printf 'export ZCCACHE_CACHE_SIZE_PERCENT=%q; unset ZCCACHE_CACHE_SIZE_BYTES\n' "${ZCCACHE_CACHE_SIZE_PERCENT}"
     else
@@ -653,8 +662,8 @@ if [[ "${HOST_TARGET}" == aarch64-linux-android ]]; then
     "${CODEX_ANDROID_RUSTC_PSI_FULL_GUARD_MS}" \
     "${CODEX_ANDROID_RUSTC_MEMAVAILABLE_CRITICAL_PERCENT}"
 elif [[ -n "${ZCCACHE_BIN}" ]]; then
-  printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q ZCCACHE_CACHE_DIR=%q\n' \
-    "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}"
+  printf 'export RUSTC_WRAPPER=%q CODEX_RUSTC_CACHE_BIN=%q ZCCACHE_CACHE_DIR=%q KERNAL_API_CRASH_SPOOL_DIR=%q\n' \
+    "${ZCCACHE_WRAPPER}" "${ZCCACHE_BIN}" "${ZCCACHE_CACHE_DIR}" "${KERNAL_API_CRASH_SPOOL_DIR}"
   if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
     printf 'export ZCCACHE_CACHE_SIZE_PERCENT=%q; unset ZCCACHE_CACHE_SIZE_BYTES\n' "${ZCCACHE_CACHE_SIZE_PERCENT}"
   else

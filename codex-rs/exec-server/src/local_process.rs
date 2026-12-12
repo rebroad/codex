@@ -152,6 +152,42 @@ impl AcceptedStdinWriteIds {
 
 struct ProcessStart;
 
+/// Removes a process-start reservation if the request future is cancelled.
+///
+/// Exec-server connections abort in-flight RPC tasks when they disconnect. A cancelled
+/// spawn must not leave a `Starting` entry behind, because executor retirement waits for
+/// the process map to become empty.
+struct StartingProcessGuard {
+    inner: Arc<Inner>,
+    process_id: ProcessId,
+    start: Arc<ProcessStart>,
+}
+
+impl Drop for StartingProcessGuard {
+    fn drop(&mut self) {
+        let inner = Arc::clone(&self.inner);
+        let process_id = self.process_id.clone();
+        let start = Arc::clone(&self.start);
+        let remove_starting = move |processes: &mut HashMap<ProcessId, ProcessEntry>| {
+            if matches!(
+                processes.get(&process_id),
+                Some(ProcessEntry::Starting(current)) if Arc::ptr_eq(current, &start)
+            ) {
+                processes.remove(&process_id);
+            }
+        };
+
+        if let Ok(mut processes) = self.inner.processes.try_lock() {
+            remove_starting(&mut processes);
+        } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                let mut processes = inner.processes.lock().await;
+                remove_starting(&mut processes);
+            });
+        }
+    }
+}
+
 enum ProcessEntry {
     Starting(Arc<ProcessStart>),
     Running(Box<RunningProcess>),
@@ -412,6 +448,11 @@ impl LocalProcess {
                 ProcessEntry::Starting(Arc::clone(&start)),
             );
         }
+        let _starting_process_guard = StartingProcessGuard {
+            inner: Arc::clone(&self.inner),
+            process_id: process_id.clone(),
+            start: Arc::clone(&start),
+        };
 
         #[cfg(unix)]
         let inherited_fds = snapshot_file
@@ -2073,6 +2114,46 @@ mod tests {
         .await
         .expect("closed process should be evicted");
         assert!(!backend.has_processes().await);
+        backend.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_process_start_does_not_block_executor_retirement() {
+        let backend = LocalProcess::default();
+        let inner = Arc::clone(&backend.inner);
+        let process_id = ProcessId::from("proc-cancelled-start");
+        let (inserted_tx, inserted_rx) = oneshot::channel();
+        let start_task = tokio::spawn(async move {
+            let start = Arc::new(ProcessStart);
+            inner.processes.lock().await.insert(
+                process_id.clone(),
+                ProcessEntry::Starting(Arc::clone(&start)),
+            );
+            let _guard = StartingProcessGuard {
+                inner,
+                process_id,
+                start,
+            };
+            inserted_tx
+                .send(())
+                .expect("notify that process start is registered");
+            std::future::pending::<()>().await;
+        });
+
+        inserted_rx
+            .await
+            .expect("process start should be registered");
+        assert!(backend.has_processes().await);
+        start_task.abort();
+        let _ = start_task.await;
+
+        timeout(Duration::from_secs(1), async {
+            while backend.has_processes().await {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("cancelled process start should be removed");
         backend.shutdown().await;
     }
 
