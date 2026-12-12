@@ -176,7 +176,7 @@ fn append_mcp_tools_with_binding(
         };
 
         let fits_agent_budget = if agent_plugin {
-            handler.model_spec_bytes().is_ok_and(|bytes| {
+            handler.model_spec_bytes().is_some_and(|bytes| {
                 if bytes > MAX_AGENT_PLUGIN_MCP_SPEC_BYTES {
                     return false;
                 }

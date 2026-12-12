@@ -52,6 +52,7 @@ pub struct McpHandler {
     tool_info: ToolInfo,
     agent_plugin: bool,
     spec: Arc<ToolSpec>,
+    model_spec_bytes: Option<usize>,
     code_mode_tool_definitions:
         OnceLock<(Option<usize>, bool, Vec<codex_code_mode::ToolDefinition>)>,
 }
@@ -90,10 +91,16 @@ impl McpHandler {
             agent_plugin,
             schema_max_bytes,
         )?);
+        let model_spec_bytes = if agent_plugin {
+            serde_json::to_vec(&spec).ok().map(|bytes| bytes.len())
+        } else {
+            None
+        };
         Ok(Self {
             tool_info,
             agent_plugin,
             spec,
+            model_spec_bytes,
             code_mode_tool_definitions: OnceLock::new(),
         })
     }
@@ -102,8 +109,8 @@ impl McpHandler {
         &self.tool_info
     }
 
-    pub(crate) fn model_spec_bytes(&self) -> Result<usize, serde_json::Error> {
-        serde_json::to_vec(&self.spec).map(|spec| spec.len())
+    pub(crate) fn model_spec_bytes(&self) -> Option<usize> {
+        self.model_spec_bytes
     }
 
     fn hook_tool_name(&self) -> HookToolName {
