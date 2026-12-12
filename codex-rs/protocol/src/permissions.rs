@@ -1529,7 +1529,7 @@ impl FileSystemSandboxPolicy {
         cwd: &Path,
         additional_readable_roots: &[AbsolutePathBuf],
     ) -> Self {
-        if self.has_full_disk_read_access() {
+        if self.has_full_disk_read_access() || additional_readable_roots.is_empty() {
             return self;
         }
 
@@ -1566,6 +1566,10 @@ impl FileSystemSandboxPolicy {
         cwd: &Path,
         additional_writable_roots: &[AbsolutePathBuf],
     ) -> Self {
+        if additional_writable_roots.is_empty() {
+            return self;
+        }
+
         let additional_entries = LocalPolicyContext::new(cwd)
             .and_then(|local_context| {
                 self.prepare_local_matching(&local_context.as_context())
@@ -1979,6 +1983,23 @@ impl FileSystemSandboxPolicy {
 
     /// Returns explicit unreadable roots resolved against the provided cwd.
     pub fn get_unreadable_roots_with_cwd(&self, cwd: &Path) -> Vec<AbsolutePathBuf> {
+        self.get_unreadable_roots_with_cwd_impl(cwd, /*preserve_symlinks*/ false)
+    }
+
+    /// Includes literal denies alongside their resolved targets so Linux can reject a denial
+    /// through a writable symlink instead of only masking the symlink's current target.
+    pub fn get_unreadable_roots_with_cwd_preserving_symlinks(
+        &self,
+        cwd: &Path,
+    ) -> Vec<AbsolutePathBuf> {
+        self.get_unreadable_roots_with_cwd_impl(cwd, /*preserve_symlinks*/ true)
+    }
+
+    fn get_unreadable_roots_with_cwd_impl(
+        &self,
+        cwd: &Path,
+        preserve_symlinks: bool,
+    ) -> Vec<AbsolutePathBuf> {
         if !matches!(self.kind, FileSystemSandboxKind::Restricted) {
             return Vec::new();
         }
@@ -1990,43 +2011,39 @@ impl FileSystemSandboxPolicy {
         let matching = local_context
             .as_ref()
             .and_then(|context| self.prepare_local_matching(&context.as_context()).ok());
+        let resolved_entries = self.resolved_entries_with_cwd(cwd);
+        let mut unreadable_roots = Vec::new();
+        let mut literal_denied_roots = Vec::new();
+        for entry in &resolved_entries {
+            if entry.access != FileSystemAccessMode::Deny {
+                continue;
+            }
+            let unreadable = !matching.as_ref().is_some_and(|matching| {
+                matching
+                    .resolve_access(&PathUri::from_abs_path(&entry.path))
+                    .can_read()
+            });
+            if !unreadable {
+                continue;
+            }
+            if root.as_ref() != Some(&entry.path) {
+                unreadable_roots.push(entry.path.clone());
+            }
+            if preserve_symlinks && entry.path.as_path().parent().is_some() {
+                literal_denied_roots.push(entry.path.clone());
+            }
+        }
 
-        dedup_absolute_paths(
-            self.resolved_entries_with_cwd(cwd)
-                .iter()
-                .filter(|entry| entry.access == FileSystemAccessMode::Deny)
-                .filter(|entry| {
-                    !matching.as_ref().is_some_and(|matching| {
-                        matching
-                            .resolve_access(&PathUri::from_abs_path(&entry.path))
-                            .can_read()
-                    })
-                })
-                // Restricted policies already deny reads outside explicit allow roots,
-                // so materializing the filesystem root here would erase narrower
-                // readable carveouts when downstream sandboxes apply deny masks last.
-                .filter(|entry| root.as_ref() != Some(&entry.path))
-                .map(|entry| entry.path.clone())
-                .collect(),
-            /*normalize_effective_paths*/ true,
-        )
-    }
+        // Restricted policies already deny reads outside explicit allow roots,
+        // so materializing the filesystem root here would erase narrower
+        // readable carveouts when downstream sandboxes apply deny masks last.
+        let mut roots =
+            dedup_absolute_paths(unreadable_roots, /*normalize_effective_paths*/ true);
 
-    /// Includes literal denies alongside their resolved targets so Linux can reject a denial
-    /// through a writable symlink instead of only masking the symlink's current target.
-    pub fn get_unreadable_roots_with_cwd_preserving_symlinks(
-        &self,
-        cwd: &Path,
-    ) -> Vec<AbsolutePathBuf> {
-        let mut roots = self.get_unreadable_roots_with_cwd(cwd);
-        if matches!(self.kind, FileSystemSandboxKind::Restricted) {
-            for entry in self.resolved_entries_with_cwd(cwd) {
-                if entry.access == FileSystemAccessMode::Deny
-                    && entry.path.as_path().parent().is_some()
-                    && !self.can_read_local_path_with_cwd(entry.path.as_path(), cwd)
-                    && !roots.contains(&entry.path)
-                {
-                    roots.push(entry.path);
+        if preserve_symlinks {
+            for path in literal_denied_roots {
+                if !roots.contains(&path) {
+                    roots.push(path);
                 }
             }
         }
@@ -3856,6 +3873,10 @@ mod tests {
 
         assert_eq!(
             policy.get_unreadable_roots_with_cwd(cwd.path()),
+            vec![expected_blocked.clone()]
+        );
+        assert_eq!(
+            policy.get_unreadable_roots_with_cwd_preserving_symlinks(cwd.path()),
             vec![expected_blocked.clone()]
         );
 
