@@ -31,6 +31,8 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
     tracing::trace!(target: "opentelemetry_sdk", "dropped-trace");
     tracing::debug!(target: "opentelemetry_sdk", "dropped-debug");
     tracing::info!(target: "opentelemetry_sdk", "retained-info");
+    tracing::trace!(target: "notify::inotify", "dropped-inotify-event");
+    tracing::debug!(target: "notify::inotify", "retained-inotify-diagnostic");
     tracing::warn!(target: "sqlx::query", "dropped-slow-query-warning");
     tracing::warn!(target: "sqlx::pool::acquire", "dropped-slow-acquire-warning");
     tracing::warn!(target: "sqlx::other", "dropped-sqlx-warning");
@@ -119,6 +121,11 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
             .collect::<Vec<_>>(),
         vec![
             ("INFO", "opentelemetry_sdk", Some("retained-info")),
+            (
+                "DEBUG",
+                "notify::inotify",
+                Some("retained-inotify-diagnostic")
+            ),
             (
                 "INFO",
                 "sqlx_application",
