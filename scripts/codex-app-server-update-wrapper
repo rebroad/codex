@@ -15,13 +15,14 @@ if [[ ! -x "${CODEX_BIN}" ]]; then
   echo "ChatGPT app-server launcher: Codex CLI not executable: ${CODEX_BIN}" >&2
   exit 1
 fi
+CODEX_BIN="$(realpath -e -- "${CODEX_BIN}")"
 if [[ ! -x "${CHATGPT_BIN}" ]]; then
   echo "ChatGPT app-server launcher: ChatGPT app not executable: ${CHATGPT_BIN}" >&2
   exit 1
 fi
 
 export CODEX_APP_SERVER_USE_LOCAL_DAEMON=1
-unset CODEX_CLI_PATH
+export CODEX_CLI_PATH="${CODEX_BIN}"
 if pgrep -x ChatGPT >/dev/null; then
   exec "${CHATGPT_BIN}" "$@"
 fi
