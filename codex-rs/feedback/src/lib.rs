@@ -258,6 +258,8 @@ impl CodexFeedback {
                     .with_target("notify", LevelFilter::DEBUG)
                     // Metadata spans are too frequent for feedback logs but remain available at TRACE.
                     .with_target("codex_exec_server::local_file_system", LevelFilter::DEBUG)
+                    // Full app-server notifications can include streamed content.
+                    .with_target("codex_app_server::outgoing_message", LevelFilter::DEBUG)
                     // Opted-in content belongs to the configured OTLP destination, not feedback.
                     .with_target("codex_otel.log_only", LevelFilter::OFF)
                     .with_target("codex_http_client::transport", LevelFilter::DEBUG)
@@ -1087,6 +1089,14 @@ mod tests {
         log::debug!(target: "notify::inotify", "inotify-debug");
         tracing::trace!(target: "codex_exec_server::local_file_system", "metadata-span");
         tracing::debug!(target: "codex_exec_server::local_file_system", "metadata-debug");
+        tracing::trace!(
+            target: "codex_app_server::outgoing_message",
+            "full-notification-payload"
+        );
+        tracing::debug!(
+            target: "codex_app_server::outgoing_message",
+            "notification-debug"
+        );
         log::trace!(
             target: "tungstenite::handshake::client",
             "websocket-handshake-payload"
@@ -1106,6 +1116,7 @@ mod tests {
             "nested-sse-trace",
             "inotify-event",
             "metadata-span",
+            "full-notification-payload",
             "websocket-handshake-payload",
             "websocket-frame-payload",
             "websocket-io-trace",
@@ -1119,6 +1130,7 @@ mod tests {
             "unrelated-log-trace",
             "inotify-debug",
             "metadata-debug",
+            "notification-debug",
             "websocket-debug",
             "websocket-io-debug",
         ] {

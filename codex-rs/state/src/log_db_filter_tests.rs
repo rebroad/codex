@@ -41,6 +41,14 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
         target: "codex_exec_server::local_file_system",
         "retained-filesystem-diagnostic"
     );
+    tracing::trace!(
+        target: "codex_app_server::outgoing_message",
+        "dropped-full-notification-payload"
+    );
+    tracing::debug!(
+        target: "codex_app_server::outgoing_message",
+        "retained-notification-diagnostic"
+    );
     tracing::warn!(target: "sqlx::query", "dropped-slow-query-warning");
     tracing::warn!(target: "sqlx::pool::acquire", "dropped-slow-acquire-warning");
     tracing::warn!(target: "sqlx::other", "dropped-sqlx-warning");
@@ -138,6 +146,11 @@ async fn sqlite_sink_filters_noisy_targets_without_dropping_useful_diagnostics()
                 "DEBUG",
                 "codex_exec_server::local_file_system",
                 Some("retained-filesystem-diagnostic")
+            ),
+            (
+                "DEBUG",
+                "codex_app_server::outgoing_message",
+                Some("retained-notification-diagnostic")
             ),
             (
                 "INFO",

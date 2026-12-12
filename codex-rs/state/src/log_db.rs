@@ -65,6 +65,8 @@ pub fn default_filter() -> Targets {
         .with_target("notify", LevelFilter::DEBUG)
         // Filesystem metadata lookups create a TRACE span for every request.
         .with_target("codex_exec_server::local_file_system", LevelFilter::DEBUG)
+        // Full app-server notifications can include streamed content.
+        .with_target("codex_app_server::outgoing_message", LevelFilter::DEBUG)
         .with_target("h2", LevelFilter::WARN)
         .with_target("hyper_util", LevelFilter::WARN)
         .with_target("log", LevelFilter::OFF)
