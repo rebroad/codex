@@ -376,6 +376,7 @@ impl LocalFileSystem {
 
     #[tracing::instrument(
         name = "fs.get_metadata",
+        level = "debug",
         skip_all,
         fields(sandboxed = sandbox.is_some_and(FileSystemSandboxContext::should_read_from_sandbox))
     )]
