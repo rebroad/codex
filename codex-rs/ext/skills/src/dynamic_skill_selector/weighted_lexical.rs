@@ -100,7 +100,7 @@ fn score_document(
         if name == *query_term {
             score = score.saturating_add(128);
             matched = true;
-        } else if name_terms.contains(query_term) {
+        } else if name_terms.binary_search(query_term).is_ok() {
             score = score.saturating_add(64);
             matched = true;
         } else if contains_related_term(&name_terms, query_term) {
@@ -108,7 +108,7 @@ fn score_document(
             matched = true;
         }
 
-        if short_description_terms.contains(query_term) {
+        if short_description_terms.binary_search(query_term).is_ok() {
             score = score.saturating_add(16);
             matched = true;
         } else if contains_related_term(&short_description_terms, query_term) {
@@ -116,7 +116,7 @@ fn score_document(
             matched = true;
         }
 
-        if description_terms.contains(query_term) {
+        if description_terms.binary_search(query_term).is_ok() {
             score = score.saturating_add(4);
             matched = true;
         } else if contains_related_term(&description_terms, query_term) {
@@ -172,8 +172,14 @@ fn query_terms(query_phrase: &str) -> (Vec<&str>, bool) {
     (terms, false)
 }
 
-fn phrase_terms(phrase: &str) -> HashSet<&str> {
-    phrase.split_whitespace().take(MAX_DOCUMENT_TERMS).collect()
+fn phrase_terms(phrase: &str) -> Vec<&str> {
+    let mut terms = phrase
+        .split_whitespace()
+        .take(MAX_DOCUMENT_TERMS)
+        .collect::<Vec<_>>();
+    terms.sort_unstable();
+    terms.dedup();
+    terms
 }
 
 fn contains_phrase(haystack: &str, needle: &str) -> bool {
@@ -188,7 +194,7 @@ fn contains_phrase(haystack: &str, needle: &str) -> bool {
     })
 }
 
-fn contains_related_term(terms: &HashSet<&str>, query_term: &str) -> bool {
+fn contains_related_term(terms: &[&str], query_term: &str) -> bool {
     if query_term.chars().count() < 4 {
         return false;
     }
