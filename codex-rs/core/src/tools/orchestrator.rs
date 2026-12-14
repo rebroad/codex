@@ -167,11 +167,20 @@ impl ToolOrchestrator {
         };
         let file_system_sandbox_policy = permissions.file_system_sandbox_policy();
         let requirement = tool.exec_approval_requirement(req).unwrap_or_else(|| {
-            default_exec_approval_requirement(approval_policy, &file_system_sandbox_policy)
+            default_exec_approval_requirement(
+                approval_policy,
+                tool.sandbox_permissions(req),
+                &file_system_sandbox_policy,
+            )
         });
         match &requirement {
             ExecApprovalRequirement::Skip { .. } => {
-                if strict_auto_review {
+                let full_access_without_approval = matches!(approval_policy, AskForApproval::Never)
+                    && matches!(
+                        file_system_sandbox_policy.kind,
+                        codex_protocol::permissions::FileSystemSandboxKind::Unrestricted
+                    );
+                if strict_auto_review && !full_access_without_approval {
                     let action = tool
                         .approval_action(req, &tool_ctx.call_id)
                         .map_err(|err| {
@@ -485,6 +494,7 @@ impl ToolOrchestrator {
                             && matches!(
                                 default_exec_approval_requirement(
                                     approval_policy,
+                                    tool.sandbox_permissions(req),
                                     &file_system_sandbox_policy
                                 ),
                                 ExecApprovalRequirement::NeedsApproval { .. }

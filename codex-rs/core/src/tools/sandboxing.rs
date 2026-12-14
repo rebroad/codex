@@ -196,15 +196,34 @@ impl ExecApprovalRequirement {
 /// - UnlessTrusted: always ask
 pub(crate) fn default_exec_approval_requirement(
     policy: AskForApproval,
+    sandbox_permissions: SandboxPermissions,
     file_system_sandbox_policy: &FileSystemSandboxPolicy,
 ) -> ExecApprovalRequirement {
+    let escalation_requested = sandbox_permissions.requests_sandbox_override();
+    let escalation_forbidden = escalation_requested
+        && matches!(
+            file_system_sandbox_policy.kind,
+            FileSystemSandboxKind::Restricted
+        )
+        && !file_system_sandbox_policy
+            .entries
+            .iter()
+            .any(|entry| entry.access.can_write());
+    if escalation_forbidden {
+        return ExecApprovalRequirement::Forbidden {
+            reason: "the active read-only permission profile does not allow sandbox escalation"
+                .to_string(),
+        };
+    }
+
     let needs_approval = match policy {
         AskForApproval::Never => false,
         AskForApproval::OnRequest | AskForApproval::Granular(_) => {
-            matches!(
-                file_system_sandbox_policy.kind,
-                FileSystemSandboxKind::Restricted
-            )
+            escalation_requested
+                && matches!(
+                    file_system_sandbox_policy.kind,
+                    FileSystemSandboxKind::Restricted
+                )
         }
         AskForApproval::UnlessTrusted => true,
     };

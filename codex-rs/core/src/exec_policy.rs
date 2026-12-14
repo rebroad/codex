@@ -793,12 +793,19 @@ fn render_decision_for_unmatched_command_for_platform(
     // If the command is flagged as dangerous or we have no sandbox protection,
     // we should never allow it to run without approval.
     //
-    // We prefer to prompt the user rather than outright forbid the command,
-    // but if the user has explicitly disabled prompts, we must
-    // forbid the command.
+    // Prompt for risky commands unless approval is disabled. In unrestricted
+    // Full Access mode, disabled approval means the user chose to allow them.
     if dangerous_command_match.is_some() || windows_managed_fs_restrictions_without_sandbox_backend
     {
         return match approval_policy {
+            AskForApproval::Never
+                if matches!(
+                    file_system_sandbox_policy.kind,
+                    FileSystemSandboxKind::Unrestricted
+                ) =>
+            {
+                Decision::Allow
+            }
             AskForApproval::Never => Decision::Forbidden,
             AskForApproval::OnRequest
             | AskForApproval::UnlessTrusted

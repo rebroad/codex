@@ -2,6 +2,7 @@ use super::*;
 use crate::sandboxing::SandboxPermissions;
 use crate::tools::hook_names::HookToolName;
 use codex_network_proxy::ManagedNetworkSandboxContext;
+use codex_protocol::models::PermissionProfile;
 use codex_protocol::permissions::FileSystemAccessMode;
 use codex_protocol::permissions::FileSystemPath;
 use codex_protocol::permissions::FileSystemSandboxEntry;
@@ -51,6 +52,7 @@ fn external_sandbox_skips_exec_approval_on_request() {
     assert_eq!(
         default_exec_approval_requirement(
             AskForApproval::OnRequest,
+            SandboxPermissions::UseDefault,
             &FileSystemSandboxPolicy::external_sandbox(),
         ),
         ExecApprovalRequirement::Skip {
@@ -61,14 +63,15 @@ fn external_sandbox_skips_exec_approval_on_request() {
 }
 
 #[test]
-fn restricted_sandbox_requires_exec_approval_on_request() {
+fn restricted_sandbox_does_not_require_approval_for_ordinary_commands() {
     assert_eq!(
         default_exec_approval_requirement(
             AskForApproval::OnRequest,
+            SandboxPermissions::UseDefault,
             &FileSystemSandboxPolicy::default()
         ),
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
+        ExecApprovalRequirement::Skip {
+            bypass_sandbox: false,
             proposed_execpolicy_amendment: None,
         }
     );
@@ -121,8 +124,13 @@ fn default_exec_approval_requirement_rejects_sandbox_prompt_when_granular_disabl
         mcp_elicitations: true,
     });
 
-    let requirement =
-        default_exec_approval_requirement(policy, &FileSystemSandboxPolicy::default());
+    let file_system_sandbox_policy =
+        PermissionProfile::workspace_write().file_system_sandbox_policy();
+    let requirement = default_exec_approval_requirement(
+        policy,
+        SandboxPermissions::RequireEscalated,
+        &file_system_sandbox_policy,
+    );
 
     assert_eq!(
         requirement,
@@ -142,8 +150,13 @@ fn default_exec_approval_requirement_keeps_prompt_when_granular_allows_sandbox_a
         mcp_elicitations: false,
     });
 
-    let requirement =
-        default_exec_approval_requirement(policy, &FileSystemSandboxPolicy::default());
+    let file_system_sandbox_policy =
+        PermissionProfile::workspace_write().file_system_sandbox_policy();
+    let requirement = default_exec_approval_requirement(
+        policy,
+        SandboxPermissions::RequireEscalated,
+        &file_system_sandbox_policy,
+    );
 
     assert_eq!(
         requirement,
