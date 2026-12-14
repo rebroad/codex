@@ -4,6 +4,7 @@ This file is the durable authority for intentional behavioral and operational di
 
 - Keep `remoteControl/pairing/start` and `codex-pairing-code` bounded to 10 seconds. The remote-control transport's 30-second backend deadline is longer than this client budget, so a response that exceeds 10 seconds must be diagnosed as a backend/network delay rather than hidden by increasing the user-facing timeout.
 - Context compaction transcript notices include the known context-used percentages before and after compaction. Preserve the before value captured at compaction start, and omit the percentage transition when either value is unknown. `codex-rs/tui/src/chatwidget/compaction.rs`.
+- Linux bubblewrap must not bind through a symlinked writable root when that symlink can be changed through a broader writable root. Keep direct symlink roots writable when their symlink components are outside every broader writable grant. `codex-rs/linux-sandbox/src/bwrap.rs`.
 
 ## Authority during rebases
 
@@ -40,6 +41,8 @@ The fork ships independently and must not silently become an upstream distributi
 When upstream changes release manifests or updater code, preserve the fork's identity and promotion route while taking upstream's current security behavior.  The downstream installer-update policy is intentionally disabled; the daemon restart handoff remains enabled (`fix(security): disable daemon installer updates`, `3f43afd1ab`).
 
 ## Local build and test workflow
+
+On Linux, put zccache crash-spool files under `${HOME}/.cache/codex/zccache-crash-spool`; `/var/tmp` may resolve through an inaccessible symlink in nested build sandboxes. Termux continues to use `$PREFIX/tmp/zccache-crash-spool`.
 
 The fork's source checkout is edited separately from its mirrored external `.build` tree. Build and test recipes must resolve the intended source and external build checkout, keep ignored build output there, and never build in the source tree. Key owners are the build resolver/harness/orchestrator series (`116867a02b`, `c8615efb76`, `b578b8e143`, `1ccc32b9e2`) and the follow-up build-tree fixes. `scripts/build_codex.sh` is the end-to-end build/install entry point. `just test` refreshes `target/debug/codex` only for selected packages whose tests invoke it; other package-scoped tests avoid the unrelated CLI build. On Android, `just test` uses Cargo's test runner instead of nextest because Tokio's SIGCHLD-backed child waiter can miss exited test processes and leave zombies; it also defaults to one test thread to avoid subprocess contention on constrained devices, matching the exec-server's Bazel test settings. Other platforms continue using nextest. On native Android, the shared Cargo environment applies the same dev-profile and temporary-directory settings to builds and tests, so compatible artifacts share the same target configuration. On Termux, `just fmt` and `just fmt-check` invoke the installed `rustfmt` directly over Rust workspace files in bounded batches, using `codex-rs/rustfmt.toml`; this avoids the Cargo/rustup startup path that is unreliable on the host.
 

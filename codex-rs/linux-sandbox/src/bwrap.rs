@@ -1731,8 +1731,9 @@ fn first_writable_symlink_component_in_path(
         };
 
         if metadata.file_type().is_symlink()
-            && is_within_allowed_write_paths(&current, allowed_write_paths)
-            && !allowed_write_paths.iter().any(|root| root == &current)
+            && allowed_write_paths
+                .iter()
+                .any(|root| current.starts_with(root) && current != *root)
         {
             return Some(current);
         }
@@ -2345,6 +2346,58 @@ mod tests {
             !external_child.exists(),
             "nested writable roots must not create directories through a symlink in a writable root"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_writable_root_inside_writable_root_does_not_bind_its_target() {
+        let temp_dir = test_temp_dir();
+        let writable_root = temp_dir.path().join("writable");
+        let symlink_target = temp_dir.path().join("external-target");
+        let symlinked_root = writable_root.join("tmp");
+        std::fs::create_dir_all(&writable_root).expect("create writable root");
+        std::fs::create_dir_all(&symlink_target).expect("create symlink target");
+        std::os::unix::fs::symlink(&symlink_target, &symlinked_root)
+            .expect("create symlinked writable root");
+
+        let writable_root =
+            AbsolutePathBuf::from_absolute_path(&writable_root).expect("absolute writable root");
+        let symlinked_root =
+            AbsolutePathBuf::from_absolute_path(&symlinked_root).expect("absolute symlinked root");
+        let physical_writable_root = writable_root
+            .as_path()
+            .canonicalize()
+            .expect("canonical writable root");
+        let physical_symlink_target = symlink_target
+            .canonicalize()
+            .expect("canonical symlink target");
+        let policy = FileSystemSandboxPolicy::restricted(vec![
+            FileSystemSandboxEntry::new(writable_root.into(), FileSystemAccessMode::Write),
+            FileSystemSandboxEntry::new(symlinked_root.into(), FileSystemAccessMode::Write),
+        ]);
+
+        let args = create_filesystem_args(&policy, temp_dir.path(), BwrapOptions::default())
+            .expect("filesystem args")
+            .args;
+        let physical_writable_root = path_to_string(&physical_writable_root);
+        let physical_symlink_target = path_to_string(&physical_symlink_target);
+
+        assert!(args.windows(3).any(|window| {
+            window
+                == [
+                    "--bind",
+                    physical_writable_root.as_str(),
+                    physical_writable_root.as_str(),
+                ]
+        }));
+        assert!(!args.windows(3).any(|window| {
+            window
+                == [
+                    "--bind",
+                    physical_symlink_target.as_str(),
+                    physical_symlink_target.as_str(),
+                ]
+        }));
     }
 
     #[cfg(unix)]
