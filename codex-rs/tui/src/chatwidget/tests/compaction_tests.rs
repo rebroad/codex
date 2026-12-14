@@ -30,6 +30,9 @@ fn compaction_completed(id: &str) -> ServerNotification {
 async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
     let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.thread_id = Some(ThreadId::new());
+    chat.set_token_info(Some(make_token_info(
+        /*total_tokens*/ 95, /*context_window*/ 100,
+    )));
     handle_turn_started(&mut chat, "turn-1");
     chat.bottom_pane
         .reset_status_timer(Duration::from_secs(/*secs*/ 600));
@@ -78,6 +81,9 @@ async fn compaction_status_survives_follow_up_and_preserves_turn_time() {
     );
     drain_insert_history(&mut rx);
 
+    chat.set_token_info(Some(make_token_info(
+        /*total_tokens*/ 3, /*context_window*/ 100,
+    )));
     chat.handle_server_notification(compaction_completed("compact-1"), /*replay_kind*/ None);
     let history = drain_insert_history(&mut rx);
     let lines: Vec<_> = history.into_iter().flatten().collect();
