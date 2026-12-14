@@ -12210,7 +12210,6 @@ async fn provider_transition_inherits_context_without_requesting_old_provider_co
             },
         )
         .await;
-    let requests = responses::mount_response_sequence(&server, Vec::new()).await;
     let mut client_session = session.services.model_client.new_session();
 
     super::turn::maybe_run_previous_model_inline_compact(
@@ -12223,7 +12222,11 @@ async fn provider_transition_inherits_context_without_requesting_old_provider_co
     .expect("provider transition leaves inherited context for the new provider");
 
     assert!(
-        requests.requests().is_empty(),
+        server
+            .received_requests()
+            .await
+            .expect("recorded provider requests")
+            .is_empty(),
         "provider switches must not send a request to the old provider"
     );
     assert!(
