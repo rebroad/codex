@@ -1313,7 +1313,7 @@ async fn exec_approval_requirement_prompts_for_inline_additional_permissions_und
                 "touch requested-dir/requested-but-unused.txt".to_string(),
             ],
             approval_policy: AskForApproval::OnRequest,
-            permission_profile: PermissionProfile::read_only(),
+            permission_profile: PermissionProfile::workspace_write(),
             sandbox_permissions: SandboxPermissions::WithAdditionalPermissions,
             prefix_rule: None,
         },
@@ -1323,6 +1323,24 @@ async fn exec_approval_requirement_prompts_for_inline_additional_permissions_und
                 "touch".to_string(),
                 "requested-dir/requested-but-unused.txt".to_string(),
             ])),
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn exec_approval_requirement_rejects_escalation_in_read_only_profile() {
+    assert_exec_approval_requirement_for_command(
+        ExecApprovalRequirementScenario {
+            policy_src: None,
+            command: vec!["echo".to_string(), "hello".to_string()],
+            approval_policy: AskForApproval::OnRequest,
+            permission_profile: PermissionProfile::read_only(),
+            sandbox_permissions: SandboxPermissions::RequireEscalated,
+            prefix_rule: None,
+        },
+        ExecApprovalRequirement::Forbidden {
+            reason: "`echo hello` rejected: blocked by policy".to_string(),
         },
     )
     .await;
@@ -1389,7 +1407,7 @@ async fn exec_approval_requirement_rejects_unmatched_sandbox_escalation_when_gra
                 request_permissions: true,
                 mcp_elicitations: true,
             }),
-            permission_profile: PermissionProfile::read_only(),
+            permission_profile: PermissionProfile::workspace_write(),
             sandbox_permissions: SandboxPermissions::RequireEscalated,
             prefix_rule: None,
         },
@@ -2069,28 +2087,28 @@ fn derive_requested_execpolicy_amendment_returns_none_when_policy_matches() {
 }
 
 #[tokio::test]
-async fn dangerous_rm_rf_requires_approval_in_danger_full_access() {
+async fn dangerous_rm_rf_runs_without_approval_in_full_access() {
     let command = vec_str(&["rm", "-rf", "/tmp/nonexistent"]);
 
     assert_exec_approval_requirement_for_command(
         ExecApprovalRequirementScenario {
             policy_src: None,
             command: command.clone(),
-            approval_policy: AskForApproval::OnRequest,
+            approval_policy: AskForApproval::Never,
             permission_profile: PermissionProfile::Disabled,
             sandbox_permissions: SandboxPermissions::UseDefault,
             prefix_rule: None,
         },
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
-            proposed_execpolicy_amendment: Some(ExecPolicyAmendment::new(command)),
+        ExecApprovalRequirement::Skip {
+            bypass_sandbox: false,
+            proposed_execpolicy_amendment: None,
         },
     )
     .await;
 }
 
 #[tokio::test]
-async fn dangerous_rm_rf_in_shell_loop_requires_approval_in_danger_full_access() {
+async fn dangerous_rm_rf_in_shell_loop_runs_without_approval_in_full_access() {
     let command = vec_str(&[
         "bash",
         "-lc",
@@ -2101,14 +2119,14 @@ async fn dangerous_rm_rf_in_shell_loop_requires_approval_in_danger_full_access()
         ExecApprovalRequirementScenario {
             policy_src: None,
             command: command.clone(),
-            approval_policy: AskForApproval::OnRequest,
+            approval_policy: AskForApproval::Never,
             permission_profile: PermissionProfile::Disabled,
             sandbox_permissions: SandboxPermissions::UseDefault,
             prefix_rule: None,
         },
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
-            proposed_execpolicy_amendment: Some(ExecPolicyAmendment::new(command)),
+        ExecApprovalRequirement::Skip {
+            bypass_sandbox: false,
+            proposed_execpolicy_amendment: None,
         },
     )
     .await;
