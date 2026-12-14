@@ -326,7 +326,7 @@ async fn wsl_interop_cannot_run_windows_program_with_network_access() {
         return;
     }
 
-    let output = expect_denied(
+    expect_denied(
         run_cmd_result_with_writable_roots(
             &[&powershell, args[0], args[1], args[2], args[3]],
             &[],
@@ -755,27 +755,24 @@ async fn writable_symlink_root_under_writable_parent_does_not_write_its_target()
     symlink(&symlink_target, &symlinked_root).expect("create symlinked writable root");
 
     let target_file = symlink_target.join("written-through-link");
-    let output = run_cmd_result_with_cwd_and_writable_roots(
-        &[
-            "bash",
-            "-lc",
-            &format!(
-                "printf blocked > {}",
-                symlinked_root.join("written-through-link").display()
-            ),
-        ],
-        workspace.path(),
-        &[writable_parent, symlinked_root],
-        LONG_TIMEOUT_MS,
-        /*use_legacy_landlock*/ false,
-        /*network_access*/ false,
-    )
-    .await
-    .expect("sandboxed command should execute");
-
-    assert_ne!(
-        output.exit_code, 0,
-        "write through mutable symlink must fail"
+    let output = expect_denied(
+        run_cmd_result_with_cwd_and_writable_roots(
+            &[
+                "/bin/sh",
+                "-c",
+                &format!(
+                    "printf blocked > {}",
+                    symlinked_root.join("written-through-link").display()
+                ),
+            ],
+            workspace.path(),
+            &[writable_parent, symlinked_root],
+            LONG_TIMEOUT_MS,
+            /*use_legacy_landlock*/ false,
+            /*network_access*/ false,
+        )
+        .await,
+        "write through mutable symlink",
     );
     assert!(
         !target_file.exists(),
