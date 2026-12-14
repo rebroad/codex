@@ -838,7 +838,7 @@ fn render_decision_for_unmatched_command_for_platform(
                     // non-dangerous commands; let the sandbox enforce
                     // restrictions without a user prompt.
                     if sandbox_permissions.requests_sandbox_override() {
-                        if restricted_profile_can_escalate(file_system_sandbox_policy) {
+                        if restricted_profile_can_escalate(&file_system_sandbox_policy) {
                             Decision::Prompt
                         } else {
                             Decision::Forbidden
@@ -857,7 +857,7 @@ fn render_decision_for_unmatched_command_for_platform(
             }
             FileSystemSandboxKind::Restricted => {
                 if sandbox_permissions.requests_sandbox_override() {
-                    if restricted_profile_can_escalate(file_system_sandbox_policy) {
+                    if restricted_profile_can_escalate(&file_system_sandbox_policy) {
                         Decision::Prompt
                     } else {
                         Decision::Forbidden
