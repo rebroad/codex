@@ -488,8 +488,8 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
     elif [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
       CODEX_ZCCACHE_ENDPOINT_OWNED=0
     else
-      ZCCACHE_ENDPOINT="${ZCCACHE_CACHE_DIR%/}/s$$.sock"
-      CODEX_ZCCACHE_ENDPOINT_OWNED=1
+      ZCCACHE_ENDPOINT="${ZCCACHE_CACHE_DIR%/}/daemon.sock"
+      CODEX_ZCCACHE_ENDPOINT_OWNED=0
     fi
     export ZCCACHE_ENDPOINT CODEX_ZCCACHE_ENDPOINT_OWNED
     if ((${#ZCCACHE_ENDPOINT} >= 104)); then

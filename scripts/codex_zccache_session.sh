@@ -4,16 +4,16 @@ codex_zccache_session_start() {
   mkdir -p "${ZCCACHE_CACHE_DIR:?ZCCACHE_CACHE_DIR must be set}" \
     || { echo "Unable to create zccache cache directory: ${ZCCACHE_CACHE_DIR}" >&2; return 1; }
 
-  local daemon_name session_result
-  daemon_name="codex-${UID:-$(id -u)}-$$"
+  if ! "${CODEX_RUSTC_CACHE_BIN}" start >/dev/null; then
+    echo "Unable to start or connect to the shared zccache daemon." >&2
+    return 1
+  fi
+
+  local session_result
   local -a session_args=(
     session-start
-    --private-daemon
-    --daemon-name "${daemon_name}"
-    --owner-pid "$$"
     --cache-dir "${ZCCACHE_CACHE_DIR:?ZCCACHE_CACHE_DIR must be set}"
     --cwd "${PWD}"
-    --private-env "KERNAL_API_CRASH_SPOOL_DIR=${KERNAL_API_CRASH_SPOOL_DIR:?KERNAL_API_CRASH_SPOOL_DIR must be set}"
     --stats
   )
   if [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
@@ -48,7 +48,7 @@ print(session_id)
   export ZCCACHE_SESSION_ID
   CODEX_ZCCACHE_SESSION_OWNED=1
   export CODEX_ZCCACHE_SESSION_OWNED
-  echo "Started private zccache session ${ZCCACHE_SESSION_ID}." >&2
+  echo "Started zccache session ${ZCCACHE_SESSION_ID}." >&2
 }
 
 codex_zccache_session_stop() {
