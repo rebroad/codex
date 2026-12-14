@@ -12165,7 +12165,7 @@ async fn remote_compaction_v2_retains_only_the_selected_step(first_attempt: Firs
 }
 
 #[tokio::test]
-async fn provider_transition_compacts_cached_context_without_replaying_history() {
+async fn provider_transition_inherits_context_without_requesting_old_provider_compaction() {
     let server = responses::start_mock_server().await;
     let (session, mut turn, events) = make_remote_compaction_session(&server.uri()).await;
     let mut previous_provider =
@@ -12210,20 +12210,7 @@ async fn provider_transition_compacts_cached_context_without_replaying_history()
             },
         )
         .await;
-    let success = ResponseTemplate::new(/*status*/ 200)
-        .insert_header("content-type", "text/event-stream")
-        .set_body_string(responses::sse(vec![
-            json!({
-                "type": "response.output_item.done",
-                "item": {
-                    "type": "message",
-                    "role": "assistant",
-                    "content": [{ "type": "output_text", "text": "provider summary" }],
-                },
-            }),
-            responses::ev_completed("provider-transition-compaction"),
-        ]));
-    let requests = responses::mount_response_sequence(&server, vec![success]).await;
+    let requests = responses::mount_response_sequence(&server, Vec::new()).await;
     let mut client_session = session.services.model_client.new_session();
 
     super::turn::maybe_run_previous_model_inline_compact(
@@ -12233,41 +12220,28 @@ async fn provider_transition_compacts_cached_context_without_replaying_history()
         &CancellationToken::new(),
     )
     .await
-    .expect("provider transition compaction");
+    .expect("provider transition leaves inherited context for the new provider");
 
-    let request = requests.single_request();
-    assert_eq!(request.inputs_of_type("compaction_trigger").len(), 1);
     assert!(
-        !request
-            .body_json()
-            .to_string()
-            .contains("cached provider conversation")
-    );
-    assert!(
-        !session
-            .clone_history()
-            .await
-            .raw_items()
-            .any(|item| serde_json::to_string(item)
-                .expect("serialize compacted history item")
-                .contains("cached provider conversation")),
-        "provider-managed conversation text should not remain in Codex history"
+        requests.requests().is_empty(),
+        "provider switches must not send a request to the old provider"
     );
     assert!(
         session
             .clone_history()
             .await
             .raw_items()
-            .any(|item| matches!(item, ResponseItem::Message { role, content, .. }
-                if role == "user" && content.iter().any(|part| matches!(part, codex_protocol::models::ContentItem::InputText { text } if text.contains("provider summary"))))),
-        "provider summary should be installed as hidden compacted context"
+            .any(|item| serde_json::to_string(item)
+                .expect("serialize inherited history item")
+                .contains("cached provider conversation")),
+        "inherited conversation context should remain available to the new provider"
     );
     assert_eq!(
         session
             .previous_turn_settings()
             .await
             .and_then(|settings| settings.model_provider_id),
-        Some(turn.config.model_provider_id.clone()),
+        Some("provider-managed".to_string()),
     );
 
     session.abort_all_tasks(TurnAbortReason::Interrupted).await;
