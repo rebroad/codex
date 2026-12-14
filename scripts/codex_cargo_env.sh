@@ -452,7 +452,7 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
   export ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR:-${default_zccache_dir}}"
   default_zccache_crash_spool="${HOME}/.cache/zccache-crash-spool"
   if [[ "$(uname -s)" == Linux ]]; then
-    default_zccache_crash_spool="/var/tmp/codex-zccache-crash-spool-${UID:-$(id -u)}"
+    default_zccache_crash_spool="${HOME}/.cache/codex/zccache-crash-spool"
     if [[ -n "${PREFIX:-}" ]]; then
       default_zccache_crash_spool="${PREFIX}/tmp/zccache-crash-spool"
     fi
