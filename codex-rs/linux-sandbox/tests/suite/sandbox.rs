@@ -326,7 +326,7 @@ async fn wsl_interop_cannot_run_windows_program_with_network_access() {
         return;
     }
 
-    expect_denied(
+    let output = expect_denied(
         run_cmd_result_with_writable_roots(
             &[&powershell, args[0], args[1], args[2], args[3]],
             &[],
@@ -755,7 +755,7 @@ async fn writable_symlink_root_under_writable_parent_does_not_write_its_target()
     symlink(&symlink_target, &symlinked_root).expect("create symlinked writable root");
 
     let target_file = symlink_target.join("written-through-link");
-    let output = expect_denied(
+    expect_denied(
         run_cmd_result_with_cwd_and_writable_roots(
             &[
                 "/bin/sh",
