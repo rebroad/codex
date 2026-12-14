@@ -162,6 +162,15 @@ else
   ZCCACHE_BIN=""
 fi
 if [[ -n "${ZCCACHE_BIN}" ]]; then
+  default_zccache_crash_spool="${HOME}/.cache/zccache-crash-spool"
+  if [[ "$(uname -s)" == Linux ]]; then
+    default_zccache_crash_spool="${HOME}/.cache/codex/zccache-crash-spool"
+    if [[ -n "${PREFIX:-}" ]]; then
+      default_zccache_crash_spool="${PREFIX}/tmp/zccache-crash-spool"
+    fi
+  fi
+  export KERNAL_API_CRASH_SPOOL_DIR="${KERNAL_API_CRASH_SPOOL_DIR:-${default_zccache_crash_spool}}"
+
   zccache_version="$(${ZCCACHE_BIN} --version | sed -n 's/^zccache \([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\).*$/\1.\2.\3/p')"
   if [[ ! "${zccache_version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] \
     || ((BASH_REMATCH[1] < 1)) \
@@ -450,14 +459,6 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
     fi
   fi
   export ZCCACHE_CACHE_DIR="${ZCCACHE_CACHE_DIR:-${default_zccache_dir}}"
-  default_zccache_crash_spool="${HOME}/.cache/zccache-crash-spool"
-  if [[ "$(uname -s)" == Linux ]]; then
-    default_zccache_crash_spool="${HOME}/.cache/codex/zccache-crash-spool"
-    if [[ -n "${PREFIX:-}" ]]; then
-      default_zccache_crash_spool="${PREFIX}/tmp/zccache-crash-spool"
-    fi
-  fi
-  export KERNAL_API_CRASH_SPOOL_DIR="${KERNAL_API_CRASH_SPOOL_DIR:-${default_zccache_crash_spool}}"
   if [[ -n "${ZCCACHE_CACHE_SIZE_PERCENT:-}" ]]; then
     if [[ -n "${ZCCACHE_CACHE_SIZE_BYTES:-}" ]]; then
       echo "Set only one of ZCCACHE_CACHE_SIZE_BYTES or ZCCACHE_CACHE_SIZE_PERCENT" >&2
