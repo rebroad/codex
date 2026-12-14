@@ -746,6 +746,7 @@ async fn writable_symlink_root_under_writable_parent_does_not_write_its_target()
     use std::os::unix::fs::symlink;
 
     let tempdir = tempfile::tempdir().expect("tempdir");
+    let workspace = tempfile::tempdir().expect("workspace");
     let writable_parent = tempdir.path().join("writable-parent");
     let symlink_target = tempdir.path().join("outside-target");
     let symlinked_root = writable_parent.join("tmp");
@@ -763,7 +764,7 @@ async fn writable_symlink_root_under_writable_parent_does_not_write_its_target()
                 symlinked_root.join("written-through-link").display()
             ),
         ],
-        tempdir.path(),
+        workspace.path(),
         &[writable_parent, symlinked_root],
         LONG_TIMEOUT_MS,
         /*use_legacy_landlock*/ false,
