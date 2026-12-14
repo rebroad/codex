@@ -737,6 +737,53 @@ async fn writable_symlink_root_allows_writes_through_logical_path() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn writable_symlink_root_under_writable_parent_does_not_write_its_target() {
+    if should_skip_bwrap_tests().await {
+        eprintln!("skipping bwrap test: bwrap sandbox prerequisites are unavailable");
+        return;
+    }
+
+    use std::os::unix::fs::symlink;
+
+    let tempdir = tempfile::tempdir().expect("tempdir");
+    let writable_parent = tempdir.path().join("writable-parent");
+    let symlink_target = tempdir.path().join("outside-target");
+    let symlinked_root = writable_parent.join("tmp");
+    std::fs::create_dir(&writable_parent).expect("create writable parent");
+    std::fs::create_dir(&symlink_target).expect("create symlink target");
+    symlink(&symlink_target, &symlinked_root).expect("create symlinked writable root");
+
+    let target_file = symlink_target.join("written-through-link");
+    let output = run_cmd_result_with_cwd_and_writable_roots(
+        &[
+            "bash",
+            "-lc",
+            &format!(
+                "printf blocked > {}",
+                symlinked_root.join("written-through-link").display()
+            ),
+        ],
+        tempdir.path(),
+        &[writable_parent, symlinked_root],
+        LONG_TIMEOUT_MS,
+        /*use_legacy_landlock*/ false,
+        /*network_access*/ false,
+    )
+    .await
+    .expect("sandboxed command should execute");
+
+    assert_ne!(
+        output.exit_code, 0,
+        "write through mutable symlink must fail"
+    );
+    assert!(
+        !target_file.exists(),
+        "symlink target must remain unchanged"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn restricted_sandbox_routes_tmpdir_writable_root_through_logical_alias() {
     if should_skip_bwrap_tests().await {
         eprintln!("skipping bwrap test: bwrap sandbox prerequisites are unavailable");
