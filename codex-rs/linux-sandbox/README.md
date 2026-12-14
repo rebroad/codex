@@ -146,11 +146,13 @@ the final mount list. The construction path is:
    into ordered mounts. In broad terms it establishes a read-only filesystem
    baseline (or a minimal tmpfs baseline), mounts readable roots, binds
    writable roots, and then reapplies protected metadata and denied-path
-   masks. Distinct logical writable roots that resolve through symlinks to the
-   same physical target share one writable bind; each root's carveouts are
-   still applied, and separate nested writable roots retain their normal
-   ordering. It adds namespace, proc, cwd, and command arguments around that
-   mount plan.
+  masks. Distinct logical writable roots that resolve through symlinks to the
+  same physical target share one writable bind unless resolution crosses a
+  symlink that is mutable through a broader writable root. Such a nested root
+  is dropped so its target does not escape the broader grant. Each retained
+  root's carveouts are still applied, and separate nested writable roots retain
+  their normal ordering. It adds namespace, proc, cwd, and command arguments
+  around that mount plan.
 5. The helper executes the selected system or bundled `bwrap` with that argv.
    Synthetic mount-target preparation and cleanup are helper-side setup; they
    are not permission roots or additional command-line grants.
