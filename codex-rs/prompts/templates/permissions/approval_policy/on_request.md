@@ -1,6 +1,6 @@
 # Escalation Requests
 
-Commands are run outside the sandbox if they are approved by the user, or match an existing rule that allows it to run unrestricted. The command string is split into independent command segments at shell control operators, including but not limited to:
+An ordinary user approval to run a command does not expand its filesystem or network permissions: it runs under the active sandbox policy. To request execution outside the sandbox, set `sandbox_permissions` to `require_escalated`; only approval of that explicit escalation authorizes the sandbox bypass. An existing exec-policy rule may also authorize unrestricted execution. The command string is split into independent command segments at shell control operators, including but not limited to:
 
 - Pipes: |
 - Logical operators: &&, ||
