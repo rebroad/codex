@@ -9,6 +9,7 @@ use codex_app_server_client::AppServerClient;
 use codex_app_server_client::RemoteAppServerClient;
 #[cfg(windows)]
 use codex_app_server_client::RemoteAppServerConnectArgs;
+#[cfg(windows)]
 use codex_app_server_client::RemoteAppServerEndpoint;
 #[cfg(windows)]
 use codex_utils_absolute_path::AbsolutePathBuf;
