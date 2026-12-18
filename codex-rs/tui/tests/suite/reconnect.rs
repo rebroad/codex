@@ -85,6 +85,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
                 let JSONRPCMessage::Request(request) = serde_json::from_str(&text)? else {
                     continue;
                 };
+                eprintln!("connection {connection}: {}", request.method);
                 methods.push(request.method.clone());
                 if connection == 1 && request.method == "initialize" {
                     restore_rx.take().unwrap().await?;
