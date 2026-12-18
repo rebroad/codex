@@ -382,7 +382,7 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                 };
                 if json.len() >= LARGE_WEBSOCKET_MESSAGE_WARNING_BYTES {
                     warn!(
-                        connection_id,
+                        connection_id = connection_id.0,
                         message_bytes = json.len(),
                         message_kind,
                         request_id = ?request_id,
