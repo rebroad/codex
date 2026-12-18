@@ -358,7 +358,7 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                 let (message_kind, request_id, method) = match &queued_message.message {
                     crate::outgoing_message::OutgoingMessage::Request(request) => (
                         "server_request",
-                        Some(request.id()),
+                        Some(request.id().to_string()),
                         None,
                     ),
                     crate::outgoing_message::OutgoingMessage::AppServerNotification(notification) => (
@@ -368,12 +368,12 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                     ),
                     crate::outgoing_message::OutgoingMessage::Response(response) => (
                         "response",
-                        Some(&response.id),
+                        Some(response.id.to_string()),
                         None,
                     ),
                     crate::outgoing_message::OutgoingMessage::Error(error) => (
                         "error",
-                        Some(&error.id),
+                        Some(error.id.to_string()),
                         None,
                     ),
                 };
@@ -385,7 +385,7 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                         connection_id = connection_id.0,
                         message_bytes = json.len(),
                         message_kind,
-                        request_id = ?request_id,
+                        request_id = request_id.as_deref().unwrap_or(""),
                         method = method.as_deref().unwrap_or(""),
                         "large app-server websocket message"
                     );
