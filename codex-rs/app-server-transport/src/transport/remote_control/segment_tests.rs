@@ -135,6 +135,7 @@ fn invalid_response_becomes_remote_control_jsonrpc_error() {
         event: ServerEvent::ServerMessage {
             message: Box::new(OutgoingMessage::Response(OutgoingResponse {
                 id: RequestId::Integer(7),
+                request_method: None,
                 result: Box::new(ClientResponsePayload::Initialize(InitializeResponse {
                     user_agent: "codex-test-agent".to_string(),
                     codex_home,

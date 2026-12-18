@@ -369,7 +369,7 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                     crate::outgoing_message::OutgoingMessage::Response(response) => (
                         "response",
                         Some(response.id.to_string()),
-                        None,
+                        response.request_method.clone(),
                     ),
                     crate::outgoing_message::OutgoingMessage::Error(error) => (
                         "error",

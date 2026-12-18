@@ -34,6 +34,9 @@ pub enum OutgoingMessage {
 #[derive(Debug, Clone, Serialize)]
 pub struct OutgoingResponse {
     pub id: RequestId,
+    /// Request method retained for server-side diagnostics; never serialized.
+    #[serde(skip)]
+    pub request_method: Option<String>,
     pub result: Box<ClientResponsePayload>,
 }
 

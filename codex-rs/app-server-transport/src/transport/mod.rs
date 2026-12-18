@@ -400,6 +400,7 @@ mod tests {
     fn serialize_typed_response_preserves_wire_shape() {
         let message = OutgoingMessage::Response(OutgoingResponse {
             id: RequestId::Integer(7),
+            request_method: None,
             result: Box::new(ClientResponsePayload::ThreadArchive(
                 ThreadArchiveResponse {},
             )),

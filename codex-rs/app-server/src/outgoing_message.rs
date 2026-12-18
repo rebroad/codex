@@ -67,6 +67,7 @@ pub(crate) struct ConnectionRequestId {
 #[derive(Clone)]
 pub(crate) struct RequestContext {
     request_id: ConnectionRequestId,
+    method: String,
     pub(crate) cancellation: tokio_util::sync::CancellationToken,
     cancellation_scope: RequestCancellationScope,
     span: Span,
@@ -89,6 +90,7 @@ impl RequestContext {
     ) -> Self {
         Self {
             request_id,
+            method: method.to_string(),
             cancellation: tokio_util::sync::CancellationToken::new(),
             cancellation_scope: match method {
                 "userVerification/status"
@@ -696,7 +698,10 @@ impl OutgoingMessageSender {
     ) {
         // Remain cancellable while waiting to deliver a proof, including after native work ends.
         let permit = self.sender.reserve().await;
-        let _context = self.take_request_context(&request_id).await;
+        let request_context = self.take_request_context(&request_id).await;
+        let request_method = request_context
+            .as_ref()
+            .map(|context| context.method.clone());
         let Ok(permit) = permit else {
             return;
         };
@@ -709,6 +714,7 @@ impl OutgoingMessageSender {
                 );
                 OutgoingMessage::Response(OutgoingResponse {
                     id: request_id.request_id,
+                    request_method,
                     result: Box::new(response),
                 })
             }
@@ -754,6 +760,9 @@ impl OutgoingMessageSender {
         let request_context = self.take_request_context(&request_id).await;
         let outgoing_message = OutgoingMessage::Response(OutgoingResponse {
             id: request_id.request_id,
+            request_method: request_context
+                .as_ref()
+                .map(|context| context.method.clone()),
             result: response,
         });
         self.send_outgoing_message_to_connection(
