@@ -26,6 +26,12 @@ path = "junit.xml"
 [profile.local]
 inherits = "default"
 
+[[profile.local.overrides]]
+# The reconnect PTY test has a 30s startup deadline and a 60s recovery
+# assertion deadline; let it report that assertion instead of being killed.
+filter = 'package(codex-tui) & test(automatic_reconnect_restores_draft_and_routes_new_notifications)'
+slow-timeout = { period = "1m", terminate-after = 2 }
+
 [test-groups.app_server_protocol_codegen]
 max-threads = 1
 
