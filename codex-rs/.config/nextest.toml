@@ -26,12 +26,6 @@ path = "junit.xml"
 [profile.local]
 inherits = "default"
 
-[[profile.local.overrides]]
-# The reconnect PTY test can spend up to 30s starting the TUI and another 60s
-# waiting for its first screen assertion; allow it to report its own failure.
-filter = 'package(codex-tui) & test(automatic_reconnect_restores_draft_and_routes_new_notifications)'
-slow-timeout = { period = "1m", terminate-after = 2 }
-
 [test-groups.app_server_protocol_codegen]
 max-threads = 1
 

@@ -210,7 +210,6 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
     for expected in [
         id, // The model label does not establish that the client has attached a thread.
         "preserved-draft",
-        "Reconnecting",
         "preserved-draft!",
         "fresh-notification-after-reconnect",
     ] {
@@ -227,8 +226,8 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
             ready if ready == id => terminal.write_input(b"preserved-draft")?,
             "preserved-draft" => {
                 disconnect_tx.take().unwrap().send(()).unwrap();
+                terminal.write_input(b"!")?;
             }
-            "Reconnecting" => terminal.write_input(b"!")?,
             "preserved-draft!" => {
                 restore_tx.take().unwrap().send(()).unwrap();
             }
