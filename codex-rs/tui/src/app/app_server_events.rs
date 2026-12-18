@@ -155,10 +155,18 @@ impl App {
                     .await;
             }
             AppServerEvent::Disconnected { message } => {
+                let reason = message
+                    .strip_prefix("remote app server at `")
+                    .and_then(|message| message.split_once("` "))
+                    .map(|(_, reason)| reason)
+                    .unwrap_or("app-server event stream ended");
+                tracing::warn!(
+                    %reason,
+                    "app-server connection lost; TUI starting automatic reconnect"
+                );
                 if self.begin_reconnect() {
                     return;
                 }
-                tracing::warn!("app-server event stream disconnected: {message}");
                 self.chat_widget.add_error_message(message.clone());
                 self.app_event_tx.send(AppEvent::FatalExitRequest(message));
             }
