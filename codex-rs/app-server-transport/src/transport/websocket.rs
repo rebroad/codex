@@ -75,6 +75,7 @@ use tracing::warn;
 /// WebSocket clients can briefly lag behind normal turn output bursts while the
 /// writer task is healthy, so give them more headroom than internal channels.
 const WEBSOCKET_OUTBOUND_CHANNEL_CAPACITY: usize = 32 * 1024;
+const LARGE_WEBSOCKET_MESSAGE_WARNING_BYTES: usize = 64 << 20;
 const _: () = assert!(WEBSOCKET_OUTBOUND_CHANNEL_CAPACITY > CHANNEL_CAPACITY);
 
 #[cfg(feature = "websocket")]
@@ -240,6 +241,7 @@ pub(crate) async fn run_websocket_connection<M, SinkError, StreamError>(
         writer_rx,
         writer_control_rx,
         disconnect_token.clone(),
+        connection_id,
     ));
     let mut inbound_task = tokio::spawn(run_websocket_inbound_loop(
         websocket_reader,
@@ -330,6 +332,7 @@ async fn run_websocket_outbound_loop<M, SinkError>(
     mut writer_rx: mpsc::Receiver<QueuedOutgoingMessage>,
     mut writer_control_rx: mpsc::Receiver<M>,
     disconnect_token: CancellationToken,
+    connection_id: ConnectionId,
 ) where
     M: AppServerWebSocketMessage + Send + 'static,
     SinkError: Send + 'static,
@@ -352,9 +355,41 @@ async fn run_websocket_outbound_loop<M, SinkError>(
                 let Some(queued_message) = queued_message else {
                     break;
                 };
+                let (message_kind, request_id, method) = match &queued_message.message {
+                    crate::outgoing_message::OutgoingMessage::Request(request) => (
+                        "server_request",
+                        Some(request.id()),
+                        None,
+                    ),
+                    crate::outgoing_message::OutgoingMessage::AppServerNotification(notification) => (
+                        "notification",
+                        None,
+                        Some(notification.notification.to_string()),
+                    ),
+                    crate::outgoing_message::OutgoingMessage::Response(response) => (
+                        "response",
+                        Some(&response.id),
+                        None,
+                    ),
+                    crate::outgoing_message::OutgoingMessage::Error(error) => (
+                        "error",
+                        Some(&error.id),
+                        None,
+                    ),
+                };
                 let Some(json) = serialize_outgoing_message(queued_message.message) else {
                     continue;
                 };
+                if json.len() >= LARGE_WEBSOCKET_MESSAGE_WARNING_BYTES {
+                    warn!(
+                        connection_id,
+                        message_bytes = json.len(),
+                        message_kind,
+                        request_id = ?request_id,
+                        method = method.as_deref().unwrap_or(""),
+                        "large app-server websocket message"
+                    );
+                }
                 if websocket_writer.send(M::text(json)).await.is_err() {
                     break;
                 }
