@@ -16,6 +16,7 @@ use serde_json::json;
 async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conversation()
 -> Result<()> {
     use super::super::agents_overview::AGENTS_OVERVIEW_VIEW_ID;
+    use codex_app_server_client::AppServerClient;
     use codex_app_server_client::DEFAULT_IN_PROCESS_CHANNEL_CAPACITY;
     use codex_app_server_client::RemoteAppServerClient;
     use codex_app_server_client::RemoteAppServerConnectArgs;
