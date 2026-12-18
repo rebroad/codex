@@ -16,6 +16,9 @@ use serde_json::json;
 async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conversation()
 -> Result<()> {
     use super::super::agents_overview::AGENTS_OVERVIEW_VIEW_ID;
+    use codex_app_server_client::DEFAULT_IN_PROCESS_CHANNEL_CAPACITY;
+    use codex_app_server_client::RemoteAppServerClient;
+    use codex_app_server_client::RemoteAppServerConnectArgs;
     use codex_app_server_protocol::Thread;
     use codex_app_server_protocol::ThreadStatus;
     use tokio::net::UnixListener;
@@ -250,10 +253,20 @@ async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conv
             }
             Ok::<_, color_eyre::Report>(methods)
         });
-        let mut session = AppServerSession::new(
-            crate::app_server_connection::connect(&app.app_server_target).await?,
-            ThreadParamsMode::Embedded,
-        );
+        // This test covers the TUI-managed retry state. Production Unix clients
+        // use the automatic reconnect policy; keep this fixture caller-managed.
+        let client = RemoteAppServerClient::connect_local_daemon(RemoteAppServerConnectArgs {
+            endpoint: endpoint.clone(),
+            client_name: "codex-tui".to_string(),
+            client_version: env!("CARGO_PKG_VERSION").to_string(),
+            experimental_api: true,
+            mcp_server_openai_form_elicitation: false,
+            opt_out_notification_methods: Vec::new(),
+            channel_capacity: DEFAULT_IN_PROCESS_CHANNEL_CAPACITY,
+        })
+        .await?;
+        let mut session =
+            AppServerSession::new(AppServerClient::Remote(client), ThreadParamsMode::Embedded);
         assert!(
             session
                 .thread_loaded_list(ThreadLoadedListParams {
