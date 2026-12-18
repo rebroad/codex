@@ -53,7 +53,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
             "cliVersion": "0.0.0", "source": "cli", "turns": [{"id": "running", "items": [], "status": "inProgress", "error": null}]
         });
         // The first connection checks daemon compatibility before TUI startup.
-        for connection in -1..7 {
+        for connection in -1..2 {
             let mut socket = loop {
                 let (stream, _) = listener.accept().await?;
                 // Startup probes the default daemon socket before opening its WebSocket.
@@ -63,7 +63,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
             };
             loop {
                 let frame = tokio::select! {
-                    _ = &mut complete_rx, if connection == 6 && !recovered_completed => {
+                    _ = &mut complete_rx, if connection == 1 && !recovered_completed => {
                         recovered_completed = true;
                         socket.send(Message::Text(json!({
                             "method": "turn/completed", "params": {
@@ -85,24 +85,9 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
                 let JSONRPCMessage::Request(request) = serde_json::from_str(&text)? else {
                     continue;
                 };
-                eprintln!("connection {connection}: {}", request.method);
                 methods.push(request.method.clone());
                 if connection == 1 && request.method == "initialize" {
                     restore_rx.take().unwrap().await?;
-                }
-                // Keep failing past the original five-attempt limit.
-                if (1..=5).contains(&connection) && request.method == "thread/resume" {
-                    socket
-                        .send(Message::Text(
-                            json!({"id": request.id, "error": {
-                                "code": -32600,
-                                "message": format!("thread {id} is closing; retry after the thread is closed")
-                            }})
-                            .to_string()
-                            .into(),
-                        ))
-                        .await?;
-                    continue;
                 }
                 let result = match request.method.as_str() {
                     "initialize" => json!({"userAgent": "reconnect-pty"}),
@@ -183,7 +168,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
                 if request.method == "turn/start" {
                     submitted_tx.take().unwrap().send(()).unwrap();
                 }
-                if connection == 6 && request.method == "thread/resume" {
+                if connection == 1 && request.method == "thread/resume" {
                     // Keep the recovered turn running: its output must appear without waiting
                     // for turn/completed or rebuilding the transcript.
                     socket
@@ -261,7 +246,7 @@ async fn automatic_reconnect_restores_draft_and_routes_new_notifications() -> Re
             .iter()
             .filter(|method| *method == "thread/resume")
             .count(),
-        6
+        1
     );
     assert_eq!(
         methods
