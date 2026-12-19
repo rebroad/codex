@@ -77,6 +77,8 @@ async fn visible_response_stream_hides_duplicate_receive_details() {
     terminal
         .draw(|frame| {
             chat.bottom_pane
+                .set_status_waiting("Recving AI response".to_string(), std::time::Duration::ZERO);
+            chat.bottom_pane
                 .status_widget()
                 .expect("receiving status")
                 .with_timer(&crate::status_indicator_widget::StatusTimer::default())

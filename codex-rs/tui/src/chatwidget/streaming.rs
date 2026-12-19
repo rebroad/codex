@@ -57,7 +57,11 @@ impl ChatWidget {
             || self.status_state.current_status.is_guardian_review()
         {
             self.status_state.terminal_title_status_kind = TerminalTitleStatusKind::Working;
-            self.set_receiving_model_response();
+            if self.status_state.response_receive.bytes_received > 0 {
+                self.set_receiving_model_response();
+            } else {
+                self.set_awaiting_model_response();
+            }
         }
     }
 
