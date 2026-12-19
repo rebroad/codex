@@ -595,6 +595,74 @@ fn workspace_share_context_preserves_publish_capability() {
     assert_eq!(context.can_publish_to_workspace, Some(true));
 }
 
+#[test]
+fn remote_discoverable_plugin_cache_reuses_projection_and_reloads_after_catalog_change() {
+    let codex_home = tempfile::tempdir().expect("create codex home");
+    let config = RemotePluginServiceConfig::new(
+        "https://chatgpt.com/backend-api".to_string(),
+        crate::test_support::test_http_client_factory(),
+        /*product_sku*/ None,
+    );
+    let auth = CodexAuth::create_dummy_chatgpt_auth_for_testing();
+    let cache = catalog_cache::RemoteDiscoverablePluginsCache::default();
+
+    catalog_cache::write_cached_directory_plugins(
+        codex_home.path(),
+        &config,
+        &auth,
+        RemotePluginScope::Global,
+        /*collection*/ None,
+        &[directory_plugin("plugin-first", "plugin-first")],
+    );
+    let first = cache.load_global(codex_home.path(), &config, &auth);
+    assert_eq!(
+        first.as_ref(),
+        &[RemoteDiscoverablePlugin {
+            config_id: "plugin-first@openai-curated-remote".to_string(),
+            remote_plugin_id: "plugin-first".to_string(),
+            name: "plugin-first".to_string(),
+            description: None,
+            has_skills: false,
+            app_ids: Vec::new(),
+            install_policy: PluginInstallPolicy::Available,
+            availability: PluginAvailability::Available,
+        }]
+    );
+    let first_again = cache.load_global(codex_home.path(), &config, &auth);
+    assert!(std::sync::Arc::ptr_eq(&first, &first_again));
+
+    catalog_cache::write_cached_directory_plugins(
+        codex_home.path(),
+        &config,
+        &auth,
+        RemotePluginScope::Global,
+        /*collection*/ None,
+        &[directory_plugin(
+            "plugin-second-with-a-longer-id",
+            "plugin-second-with-a-longer-name",
+        )],
+    );
+    let refreshed = cache.load_global(codex_home.path(), &config, &auth);
+    assert_eq!(
+        refreshed[0].remote_plugin_id,
+        "plugin-second-with-a-longer-id"
+    );
+    assert!(!std::sync::Arc::ptr_eq(&first, &refreshed));
+
+    catalog_cache::remove_cached_directory_plugins(
+        codex_home.path(),
+        &config,
+        &auth,
+        RemotePluginScope::Global,
+        /*collection*/ None,
+    );
+    assert!(
+        cache
+            .load_global(codex_home.path(), &config, &auth)
+            .is_empty()
+    );
+}
+
 fn directory_plugin(id: &str, name: &str) -> RemotePluginDirectoryItem {
     RemotePluginDirectoryItem {
         canonical_app_id: None,

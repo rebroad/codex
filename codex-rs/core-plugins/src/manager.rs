@@ -62,6 +62,7 @@ use crate::marketplace_upgrade::upgrade_configured_git_marketplaces_with_mode;
 use crate::remote::CODEX_PRODUCT_SKU;
 use crate::remote::REMOTE_GLOBAL_MARKETPLACE_NAME;
 use crate::remote::RecommendedPluginsMode;
+use crate::remote::RemoteDiscoverablePluginsCache;
 use crate::remote::RemoteInstalledPlugin;
 use crate::remote::RemoteInstalledPluginBundleSyncError;
 use crate::remote::RemoteInstalledPluginBundleSyncOutcome;
@@ -567,6 +568,7 @@ pub struct PluginsManager {
     loaded_plugins_load_semaphore: Semaphore,
     skill_root_loader: Arc<dyn SkillRootLoader<PluginSkillRoot>>,
     tool_suggest_metadata_cache: ToolSuggestMetadataCache,
+    remote_discoverable_plugins_cache: RemoteDiscoverablePluginsCache,
     remote_installed_plugins_cache: RwLock<RemoteInstalledPluginsCache>,
     remote_installed_plugin_bundle_sync_gate: Arc<Semaphore>,
     remote_installed_plugins_cache_refresh_state: RwLock<RemoteInstalledPluginsCacheRefreshState>,
@@ -725,6 +727,7 @@ impl PluginsManager {
             loaded_plugins_load_semaphore: Semaphore::new(/*permits*/ 1),
             skill_root_loader,
             tool_suggest_metadata_cache,
+            remote_discoverable_plugins_cache: RemoteDiscoverablePluginsCache::default(),
             remote_installed_plugins_cache: RwLock::new(RemoteInstalledPluginsCache::default()),
             remote_installed_plugin_bundle_sync_gate,
             remote_installed_plugins_cache_refresh_state: RwLock::new(
@@ -1282,20 +1285,29 @@ impl PluginsManager {
         config: &PluginsConfigInput,
         auth: Option<&CodexAuth>,
     ) -> Vec<crate::remote::RemoteDiscoverablePlugin> {
+        self.cached_global_remote_discoverable_plugins_shared_for_config(config, auth)
+            .to_vec()
+    }
+
+    pub(crate) fn cached_global_remote_discoverable_plugins_shared_for_config(
+        &self,
+        config: &PluginsConfigInput,
+        auth: Option<&CodexAuth>,
+    ) -> Arc<[crate::remote::RemoteDiscoverablePlugin]> {
         if !config.plugins_enabled || !config.remote_plugin_enabled {
-            return Vec::new();
+            return Arc::from([]);
         }
         let Some(auth) = auth.filter(|auth| auth.uses_codex_backend()) else {
-            return Vec::new();
+            return Arc::from([]);
         };
         let Some(account_id) = auth.get_account_id() else {
-            return Vec::new();
+            return Arc::from([]);
         };
         if account_id.is_empty() {
-            return Vec::new();
+            return Arc::from([]);
         }
 
-        crate::remote::cached_global_remote_discoverable_plugins(
+        self.remote_discoverable_plugins_cache.load_global(
             self.codex_home.as_path(),
             &remote_plugin_service_config(config),
             auth,

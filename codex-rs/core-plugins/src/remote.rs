@@ -51,6 +51,7 @@ use tracing::instrument;
 use url::Url;
 
 mod catalog_cache;
+pub(crate) use catalog_cache::RemoteDiscoverablePluginsCache;
 mod plugin_capabilities;
 mod remote_installed_plugin_sync;
 mod search;

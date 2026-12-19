@@ -8,7 +8,11 @@ use serde::Deserialize;
 use serde::Serialize;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::RwLock;
 use std::time::Duration;
+use std::time::SystemTime;
 use tracing::warn;
 
 // `plugin/list` and other callers that assume all plugins are available locally will be
@@ -76,6 +80,140 @@ pub(super) enum RemotePluginCatalogCacheFreshness {
 pub(super) struct CachedDirectoryPlugins {
     pub plugins: Vec<RemotePluginDirectoryItem>,
     pub freshness: RemotePluginCatalogCacheFreshness,
+}
+
+#[derive(Default)]
+pub(crate) struct RemoteDiscoverablePluginsCache {
+    state: RwLock<Option<CachedRemoteDiscoverablePlugins>>,
+    load_lock: Mutex<()>,
+}
+
+struct CachedRemoteDiscoverablePlugins {
+    path: PathBuf,
+    identity: CatalogCacheFileIdentity,
+    plugins: Arc<[super::RemoteDiscoverablePlugin]>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct CatalogCacheFileIdentity {
+    modified: SystemTime,
+    length: u64,
+}
+
+impl RemoteDiscoverablePluginsCache {
+    pub(crate) fn load_global(
+        &self,
+        codex_home: &Path,
+        config: &RemotePluginServiceConfig,
+        auth: &CodexAuth,
+    ) -> Arc<[super::RemoteDiscoverablePlugin]> {
+        let Some(cache_key) =
+            RemotePluginCatalogCacheKey::new(config, auth, RemotePluginScope::Global, None)
+        else {
+            self.clear();
+            return Arc::from([]);
+        };
+        let path = cache_path(codex_home, &cache_key);
+        let Some(identity) = cache_file_identity(&path) else {
+            self.clear();
+            return Arc::from([]);
+        };
+        if let Some(plugins) = self.cached(&path, &identity) {
+            return plugins;
+        }
+
+        // Avoid decoding the same large catalog concurrently on the first lookup or after a
+        // refresh. Recheck after acquiring the lock because another caller may have filled it.
+        let _load_guard = match self.load_lock.lock() {
+            Ok(guard) => guard,
+            Err(err) => err.into_inner(),
+        };
+        let Some(identity) = cache_file_identity(&path) else {
+            self.clear();
+            return Arc::from([]);
+        };
+        if let Some(plugins) = self.cached(&path, &identity) {
+            return plugins;
+        }
+
+        let Some(cached) = load_cached_directory_plugins(
+            codex_home,
+            config,
+            auth,
+            RemotePluginScope::Global,
+            /*collection*/ None,
+        ) else {
+            self.clear();
+            return Arc::from([]);
+        };
+        let plugins = cached
+            .plugins
+            .iter()
+            .filter_map(|plugin| match super::remote_discoverable_plugin_from_directory_item(plugin)
+            {
+                Ok(plugin) => Some(plugin),
+                Err(err) => {
+                    tracing::warn!(error = %err, "ignoring cached remote plugin recommendation entry");
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        let plugins: Arc<[super::RemoteDiscoverablePlugin]> = plugins.into();
+        if cache_file_identity(&path).as_ref() == Some(&identity) {
+            self.store(path, identity, Arc::clone(&plugins));
+        } else {
+            self.clear();
+        }
+        plugins
+    }
+
+    fn cached(
+        &self,
+        path: &Path,
+        identity: &CatalogCacheFileIdentity,
+    ) -> Option<Arc<[super::RemoteDiscoverablePlugin]>> {
+        let state = match self.state.read() {
+            Ok(state) => state,
+            Err(err) => err.into_inner(),
+        };
+        state.as_ref().and_then(|cached| {
+            (cached.path.as_path() == path && &cached.identity == identity)
+                .then(|| Arc::clone(&cached.plugins))
+        })
+    }
+
+    fn store(
+        &self,
+        path: PathBuf,
+        identity: CatalogCacheFileIdentity,
+        plugins: Arc<[super::RemoteDiscoverablePlugin]>,
+    ) {
+        let mut state = match self.state.write() {
+            Ok(state) => state,
+            Err(err) => err.into_inner(),
+        };
+        *state = Some(CachedRemoteDiscoverablePlugins {
+            path,
+            identity,
+            plugins,
+        });
+    }
+
+    fn clear(&self) {
+        let mut state = match self.state.write() {
+            Ok(state) => state,
+            Err(err) => err.into_inner(),
+        };
+        *state = None;
+    }
+}
+
+fn cache_file_identity(path: &Path) -> Option<CatalogCacheFileIdentity> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some(CatalogCacheFileIdentity {
+        modified: metadata.modified().ok()?,
+        length: metadata.len(),
+    })
 }
 
 pub(crate) fn load_cached_directory_plugins(
