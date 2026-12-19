@@ -55,6 +55,7 @@ LOCKFILE_REGENERATION_REQUIRED="false"
 ALLOW_CONCURRENT_BUILD="false"
 RESTART_APP_SERVER=""
 PROFILE_OPTION_SET="false"
+KEEP_DEBUG_SYMBOLS="false"
 SOURCE_LOCK_BACKUP=""
 ANDROID_PSI_NOTICE_DIR=""
 ANDROID_BALLAST_PID=""
@@ -112,6 +113,7 @@ Options:
   --dry-run                Use supported dry-run checks
   --preflight-only         Run syntax/tooling checks without compiling
   --no-sync                Reuse the already-synced external source tree
+  --keep-debug-symbols     Keep symbols in installed binaries for profiling
   --allow-concurrent-build  Bypass the shared Cargo target lock and share the target directory
   --restart                 Restart local/remote app-servers after installation
   --restart-if-idle         Restart local/remote app-servers after changed installs when idle
@@ -1243,6 +1245,10 @@ PY
 
 strip_installed_binary() {
   local binary="${1}" host strip_cmd
+  if [[ "${KEEP_DEBUG_SYMBOLS}" == true ]]; then
+    echo "Preserving debug symbols in ${binary}."
+    return 0
+  fi
   host="$(native_target_host)"
   case "${host}" in
     *apple-darwin)
@@ -1887,6 +1893,7 @@ while (($#)); do
     --skip-build) SKIP_BUILD=true; shift ;;
     --preflight-only) PREFLIGHT_ONLY=true; shift ;;
     --no-sync) NO_SYNC=1; shift ;;
+    --keep-debug-symbols) KEEP_DEBUG_SYMBOLS=true; shift ;;
     --allow-concurrent-build) ALLOW_CONCURRENT_BUILD=true; shift ;;
     --allow-glibc-local-install) ALLOW_GLIBC_LOCAL_INSTALL=true; shift ;;
     --restart) RESTART_APP_SERVER=restart; shift ;;
