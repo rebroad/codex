@@ -2123,6 +2123,9 @@ if [[ "${PACKAGE_NPM}" == true ]]; then
 elif [[ "${TARGET_MODE}" == android ]]; then
   build_android
 else
+  if [[ "${TARGET_MODE}" == native && "${ALLOW_GLIBC_LOCAL_INSTALL}" != true ]]; then
+    die "refusing to install the glibc build to localhost because glibc Codex builds have used excessive memory here; the musl build is strongly recommended (pass --allow-glibc-local-install only to override)"
+  fi
   binary="$(cargo_build "${MODE}" "${TARGET_MODE}" "${CARGO_PROFILE}")"
   if [[ "${TARGET_MODE}" == native || "${TARGET_MODE}" == musl ]]; then
     install_binary "${binary}" "${VERSION}"
