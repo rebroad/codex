@@ -246,7 +246,7 @@ async fn voice_startup_failure_preserves_the_specific_error() {
             .map(|line| line.to_string())
             .collect::<Vec<_>>()
             .join("\n"),
-        @"■ Failed to start voice mode: voice package unavailable"
+        @"■ [00:00:00] Failed to start voice mode: voice package unavailable"
     );
 }
 
