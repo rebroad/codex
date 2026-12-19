@@ -216,6 +216,16 @@ fn cache_file_identity(path: &Path) -> Option<CatalogCacheFileIdentity> {
     })
 }
 
+pub(crate) fn cached_directory_plugins_file_exists(
+    codex_home: &Path,
+    config: &RemotePluginServiceConfig,
+    auth: &CodexAuth,
+    scope: RemotePluginScope,
+) -> bool {
+    RemotePluginCatalogCacheKey::new(config, auth, scope, /*collection*/ None)
+        .is_some_and(|cache_key| cache_path(codex_home, &cache_key).is_file())
+}
+
 pub(crate) fn load_cached_directory_plugins(
     codex_home: &Path,
     config: &RemotePluginServiceConfig,

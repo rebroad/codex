@@ -1170,10 +1170,7 @@ pub(crate) fn cached_remote_plugin_catalog_scopes(
     RemotePluginScope::CATALOG_CACHE_SCOPES
         .into_iter()
         .filter(|scope| {
-            catalog_cache::load_cached_directory_plugins(
-                codex_home, config, auth, *scope, /*collection*/ None,
-            )
-            .is_some()
+            catalog_cache::cached_directory_plugins_file_exists(codex_home, config, auth, *scope)
         })
         .collect()
 }

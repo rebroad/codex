@@ -46,6 +46,36 @@ fn catalog_cache_paths_are_isolated_by_scope_and_collection() {
 }
 
 #[test]
+fn cached_catalog_file_existence_does_not_parse_catalog_contents() {
+    let codex_home = tempfile::tempdir().expect("create codex home");
+    let config = RemotePluginServiceConfig::new(
+        "https://chatgpt.com/backend-api".to_string(),
+        crate::test_support::test_http_client_factory(),
+        /*product_sku*/ None,
+    );
+    let auth = CodexAuth::create_dummy_chatgpt_auth_for_testing();
+    let key = RemotePluginCatalogCacheKey::new(
+        &config,
+        &auth,
+        RemotePluginScope::Global,
+        /*collection*/ None,
+    )
+    .expect("stable auth identity");
+    let path = cache_path(codex_home.path(), &key);
+    std::fs::create_dir_all(path.parent().expect("cache directory"))
+        .expect("create cache directory");
+    std::fs::write(&path, b"not a catalog").expect("write malformed catalog");
+
+    assert!(cached_directory_plugins_file_exists(
+        codex_home.path(),
+        &config,
+        &auth,
+        RemotePluginScope::Global,
+    ));
+    assert!(path.exists(), "checking for a cache file must not parse it");
+}
+
+#[test]
 fn global_catalog_cache_reuses_legacy_cache_file() {
     let codex_home = tempfile::tempdir().expect("create codex home");
     let config = RemotePluginServiceConfig::new(
