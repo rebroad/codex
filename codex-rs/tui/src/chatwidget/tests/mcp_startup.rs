@@ -701,7 +701,7 @@ async fn mcp_startup_complete_preserves_review_status() {
     );
     assert_eq!(
         chat.status_state.current_status.details,
-        Some("rm -rf '/tmp/guardian target'".to_string())
+        Some("$ rm -rf '/tmp/guardian target'".to_string())
     );
 }
 
