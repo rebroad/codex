@@ -193,7 +193,9 @@ pub(crate) async fn managed_codex_version(codex_bin: &Path) -> Result<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ExecutableIdentity {
-    // Older daemon PID records stored a content digest here instead.
+    /// Content digest retained for compatibility with older daemon clients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    digest: Option<[u8; 32]>,
     #[serde(default)]
     version: String,
     // Distinguish release generations that ship the same CLI version.
@@ -204,6 +206,7 @@ pub(crate) struct ExecutableIdentity {
 impl ExecutableIdentity {
     pub(crate) fn new(version: String, executable: &Path) -> Self {
         Self {
+            digest: None,
             version,
             path_digest: Some(path_digest(executable)),
         }
@@ -211,6 +214,10 @@ impl ExecutableIdentity {
 
     pub(crate) fn same_version(&self, other: &Self) -> bool {
         self.version == other.version
+    }
+
+    pub(crate) fn same_managed_executable(&self, other: &Self) -> bool {
+        self.version == other.version && self.path_digest == other.path_digest
     }
 }
 
@@ -222,6 +229,32 @@ pub(crate) async fn executable_identity(executable: &Path) -> Result<ExecutableI
         managed_codex_version(&executable).await?,
         &executable,
     ))
+}
+
+/// Include the executable content digest required by older app-server clients
+/// when publishing the managed daemon PID record.
+pub(crate) async fn executable_identity_for_app_server_pid(
+    executable: &Path,
+) -> Result<ExecutableIdentity> {
+    let mut identity = executable_identity(executable).await?;
+    identity.digest = Some(executable_content_digest(executable).await?);
+    Ok(identity)
+}
+
+pub(crate) async fn executable_content_digest(executable: &Path) -> Result<[u8; 32]> {
+    let executable = executable.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let executable = std::fs::canonicalize(&executable).unwrap_or(executable);
+        let file = std::fs::File::open(&executable)
+            .with_context(|| format!("failed to read executable {}", executable.display()))?;
+        let mut hasher = blake3::Hasher::new();
+        hasher
+            .update_reader(file)
+            .with_context(|| format!("failed to hash executable {}", executable.display()))?;
+        Ok::<_, anyhow::Error>(*hasher.finalize().as_bytes())
+    })
+    .await
+    .context("executable digest task failed")?
 }
 
 fn path_digest(path: &Path) -> [u8; 32] {

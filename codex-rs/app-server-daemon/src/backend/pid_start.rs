@@ -17,7 +17,7 @@ use crate::backend::handoff_executor_manifest_env;
 use crate::backend::managed_exec_server_url_env;
 #[cfg(unix)]
 use crate::backend::session_id_file_env;
-use crate::managed_install::executable_identity;
+use crate::managed_install::executable_identity_for_app_server_pid;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
@@ -99,7 +99,9 @@ impl PidBackend {
             .unwrap_or_else(|_| self.codex_bin.clone());
         let launched_identity =
             if matches!(self.command_kind, super::PidCommandKind::AppServer { .. }) {
-                executable_identity(&codex_bin).await.ok()
+                executable_identity_for_app_server_pid(&codex_bin)
+                    .await
+                    .ok()
             } else {
                 None
             };

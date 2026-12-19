@@ -778,7 +778,10 @@ impl Daemon {
             let mode = if mode == RestartMode::IfBinaryOrVersionChanged {
                 let managed_identity =
                     managed_install::executable_identity(managed_codex_bin).await?;
-                if backend.running_executable_identity().await?.as_ref() == Some(&managed_identity)
+                if backend
+                    .running_executable_identity()
+                    .await?
+                    .is_some_and(|identity| identity.same_managed_executable(&managed_identity))
                 {
                     RestartMode::IfVersionChanged
                 } else {
