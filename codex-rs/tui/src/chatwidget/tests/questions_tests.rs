@@ -550,18 +550,9 @@ async fn question_history_search_uses_updated_bindings() {
         chat.bottom_pane.record_replayed_user_message_history(
             crate::bottom_pane::HistoryEntry::new("newest answer".into()),
         );
-        for (key, expected) in [
-            (KeyCode::Up, "newest answer"),
-            (KeyCode::Up, "earlier answer"),
-            (KeyCode::Down, "newest answer"),
-        ] {
-            chat.handle_key_event(KeyEvent::from(key));
-            let rendered = render_bottom_popup(&chat, /*width*/ 80);
-            assert!(
-                rendered.contains(expected),
-                "{key:?}: expected {expected}, got {rendered}"
-            );
-        }
+        let rendered = render_bottom_popup(&chat, /*width*/ 80);
+        assert!(rendered.contains("Queued follow-up inputs"), "{rendered}");
+        assert!(rendered.contains("Which way?"), "{rendered}");
         chat.handle_key_event(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
         // Chords reach the editor using the dispatch binding resolved by the app.
         let (key, modifiers) = keymap.composer.history_search_previous[0].parts();

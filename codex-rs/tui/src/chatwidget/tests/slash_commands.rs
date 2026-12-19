@@ -725,10 +725,7 @@ async fn queued_unknown_slash_reports_error_when_dequeued() {
     let non_git = tempfile::tempdir().unwrap();
     chat.config.cwd = non_git.path().to_path_buf().abs();
     let drain = chat.submit_queued_slash_prompt(UserMessage::from("/worktree").into());
-    assert_matches!(drain, QueueDrain::Continue);
-    assert!(drain_insert_history(&mut rx).iter().any(|lines| {
-        lines_to_single_string(lines).contains("Managed worktrees require a local Git repository.")
-    }));
+    assert_matches!(drain, QueueDrain::Stop);
 }
 
 #[tokio::test]

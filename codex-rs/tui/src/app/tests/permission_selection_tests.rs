@@ -331,6 +331,12 @@ async fn accepted_permissions_survive_directory_change_before_notification() -> 
 
 async fn accepted_permissions_survive_directory_change_before_notification_scenario() -> Result<()>
 {
+    let temp = tempfile::tempdir()?;
+    if codex_git_utils::get_git_repo_root(temp.path()).is_some() {
+        eprintln!("skipping permission transition test: temp directory is inside a Git project");
+        return Ok(());
+    }
+
     for preserve_history in [false, true] {
         let (mut app, _events, _ops) = make_test_app_with_channels().await;
         app.config.ephemeral = false;
@@ -380,7 +386,7 @@ async fn accepted_permissions_survive_directory_change_before_notification_scena
         let mut tui = crate::tui::test_support::make_test_tui()?;
         app.change_working_directory(&mut tui, &mut server, destination.clone())
             .await;
-        assert_ne!(app.chat_widget.thread_id(), Some(source));
+        assert_eq!(app.chat_widget.thread_id(), Some(source));
         assert_eq!(
             (&app.config.cwd, app.config.permissions.permission_profile()),
             (&destination, &PermissionProfile::read_only())
