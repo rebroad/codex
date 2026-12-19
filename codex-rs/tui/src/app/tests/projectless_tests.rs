@@ -7,11 +7,19 @@ use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn projectless_permissions_survive_session_transitions_without_trust() -> Result<()> {
+    let source = tempfile::tempdir()?;
+    // This scenario requires a genuinely projectless temporary directory.
+    // Some hosts place their temp directory below a Git worktree; the trust
+    // resolver then treats it as a project and this flow is no longer valid.
+    if codex_git_utils::get_git_repo_root(source.path()).is_some() {
+        eprintln!("skipping projectless permission test: temp directory is inside a Git project");
+        return Ok(());
+    }
+
     let (mut app, mut events, _) = make_test_app_with_channels().await;
     let home = tempfile::tempdir()?;
     app.config.codex_home = home.path().to_path_buf().abs();
     app.config.sqlite = codex_state::SqliteConfig::new_for_testing(home.path().abs());
-    let source = tempfile::tempdir()?;
     let destination = tempfile::tempdir()?;
     let model = core_test_support::responses::start_mock_server().await;
     let response = core_test_support::responses::mount_sse_once(
@@ -37,11 +45,11 @@ sandbox = "unelevated"
             model.uri()
         ),
     )?;
-    let root_is_git_repo = std::path::Path::new("/.git").exists();
-    if root_is_git_repo {
+    let enclosing_git_root = codex_git_utils::get_git_repo_root(source.path());
+    if let Some(root) = enclosing_git_root.as_ref() {
         crate::legacy_core::config::set_project_trust_level(
             &app.config.codex_home,
-            std::path::Path::new("/"),
+            root.as_path(),
             codex_protocol::config_types::TrustLevel::Trusted,
         )
         .map_err(|error| color_eyre::eyre::eyre!(error.to_string()))?;
@@ -73,7 +81,7 @@ sandbox = "unelevated"
             .can_write_local_path_with_cwd(source.path(), source.path())
     );
     let initial_approval_policy = app.config.permissions.approval_policy.value().clone();
-    if !root_is_git_repo {
+    if enclosing_git_root.is_none() {
         assert!(matches!(
             initial_approval_policy,
             codex_protocol::protocol::AskForApproval::Granular(_)
@@ -176,7 +184,7 @@ sandbox = "unelevated"
     .await??;
     response.single_request();
     let (next, _) = app.load_new_session_config(&server).await?;
-    if root_is_git_repo {
+    if enclosing_git_root.is_some() {
         assert_eq!(
             next.permissions.active_permission_profile(),
             Some(ActivePermissionProfile::new(":workspace"))
@@ -208,9 +216,9 @@ sandbox = "unelevated"
             .effective_permission_profile()
             .file_system_sandbox_policy()
             .can_write_local_path_with_cwd(destination.path(), destination.path()),
-        root_is_git_repo
+        enclosing_git_root.is_some()
     );
-    if !root_is_git_repo {
+    if enclosing_git_root.is_none() {
         assert!(!std::fs::read_to_string(home.path().join("config.toml"))?.contains("trust_level"));
     }
     let untrusted = tempfile::tempdir()?;
