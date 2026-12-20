@@ -1215,6 +1215,9 @@ pub struct Config {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct ToolRegistryConfig {
+    /// Explicit allow-list of built-in tools. Omission keeps the default tool set;
+    /// an empty list disables all built-in tools.
+    pub builtin_enabled_tools: Option<Vec<String>>,
     /// Fail the turn when multiple tools share the same effective name.
     pub error_on_tool_collisions: bool,
     /// Include authoritative tool information in per-turn request metadata.
@@ -4011,6 +4014,10 @@ impl Config {
             resolve_experimental_request_user_input_enabled(&cfg);
         let update_plan_enabled = resolve_update_plan_enabled(&cfg);
         let tool_registry = ToolRegistryConfig {
+            builtin_enabled_tools: cfg
+                .tools
+                .as_ref()
+                .and_then(|tools| tools.builtin_enabled_tools.clone()),
             error_on_tool_collisions: cfg
                 .features
                 .as_ref()

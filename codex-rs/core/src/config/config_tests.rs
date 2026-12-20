@@ -560,6 +560,22 @@ enabled = false
 }
 
 #[test]
+fn tools_builtin_enabled_tools_deserializes() {
+    let cfg: ConfigToml = toml::from_str(
+        r#"
+[tools]
+builtin_enabled_tools = ["exec_command"]
+"#,
+    )
+    .expect("TOML deserialization should succeed");
+
+    assert_eq!(
+        cfg.tools.and_then(|tools| tools.builtin_enabled_tools),
+        Some(vec!["exec_command".to_string()])
+    );
+}
+
+#[test]
 fn tools_web_search_true_deserializes_to_none() {
     let cfg: ConfigToml = toml::from_str(
         r#"
@@ -572,6 +588,7 @@ web_search = true
     assert_eq!(
         cfg.tools,
         Some(ToolsToml {
+            builtin_enabled_tools: None,
             web_search: None,
             experimental_request_user_input: None,
             update_plan: None,
@@ -592,6 +609,7 @@ web_search = false
     assert_eq!(
         cfg.tools,
         Some(ToolsToml {
+            builtin_enabled_tools: None,
             web_search: None,
             experimental_request_user_input: None,
             update_plan: None,
@@ -611,6 +629,7 @@ fn tools_experimental_request_user_input_defaults_to_enabled() {
     assert_eq!(
         cfg.tools,
         Some(ToolsToml {
+            builtin_enabled_tools: None,
             web_search: None,
             experimental_request_user_input: Some(ExperimentalRequestUserInput { enabled: true }),
             update_plan: None,
@@ -631,6 +650,7 @@ enabled = false
     assert_eq!(
         cfg.tools,
         Some(ToolsToml {
+            builtin_enabled_tools: None,
             web_search: None,
             experimental_request_user_input: Some(ExperimentalRequestUserInput { enabled: false }),
             update_plan: None,
@@ -639,11 +659,37 @@ enabled = false
 }
 
 #[tokio::test]
+async fn load_config_resolves_builtin_tool_allow_list() -> std::io::Result<()> {
+    let codex_home = tempdir()?;
+    let config = Config::load_from_base_config_with_overrides(
+        ConfigToml {
+            tools: Some(ToolsToml {
+                builtin_enabled_tools: Some(vec!["exec_command".to_string()]),
+                web_search: None,
+                experimental_request_user_input: None,
+                update_plan: None,
+            }),
+            ..ConfigToml::default()
+        },
+        ConfigOverrides::default(),
+        codex_home.abs(),
+    )
+    .await?;
+
+    assert_eq!(
+        config.tool_registry.builtin_enabled_tools,
+        Some(vec!["exec_command".to_string()])
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn load_config_resolves_experimental_request_user_input_enabled() -> std::io::Result<()> {
     let codex_home = tempdir()?;
     let config = Config::load_from_base_config_with_overrides(
         ConfigToml {
             tools: Some(ToolsToml {
+                builtin_enabled_tools: None,
                 web_search: None,
                 experimental_request_user_input: Some(ExperimentalRequestUserInput {
                     enabled: false,

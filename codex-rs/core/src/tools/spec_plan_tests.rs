@@ -973,6 +973,31 @@ async fn update_plan_tool_respects_config_gate() {
 }
 
 #[tokio::test]
+async fn builtin_tool_allow_list_can_disable_all_builtin_tools() {
+    let disabled = probe(|turn| {
+        update_config(turn, |config| {
+            config.tool_registry.builtin_enabled_tools = Some(Vec::new());
+        });
+    })
+    .await;
+
+    disabled.assert_visible_lacks(&["exec_command", "update_plan"]);
+    disabled.assert_registered_lacks(&["exec_command", "update_plan"]);
+
+    let allowed = probe(|turn| {
+        update_config(turn, |config| {
+            config.update_plan_enabled = true;
+            config.tool_registry.builtin_enabled_tools = Some(vec!["update_plan".to_string()]);
+        });
+    })
+    .await;
+    allowed.assert_visible_contains(&["update_plan"]);
+    allowed.assert_registered_contains(&["update_plan"]);
+    allowed.assert_visible_lacks(&["exec_command"]);
+    allowed.assert_registered_lacks(&["exec_command"]);
+}
+
+#[tokio::test]
 async fn request_user_input_stays_direct_in_code_mode_only() {
     let plan = probe(|turn| {
         set_features(turn, &[Feature::CodeMode, Feature::CodeModeOnly]);

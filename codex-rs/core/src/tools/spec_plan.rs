@@ -171,12 +171,11 @@ pub(crate) fn build_tool_router(
         &mut registry,
     );
     append_dynamic_tool_runtimes(&turn_context.dynamic_tools, &mut registry);
-    let hosted_specs = hosted_model_tool_specs(
+    let mut hosted_specs = hosted_model_tool_specs(
         turn_context,
         model_info,
         standalone_web_search_tool.as_slice(),
     );
-
     finalize_tool_router(
         turn_context,
         model_info,
@@ -184,6 +183,34 @@ pub(crate) fn build_tool_router(
         hosted_specs,
         &session.services.tool_search_handler_cache,
     )
+}
+
+fn apply_builtin_tool_allow_list(
+    turn_context: &TurnContext,
+    registry: &mut ToolRegistry,
+    hosted_specs: &mut Vec<ToolSpec>,
+) {
+    let is_allowed = |name: &str| builtin_tool_allowed(turn_context, name);
+    let removed = registry
+        .entries()
+        .filter(|tool| {
+            !tool.runtime.is_third_party_tool() && !is_allowed(&tool.runtime.tool_name().name)
+        })
+        .map(|tool| tool.runtime.tool_name())
+        .collect::<Vec<_>>();
+    for name in removed {
+        registry.remove(&name);
+    }
+    hosted_specs.retain(|spec| is_allowed(spec.name()));
+}
+
+fn builtin_tool_allowed(turn_context: &TurnContext, name: &str) -> bool {
+    turn_context
+        .config
+        .tool_registry
+        .builtin_enabled_tools
+        .as_ref()
+        .is_none_or(|allowed_tools| allowed_tools.iter().any(|allowed| allowed == name))
 }
 
 /// Use the effective mode because the model can override the thread's configured mode.
@@ -391,6 +418,7 @@ pub(crate) fn finalize_tool_router(
     }
     let tool_search_name = ToolName::plain(TOOL_SEARCH_TOOL_NAME);
     let search_exposure = if model_info.supports_search_tool
+        && builtin_tool_allowed(turn_context, TOOL_SEARCH_TOOL_NAME)
         && registry.tool_policy.allows(&tool_search_name)
         && registry.entries().any(|tool| {
             tool.runtime.tool_name() != tool_search_name
@@ -467,6 +495,7 @@ pub(crate) fn finalize_tool_router(
     .map_err(|error| CodexErrorDetails::InvalidRequest(error.to_string()))?;
     let code_mode_tool_names =
         register_code_mode_executors(turn_context, model_info, &mut registry, &indirect_prefixes);
+    apply_builtin_tool_allow_list(turn_context, &mut registry, &mut hosted_specs);
     let include_tool_namespaces_info = turn_context
         .config
         .tool_registry

@@ -750,6 +750,10 @@ pub struct RealtimeAudioToml {
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct ToolsToml {
+    /// Explicit allow-list of built-in tools. Omission keeps the default tool set;
+    /// an empty list disables all built-in tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin_enabled_tools: Option<Vec<String>>,
     #[serde(
         default,
         deserialize_with = "deserialize_optional_web_search_tool_config"
