@@ -1996,11 +1996,12 @@ if [[ "${PACKAGE_NPM}" == true && "${#PACKAGE_TARGETS[@]}" -eq 0 ]]; then
 fi
 
 # Keep optimized musl builds usable on memory-constrained developer machines.
-# Thin LTO can make the final Codex CLI rustc process consume many GiB, so use
-# release optimization without LTO and limit parallel Cargo work by default.
+# Thin LTO can make the final Codex CLI rustc process consume many GiB, and
+# multiple large rustc processes can still create memory pressure without LTO.
+# Use release optimization without LTO and serialize Cargo work by default.
 # Explicit caller settings still take precedence.
 if [[ "${MODE}" == release && "${TARGET_MODE}" == musl ]]; then
-  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
   export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-false}"
 fi
 
