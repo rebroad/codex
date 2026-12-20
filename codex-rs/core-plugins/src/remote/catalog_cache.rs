@@ -7,6 +7,7 @@ use codex_login::CodexAuth;
 use serde::Deserialize;
 use serde::Deserializer;
 use serde::Serialize;
+use serde::de::IgnoredAny;
 use serde::de::SeqAccess;
 use serde::de::Visitor;
 use std::fmt;
@@ -82,6 +83,35 @@ struct RemoteDiscoverablePluginCatalogDiskCache {
     plugins: Vec<super::RemoteDiscoverablePlugin>,
 }
 
+#[derive(Deserialize)]
+struct RemoteDiscoverablePluginDirectoryItem {
+    id: String,
+    name: String,
+    scope: RemotePluginScope,
+    #[serde(default)]
+    discoverability: Option<super::RemotePluginShareDiscoverability>,
+    installation_policy: codex_app_server_protocol::PluginInstallPolicy,
+    #[serde(rename = "status", default)]
+    availability: codex_app_server_protocol::PluginAvailability,
+    release: RemoteDiscoverablePluginRelease,
+}
+
+#[derive(Deserialize)]
+struct RemoteDiscoverablePluginRelease {
+    display_name: String,
+    description: String,
+    #[serde(default)]
+    app_ids: Vec<String>,
+    interface: RemoteDiscoverablePluginReleaseInterface,
+    #[serde(default)]
+    skills: Vec<IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+struct RemoteDiscoverablePluginReleaseInterface {
+    short_description: Option<String>,
+}
+
 fn deserialize_remote_discoverable_plugins<'de, D>(
     deserializer: D,
 ) -> Result<Vec<super::RemoteDiscoverablePlugin>, D::Error>
@@ -102,16 +132,63 @@ where
             A: SeqAccess<'de>,
         {
             let mut plugins = Vec::new();
-            while let Some(plugin) = seq.next_element::<RemotePluginDirectoryItem>()? {
-                match super::remote_discoverable_plugin_from_directory_item(&plugin) {
-                    Ok(plugin) => plugins.push(plugin),
-                    Err(err) => {
-                        tracing::warn!(
-                            error = %err,
-                            "ignoring cached remote plugin recommendation entry"
-                        );
-                    }
-                }
+            while let Some(plugin) = seq.next_element::<RemoteDiscoverablePluginDirectoryItem>()? {
+                let marketplace_name = match plugin.scope {
+                    RemotePluginScope::Global => super::REMOTE_GLOBAL_MARKETPLACE_NAME,
+                    RemotePluginScope::User => super::REMOTE_CREATED_BY_ME_MARKETPLACE_NAME,
+                    RemotePluginScope::Workspace => match plugin.discoverability {
+                        Some(super::RemotePluginShareDiscoverability::Listed) => {
+                            super::REMOTE_WORKSPACE_MARKETPLACE_NAME
+                        }
+                        Some(
+                            super::RemotePluginShareDiscoverability::Private
+                            | super::RemotePluginShareDiscoverability::Unlisted,
+                        ) => super::REMOTE_WORKSPACE_SHARED_WITH_ME_MARKETPLACE_NAME,
+                        None => {
+                            tracing::warn!(
+                                plugin_id = %plugin.id,
+                                "ignoring cached remote plugin recommendation entry without discoverability"
+                            );
+                            continue;
+                        }
+                    },
+                };
+                let plugin_id =
+                    match super::PluginId::new(plugin.name.clone(), marketplace_name.to_string()) {
+                        Ok(plugin_id) => plugin_id,
+                        Err(err) => {
+                            tracing::warn!(
+                                error = %err,
+                                "ignoring cached remote plugin recommendation entry"
+                            );
+                            continue;
+                        }
+                    };
+                let display_name = (!plugin.release.display_name.trim().is_empty())
+                    .then(|| plugin.release.display_name.trim().to_string())
+                    .unwrap_or_else(|| plugin.name.clone());
+                let description = plugin
+                    .release
+                    .interface
+                    .short_description
+                    .and_then(|value| {
+                        let value = value.trim();
+                        (!value.is_empty()).then(|| value.to_string())
+                    })
+                    .or_else(|| {
+                        let value = plugin.release.description.trim();
+                        (!value.is_empty()).then(|| value.to_string())
+                    });
+                plugins.push(super::RemoteDiscoverablePlugin {
+                    config_id: plugin_id.as_key(),
+                    remote_plugin_id: plugin.id,
+                    name: display_name,
+                    description,
+                    has_skills: !plugin.release.skills.is_empty(),
+                    app_ids: plugin.release.app_ids,
+                    install_policy: plugin.installation_policy,
+                    availability: plugin.availability,
+                });
             }
             Ok(plugins)
         }
