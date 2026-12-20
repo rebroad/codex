@@ -145,7 +145,7 @@ fn test_tempdir(prefix: &str) -> tempfile::TempDir {
     let root = std::env::var_os("TMPDIR")
         .filter(|path| !path.is_empty())
         .map(std::path::PathBuf::from)
-        .or_else(|| {
+        .or({
             #[cfg(target_os = "android")]
             {
                 std::env::var_os("PREFIX")
