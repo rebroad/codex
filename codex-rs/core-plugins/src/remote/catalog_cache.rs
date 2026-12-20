@@ -5,7 +5,12 @@ use chrono::DateTime;
 use chrono::Utc;
 use codex_login::CodexAuth;
 use serde::Deserialize;
+use serde::Deserializer;
 use serde::Serialize;
+use serde::de::SeqAccess;
+use serde::de::Visitor;
+use std::fmt;
+use std::io::BufReader;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -68,6 +73,51 @@ struct RemotePluginCatalogDiskCache {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fetched_at: Option<DateTime<Utc>>,
     plugins: Vec<RemotePluginDirectoryItem>,
+}
+
+#[derive(Deserialize)]
+struct RemoteDiscoverablePluginCatalogDiskCache {
+    schema_version: u8,
+    #[serde(deserialize_with = "deserialize_remote_discoverable_plugins")]
+    plugins: Vec<super::RemoteDiscoverablePlugin>,
+}
+
+fn deserialize_remote_discoverable_plugins<'de, D>(
+    deserializer: D,
+) -> Result<Vec<super::RemoteDiscoverablePlugin>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct RemoteDiscoverablePluginsVisitor;
+
+    impl<'de> Visitor<'de> for RemoteDiscoverablePluginsVisitor {
+        type Value = Vec<super::RemoteDiscoverablePlugin>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a sequence of remote plugin directory items")
+        }
+
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: SeqAccess<'de>,
+        {
+            let mut plugins = Vec::new();
+            while let Some(plugin) = seq.next_element::<RemotePluginDirectoryItem>()? {
+                match super::remote_discoverable_plugin_from_directory_item(&plugin) {
+                    Ok(plugin) => plugins.push(plugin),
+                    Err(err) => {
+                        tracing::warn!(
+                            error = %err,
+                            "ignoring cached remote plugin recommendation entry"
+                        );
+                    }
+                }
+            }
+            Ok(plugins)
+        }
+    }
+
+    deserializer.deserialize_seq(RemoteDiscoverablePluginsVisitor)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,28 +186,15 @@ impl RemoteDiscoverablePluginsCache {
             return plugins;
         }
 
-        let Some(cached) = load_cached_directory_plugins(
+        let Some(plugins) = load_cached_remote_discoverable_plugins(
             codex_home,
             config,
             auth,
             RemotePluginScope::Global,
-            /*collection*/ None,
         ) else {
             self.clear();
             return Arc::from([]);
         };
-        let plugins = cached
-            .plugins
-            .iter()
-            .filter_map(|plugin| match super::remote_discoverable_plugin_from_directory_item(plugin)
-            {
-                Ok(plugin) => Some(plugin),
-                Err(err) => {
-                    tracing::warn!(error = %err, "ignoring cached remote plugin recommendation entry");
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
         let plugins: Arc<[super::RemoteDiscoverablePlugin]> = plugins.into();
         if cache_file_identity(&path).as_ref() == Some(&identity) {
             self.store(path, identity, Arc::clone(&plugins));
@@ -224,6 +261,46 @@ pub(crate) fn cached_directory_plugins_file_exists(
 ) -> bool {
     RemotePluginCatalogCacheKey::new(config, auth, scope, /*collection*/ None)
         .is_some_and(|cache_key| cache_path(codex_home, &cache_key).is_file())
+}
+
+fn load_cached_remote_discoverable_plugins(
+    codex_home: &Path,
+    config: &RemotePluginServiceConfig,
+    auth: &CodexAuth,
+    scope: RemotePluginScope,
+) -> Option<Vec<super::RemoteDiscoverablePlugin>> {
+    let cache_key =
+        RemotePluginCatalogCacheKey::new(config, auth, scope, /*collection*/ None)?;
+    let cache_path = cache_path(codex_home, &cache_key);
+    let file = match std::fs::File::open(&cache_path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(err) => {
+            warn!(
+                cache_path = %cache_path.display(),
+                "failed to read remote plugin catalog disk cache: {err}"
+            );
+            return None;
+        }
+    };
+    let cache: RemoteDiscoverablePluginCatalogDiskCache =
+        match serde_json::from_reader(BufReader::new(file)) {
+            Ok(cache) => cache,
+            Err(err) => {
+                warn!(
+                    cache_path = %cache_path.display(),
+                    "failed to parse remote plugin catalog disk cache: {err}"
+                );
+                let _ = std::fs::remove_file(cache_path);
+                return None;
+            }
+        };
+    if cache.schema_version != REMOTE_PLUGIN_CATALOG_DISK_CACHE_SCHEMA_VERSION {
+        let _ = std::fs::remove_file(cache_path);
+        return None;
+    }
+
+    Some(cache.plugins)
 }
 
 pub(crate) fn load_cached_directory_plugins(
