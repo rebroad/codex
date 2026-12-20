@@ -171,7 +171,7 @@ pub(crate) fn build_tool_router(
         &mut registry,
     );
     append_dynamic_tool_runtimes(&turn_context.dynamic_tools, &mut registry);
-    let mut hosted_specs = hosted_model_tool_specs(
+    let hosted_specs = hosted_model_tool_specs(
         turn_context,
         model_info,
         standalone_web_search_tool.as_slice(),
