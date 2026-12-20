@@ -272,17 +272,7 @@ fn load_cached_remote_discoverable_plugins(
     let cache_key =
         RemotePluginCatalogCacheKey::new(config, auth, scope, /*collection*/ None)?;
     let cache_path = cache_path(codex_home, &cache_key);
-    let file = match std::fs::File::open(&cache_path) {
-        Ok(file) => file,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(err) => {
-            warn!(
-                cache_path = %cache_path.display(),
-                "failed to read remote plugin catalog disk cache: {err}"
-            );
-            return None;
-        }
-    };
+    let file = open_cache_file(&cache_path)?;
     let cache: RemoteDiscoverablePluginCatalogDiskCache =
         match serde_json::from_reader(BufReader::new(file)) {
             Ok(cache) => cache,
@@ -303,6 +293,20 @@ fn load_cached_remote_discoverable_plugins(
     Some(cache.plugins)
 }
 
+fn open_cache_file(cache_path: &Path) -> Option<std::fs::File> {
+    match std::fs::File::open(cache_path) {
+        Ok(file) => Some(file),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            warn!(
+                cache_path = %cache_path.display(),
+                "failed to read remote plugin catalog disk cache: {err}"
+            );
+            None
+        }
+    }
+}
+
 pub(crate) fn load_cached_directory_plugins(
     codex_home: &Path,
     config: &RemotePluginServiceConfig,
@@ -312,18 +316,8 @@ pub(crate) fn load_cached_directory_plugins(
 ) -> Option<CachedDirectoryPlugins> {
     let cache_key = RemotePluginCatalogCacheKey::new(config, auth, scope, collection)?;
     let cache_path = cache_path(codex_home, &cache_key);
-    let bytes = match std::fs::read(&cache_path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(err) => {
-            warn!(
-                cache_path = %cache_path.display(),
-                "failed to read remote plugin catalog disk cache: {err}"
-            );
-            return None;
-        }
-    };
-    let cache: RemotePluginCatalogDiskCache = match serde_json::from_slice(&bytes) {
+    let file = open_cache_file(&cache_path)?;
+    let cache: RemotePluginCatalogDiskCache = match serde_json::from_reader(BufReader::new(file)) {
         Ok(cache) => cache,
         Err(err) => {
             warn!(
