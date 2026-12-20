@@ -33,6 +33,7 @@ use crate::settings::DEFAULT_SHUTDOWN_GRACE_SECONDS;
 
 const STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const STOP_FORCE_TIMEOUT: Duration = Duration::from_secs(10);
+const HANDOFF_FORCE_AFTER: Duration = Duration::from_secs(5 * 60);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const STDERR_LOG_TAIL_BYTES: u64 = 4096;
 
@@ -90,7 +91,7 @@ enum PidFileState {
 #[derive(Clone, Copy)]
 enum StopPolicy {
     ForceAfter(Duration),
-    WaitForHandoff,
+    WaitForHandoff { force_after: Duration },
 }
 
 #[derive(Debug, Clone)]
@@ -181,9 +182,15 @@ impl PidBackend {
         .await
     }
 
-    /// Requests an app-server handoff and waits for it to exit without a force-kill timeout.
+    /// Requests an app-server handoff, then force-stops it if the handoff does not finish.
     pub(crate) async fn stop_after_handoff(&self) -> Result<()> {
-        self.stop_with_policy(StopPolicy::WaitForHandoff).await
+        self.stop_after_handoff_with_timeout(HANDOFF_FORCE_AFTER)
+            .await
+    }
+
+    async fn stop_after_handoff_with_timeout(&self, force_after: Duration) -> Result<()> {
+        self.stop_with_policy(StopPolicy::WaitForHandoff { force_after })
+            .await
     }
 
     async fn stop_with_policy(&self, policy: StopPolicy) -> Result<()> {
@@ -201,11 +208,11 @@ impl PidBackend {
             let pid = record.pid;
             crate::diagnostics::event("shutdown_requested", serde_json::json!({ "pid": pid }));
             let started_at = tokio::time::Instant::now();
-            let force_after = match policy {
-                StopPolicy::ForceAfter(duration) => Some(duration),
-                StopPolicy::WaitForHandoff => None,
+            let (force_after, wait_for_handoff) = match policy {
+                StopPolicy::ForceAfter(duration) => (duration, false),
+                StopPolicy::WaitForHandoff { force_after } => (force_after, true),
             };
-            let deadline = force_after.map(|duration| started_at + duration + STOP_FORCE_TIMEOUT);
+            let deadline = started_at + force_after + STOP_FORCE_TIMEOUT;
             let mut next_handoff_diagnostic = started_at + Duration::from_secs(30);
             #[cfg(unix)]
             self.terminate_process(pid)?;
@@ -255,10 +262,10 @@ impl PidBackend {
                         PidFileState::Starting | PidFileState::Running(_) => break,
                     }
                 }
-                if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+                if tokio::time::Instant::now() >= deadline {
                     break;
                 }
-                if !forced && force_after.is_some_and(|duration| started_at.elapsed() >= duration) {
+                if !forced && started_at.elapsed() >= force_after {
                     crate::diagnostics::event("shutdown_forced", serde_json::json!({ "pid": pid }));
                     #[cfg(unix)]
                     self.force_terminate_process(pid)?;
@@ -266,7 +273,7 @@ impl PidBackend {
                     process.terminate()?;
                     forced = true;
                 }
-                if force_after.is_none() && tokio::time::Instant::now() >= next_handoff_diagnostic {
+                if wait_for_handoff && tokio::time::Instant::now() >= next_handoff_diagnostic {
                     crate::diagnostics::event(
                         "handoff_waiting",
                         serde_json::json!({

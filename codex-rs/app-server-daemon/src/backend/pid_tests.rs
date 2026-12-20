@@ -635,6 +635,61 @@ async fn stop_after_handoff_does_not_force_kill_a_slow_app_server() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn stop_after_handoff_force_kills_after_timeout() {
+    let temp = TempDir::new().expect("temp dir");
+    let ready = temp.path().join("handoff_timeout.ready");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--exact", "backend::pid::tests::shutdown_grace_child"])
+        .env("CODEX_TEST_SHUTDOWN_GRACE_READY", &ready)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn app-server shim");
+    let pid = child.id();
+    let wait_until = tokio::time::Instant::now() + Duration::from_secs(3);
+    while !ready.exists() {
+        assert!(
+            tokio::time::Instant::now() < wait_until,
+            "shim did not start"
+        );
+        sleep(Duration::from_millis(10)).await;
+    }
+    let record = PidRecord {
+        pid,
+        process_start_time: super::read_process_start_time(pid)
+            .await
+            .expect("start time"),
+        process_identity: None,
+        executable_identity: None,
+    };
+    let pid_file = temp.path().join("handoff_timeout.pid");
+    tokio::fs::write(
+        &pid_file,
+        serde_json::to_vec(&record).expect("serialize pid"),
+    )
+    .await
+    .expect("write pid file");
+    let backend = PidBackend::new(
+        temp.path().join("codex"),
+        pid_file,
+        /*remote_control_enabled*/ false,
+    );
+
+    backend
+        .stop_after_handoff_with_timeout(Duration::from_millis(100))
+        .await
+        .expect("force-stop app-server after handoff timeout");
+    let _ = child.wait();
+    assert!(
+        !backend
+            .record_is_active(&record)
+            .await
+            .expect("child status")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn stopping_updater_signals_its_installer_process_group() {
     use std::os::unix::process::CommandExt;
 
