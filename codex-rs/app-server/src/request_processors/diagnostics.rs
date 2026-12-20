@@ -30,13 +30,13 @@ pub(crate) fn read_server_diagnostics() -> ServerDiagnosticsResponse {
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
 fn read_allocator_gauges() -> Vec<ServerDiagnosticsGauge> {
-    use tikv_jemalloc_ctl::{epoch, stats};
+    use tikv_jemalloc_ctl::{epoch, profiling, stats};
 
     if epoch::advance().is_err() {
         return Vec::new();
     }
 
-    [
+    let mut gauges = [
         ("jemalloc.allocated_bytes", stats::allocated::read()),
         ("jemalloc.active_bytes", stats::active::read()),
         ("jemalloc.resident_bytes", stats::resident::read()),
@@ -50,7 +50,33 @@ fn read_allocator_gauges() -> Vec<ServerDiagnosticsGauge> {
             value: value as u64,
         })
     })
-    .collect()
+    .collect::<Vec<_>>();
+
+    gauges.extend(
+        [
+            (
+                "jemalloc.profiling_enabled",
+                profiling::prof::read().map(u64::from),
+            ),
+            (
+                "jemalloc.profiling_final_dump_enabled",
+                profiling::prof_final::read().map(u64::from),
+            ),
+            (
+                "jemalloc.profiling_sample_log2",
+                profiling::lg_prof_sample::read().map(|value| value as u64),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(name, value)| {
+            value.ok().map(|value| ServerDiagnosticsGauge {
+                name: name.to_string(),
+                value,
+            })
+        }),
+    );
+
+    gauges
 }
 
 #[cfg(not(all(
