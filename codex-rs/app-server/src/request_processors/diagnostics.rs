@@ -32,10 +32,7 @@ pub(crate) fn read_server_diagnostics() -> ServerDiagnosticsResponse {
 fn read_allocator_gauges() -> Vec<ServerDiagnosticsGauge> {
     use tikv_jemalloc_ctl::{epoch, stats};
 
-    let Ok(epoch) = epoch::mib() else {
-        return Vec::new();
-    };
-    if epoch.advance().is_err() {
+    if epoch::advance().is_err() {
         return Vec::new();
     }
 
