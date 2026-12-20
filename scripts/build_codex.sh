@@ -1995,6 +1995,15 @@ if [[ "${PACKAGE_NPM}" == true && "${#PACKAGE_TARGETS[@]}" -eq 0 ]]; then
   die "npm packaging requires at least one target"
 fi
 
+# Keep optimized musl builds usable on memory-constrained developer machines.
+# Thin LTO can make the final Codex CLI rustc process consume many GiB, so use
+# release optimization without LTO and limit parallel Cargo work by default.
+# Explicit caller settings still take precedence.
+if [[ "${MODE}" == release && "${TARGET_MODE}" == musl ]]; then
+  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+  export CARGO_PROFILE_RELEASE_LTO="${CARGO_PROFILE_RELEASE_LTO:-false}"
+fi
+
 require_cmd git
 require_cmd python3
 if [[ "${PUBLISH}" == true ]]; then
