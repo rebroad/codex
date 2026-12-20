@@ -268,7 +268,7 @@ async fn pid_record_captures_the_resolved_launch_binary() {
     assert_eq!(
         record.executable_identity,
         Some(
-            crate::managed_install::executable_identity(&original)
+            crate::managed_install::executable_identity_for_app_server_pid(&original)
                 .await
                 .expect("original identity")
         )
@@ -278,7 +278,7 @@ async fn pid_record_captures_the_resolved_launch_binary() {
     assert_ne!(
         record.executable_identity,
         Some(
-            crate::managed_install::executable_identity(&selected)
+            crate::managed_install::executable_identity_for_app_server_pid(&selected)
                 .await
                 .expect("replacement identity")
         )
