@@ -164,9 +164,11 @@ where
                             continue;
                         }
                     };
-                let display_name = (!plugin.release.display_name.trim().is_empty())
-                    .then(|| plugin.release.display_name.trim().to_string())
-                    .unwrap_or_else(|| plugin.name.clone());
+                let display_name = if !plugin.release.display_name.trim().is_empty() {
+                    plugin.release.display_name.trim().to_string()
+                } else {
+                    plugin.name.clone()
+                };
                 let description = plugin
                     .release
                     .interface
