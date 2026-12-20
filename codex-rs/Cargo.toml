@@ -511,7 +511,7 @@ tempfile = "3.23.0"
 test-log = "0.2.19"
 textwrap = "0.16.2"
 thiserror = "2.0.17"
-tikv-jemallocator = { version = "=0.7.0", features = ["stats"] }
+tikv-jemallocator = { version = "=0.7.0", features = ["profiling", "stats"] }
 tikv-jemalloc-ctl = { version = "=0.7.0", features = ["stats"] }
 time = "0.3.47"
 tiny_http = "0.12"
