@@ -56,6 +56,7 @@ ALLOW_CONCURRENT_BUILD="false"
 RESTART_APP_SERVER=""
 PROFILE_OPTION_SET="false"
 KEEP_DEBUG_SYMBOLS="false"
+JEMALLOC_PROFILING_LIBUNWIND="false"
 SOURCE_LOCK_BACKUP=""
 ANDROID_PSI_NOTICE_DIR=""
 ANDROID_BALLAST_PID=""
@@ -114,6 +115,7 @@ Options:
   --preflight-only         Run syntax/tooling checks without compiling
   --no-sync                Reuse the already-synced external source tree
   --keep-debug-symbols     Keep symbols in installed binaries for profiling
+  --jemalloc-profiling     Build musl with jemalloc profiling and libunwind
   --allow-concurrent-build  Bypass the shared Cargo target lock and share the target directory
   --restart                 Restart local/remote app-servers after installation
   --restart-if-idle         Restart local/remote app-servers after changed installs when idle
@@ -894,7 +896,7 @@ build_armv7_bwrap() {
 }
 
 cargo_build() {
-  local mode="${1}" target_mode="${2}" profile="${3:-${CARGO_PROFILE}}" purpose="${CODEX_CARGO_PURPOSE:-build}" profile_args=() target triple target_dir psi_probe_status
+  local mode="${1}" target_mode="${2}" profile="${3:-${CARGO_PROFILE}}" purpose="${CODEX_CARGO_PURPOSE:-build}" profile_args=() feature_args=() target triple target_dir psi_probe_status
   case "${profile}" in
     release) profile_args+=(--release) ;;
     dev-small) profile_args+=(--profile dev-small) ;;
@@ -986,6 +988,18 @@ PY
     target=""
   fi
   local -a env_args=()
+  if [[ "${JEMALLOC_PROFILING_LIBUNWIND}" == true ]]; then
+    [[ "${target_mode}" == musl ]] || die "--jemalloc-profiling currently requires --target musl"
+    local libunwind_prefix="${CODEX_JEMALLOC_LIBUNWIND_PREFIX:-}"
+    [[ -n "${libunwind_prefix}" ]] || die "--jemalloc-profiling requires CODEX_JEMALLOC_LIBUNWIND_PREFIX"
+    [[ -f "${libunwind_prefix}/include/libunwind.h" && -f "${libunwind_prefix}/lib/libunwind.a" ]] \
+      || die "libunwind headers and static library not found under ${libunwind_prefix}"
+    feature_args+=(--features codex-cli/jemalloc-profiling-libunwind)
+    env_args+=(
+      C_INCLUDE_PATH="${libunwind_prefix}/include${C_INCLUDE_PATH:+:${C_INCLUDE_PATH}}"
+      LIBRARY_PATH="${libunwind_prefix}/lib${LIBRARY_PATH:+:${LIBRARY_PATH}}"
+    )
+  fi
   if [[ "${target_mode}" == native ]]; then
     env_args+=(
       -u CARGO_TARGET_DIR
@@ -1093,6 +1107,7 @@ PY
     cmd+=(--bin codex --bin codex-code-mode-host --bin test_stdio_server)
   fi
   [[ -n "${target}" ]] && cmd+=(--target "${target}")
+  cmd+=("${feature_args[@]}")
   cmd+=( "${profile_args[@]}" )
   if [[ "${LOCKFILE_REGENERATION_REQUIRED}" == true ]]; then
     cmd+=(--offline)
@@ -1894,6 +1909,7 @@ while (($#)); do
     --preflight-only) PREFLIGHT_ONLY=true; shift ;;
     --no-sync) NO_SYNC=1; shift ;;
     --keep-debug-symbols) KEEP_DEBUG_SYMBOLS=true; shift ;;
+    --jemalloc-profiling) JEMALLOC_PROFILING_LIBUNWIND=true; shift ;;
     --allow-concurrent-build) ALLOW_CONCURRENT_BUILD=true; shift ;;
     --allow-glibc-local-install) ALLOW_GLIBC_LOCAL_INSTALL=true; shift ;;
     --restart) RESTART_APP_SERVER=restart; shift ;;
@@ -1993,6 +2009,10 @@ done
 PACKAGE_TARGETS=("${UNIQUE_PACKAGE_TARGETS[@]}")
 if [[ "${PACKAGE_NPM}" == true && "${#PACKAGE_TARGETS[@]}" -eq 0 ]]; then
   die "npm packaging requires at least one target"
+fi
+if [[ "${JEMALLOC_PROFILING_LIBUNWIND}" == true ]]; then
+  [[ "${#PACKAGE_TARGETS[@]}" -eq 1 && "${PACKAGE_TARGETS[0]}" == musl ]] \
+    || die "--jemalloc-profiling requires exactly --target musl"
 fi
 
 # Keep optimized musl builds usable on memory-constrained developer machines.

@@ -22,6 +22,9 @@ doctest = false
 [lints]
 workspace = true
 
+[features]
+jemalloc-profiling-libunwind = ["tikv-jemallocator/profiling_libunwind"]
+
 [dependencies]
 codex-utils-process = { workspace = true }
 anyhow = { workspace = true }
