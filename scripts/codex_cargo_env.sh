@@ -130,6 +130,12 @@ if [[ "${TARGET_MODE}" == auto ]]; then
 elif [[ "${TARGET_MODE}" == glibc ]]; then
   TARGET_MODE=native
 fi
+# Release jemalloc's unused pages promptly in musl builds. This is embedded
+# into the allocator so daemon restarts do not depend on the caller's shell
+# environment; an explicit build-time override remains available.
+if [[ "${TARGET_MODE}" == musl ]]; then
+  export JEMALLOC_SYS_WITH_MALLOC_CONF="${JEMALLOC_SYS_WITH_MALLOC_CONF:-background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:1000}"
+fi
 # Keep the native Android dev profile consistent for builds and tests. One
 # codegen unit reduces link-time memory pressure; retain full debug info so
 # test and development executables remain inspectable with a debugger.
