@@ -1504,6 +1504,10 @@ fn thread_resume_params_from_config(
         sandbox: sandbox.flatten(),
         permissions,
         config: thread_config_overrides_from_config(config),
+        // A resumed thread keeps its conversation history, but callers may
+        // intentionally update the instructions that govern future turns.
+        base_instructions: config.base_instructions.clone(),
+        developer_instructions: config.developer_instructions.clone(),
         exclude_turns: true,
         ..ThreadResumeParams::default()
     }
