@@ -1948,6 +1948,11 @@ native_target_host() {
   "${RUSTC_CMD[@]}" -vV | sed -n 's/^host: //p'
 }
 
+if [[ "${TARGET_MODE}" == native && "$(native_target_host)" == *-linux-gnu ]]; then
+  echo "Linux native target uses the static musl build." >&2
+  TARGET_MODE=musl
+fi
+
 if [[ "${TARGET_MODE}" == glibc ]]; then
   [[ "$(native_target_host)" == *-linux-gnu ]] \
     || die "--target glibc requires a GNU/Linux glibc Rust host"
