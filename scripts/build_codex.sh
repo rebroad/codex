@@ -1708,7 +1708,9 @@ install_target() {
     x86_64*)
       [[ "$(native_target_host)" == x86_64-* ]] \
         || die "install target ${target} has ${architecture}; local host is $(native_target_host)"
-      if native_glibc_is_compatible "${target}"; then
+      if [[ "${TARGET_MODE}" == musl ]]; then
+        target_mode=musl
+      elif native_glibc_is_compatible "${target}"; then
         target_mode=native
       else
         echo "Target ${target} has older glibc; selecting the static musl build." >&2
