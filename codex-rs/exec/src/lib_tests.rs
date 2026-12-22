@@ -46,6 +46,44 @@ fn instruction_override_fingerprint_tracks_both_values_and_absence() {
     );
 }
 
+#[tokio::test]
+async fn thread_lifecycle_params_seed_current_instruction_overrides() {
+    let codex_home = tempdir().expect("create temporary Codex home");
+    let cwd = tempdir().expect("create temporary working directory");
+    let config = ConfigBuilder::default()
+        .codex_home(codex_home.path().to_path_buf())
+        .harness_overrides(ConfigOverrides {
+            base_instructions: Some("current base instructions".to_string()),
+            developer_instructions: Some("current developer instructions".to_string()),
+            ..Default::default()
+        })
+        .fallback_cwd(Some(cwd.path().to_path_buf()))
+        .build()
+        .await
+        .expect("build config with instruction overrides");
+
+    let start_params = thread_start_params_from_config(&config, &ThreadSource::User);
+    let resume_params = thread_resume_params_from_config(
+        &config,
+        "thread-id".to_string(),
+        /*approvals_reviewer_override*/ None,
+    );
+
+    for (base, developer) in [
+        (
+            start_params.base_instructions.as_deref(),
+            start_params.developer_instructions.as_deref(),
+        ),
+        (
+            resume_params.base_instructions.as_deref(),
+            resume_params.developer_instructions.as_deref(),
+        ),
+    ] {
+        assert_eq!(base, Some("current base instructions"));
+        assert_eq!(developer, Some("current developer instructions"));
+    }
+}
+
 #[test]
 fn resume_instruction_overrides_are_sent_only_when_the_fingerprint_changes() {
     let unchanged_fingerprint = instruction_override_fingerprint(Some("base"), Some("dev"));
