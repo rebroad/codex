@@ -514,8 +514,6 @@ async fn thread_start_params_include_review_policy_when_auto_review_is_enabled()
         .codex_home(codex_home.path().to_path_buf())
         .harness_overrides(ConfigOverrides {
             approvals_reviewer: Some(ApprovalsReviewer::AutoReview),
-            base_instructions: Some("Current personality instructions".to_string()),
-            developer_instructions: Some("Current developer instructions".to_string()),
             ..Default::default()
         })
         .fallback_cwd(Some(cwd.path().to_path_buf()))
@@ -539,6 +537,8 @@ async fn thread_resume_params_only_include_explicit_review_policy_override() {
         .codex_home(codex_home.path().to_path_buf())
         .harness_overrides(ConfigOverrides {
             approvals_reviewer: Some(ApprovalsReviewer::AutoReview),
+            base_instructions: Some("Current personality instructions".to_string()),
+            developer_instructions: Some("Current developer instructions".to_string()),
             ..Default::default()
         })
         .fallback_cwd(Some(cwd.path().to_path_buf()))
