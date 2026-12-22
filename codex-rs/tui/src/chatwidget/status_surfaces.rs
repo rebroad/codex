@@ -35,7 +35,10 @@ pub(super) const TERMINAL_TITLE_SPINNER_FRAMES: [&str; 10] =
     ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 /// Time between spinner frame advances in the terminal title.
-pub(super) const TERMINAL_TITLE_SPINNER_INTERVAL: Duration = Duration::from_millis(100);
+///
+/// Keep terminal-title changes infrequent so desktop window managers do not
+/// repeatedly redraw window decorations while Codex is active.
+pub(super) const TERMINAL_TITLE_SPINNER_INTERVAL: Duration = Duration::from_secs(1);
 
 /// Time between action-required blink phases in the terminal title.
 const TERMINAL_TITLE_ACTION_REQUIRED_INTERVAL: Duration = Duration::from_secs(1);
