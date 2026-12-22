@@ -11502,8 +11502,9 @@ dependencies = [
 
 [[package]]
 name = "pagable"
-version = "0.4.1"
-source = "git+https://github.com/facebook/starlark-rust?rev=4190cefd570e05858cbb51815a4de11a7b49f951#4190cefd570e05858cbb51815a4de11a7b49f951"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2b6c3024f51bd32fc2fbadedb27783151515348f24cdf2e0ad83270b844f449"
 dependencies = [
  "allocative",
  "anyhow",
@@ -11532,14 +11533,14 @@ dependencies = [
  "static_interner",
  "strong_hash",
  "take_mut",
- "thiserror 2.0.18",
  "triomphe",
 ]
 
 [[package]]
 name = "pagable_derive"
-version = "0.4.1"
-source = "git+https://github.com/facebook/starlark-rust?rev=4190cefd570e05858cbb51815a4de11a7b49f951#4190cefd570e05858cbb51815a4de11a7b49f951"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7332d8709796f21d6ffd1b0565e2846717cb56700f3cc1b1a3d0ba242c0b1512"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -15561,9 +15562,9 @@ checksum = "f764005d11ee5f36500a149ace24e00e3da98b0158b3e2d53a7495660d3f4d60"
 
 [[package]]
 name = "tar"
-version = "0.4.45"
+version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "22692a6476a21fa75fdfc11d452fda482af402c008cdbaf3476414e122040973"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
 dependencies = [
  "filetime",
  "libc",
@@ -16847,7 +16848,8 @@ dependencies = [
 [[package]]
 name = "v8"
 version = "150.4.0"
-source = "git+https://github.com/rebroad/rusty_v8.git?tag=v150.4.0-armv7#55f2898504016bb449e86c48cb84da30c980b14a"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "42a978ff11f15b24e5c05a7123cf2b68f41e763546699781a924ef4e2cf43a49"
 dependencies = [
  "bindgen",
  "bitflags 2.13.1",
