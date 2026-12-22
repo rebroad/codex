@@ -573,6 +573,34 @@ async fn thread_resume_params_only_include_explicit_review_policy_override() {
 }
 
 #[tokio::test]
+async fn thread_start_params_include_configured_instructions() {
+    let codex_home = tempdir().expect("create temp codex home");
+    let cwd = tempdir().expect("create temp cwd");
+    let config = ConfigBuilder::default()
+        .codex_home(codex_home.path().to_path_buf())
+        .harness_overrides(ConfigOverrides {
+            base_instructions: Some("Current personality instructions".to_string()),
+            developer_instructions: Some("Current developer instructions".to_string()),
+            ..Default::default()
+        })
+        .fallback_cwd(Some(cwd.path().to_path_buf()))
+        .build()
+        .await
+        .expect("build config with per-thread instructions");
+
+    let params = thread_start_params_from_config(&config, &ThreadSource::User);
+
+    assert_eq!(
+        params.base_instructions.as_deref(),
+        Some("Current personality instructions")
+    );
+    assert_eq!(
+        params.developer_instructions.as_deref(),
+        Some("Current developer instructions")
+    );
+}
+
+#[tokio::test]
 async fn build_exec_config_retries_without_invalid_headless_policy_for_auto_review() {
     let codex_home = tempdir().expect("create temp codex home");
     let cwd = tempdir().expect("create temp cwd");

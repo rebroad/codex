@@ -1473,6 +1473,10 @@ fn thread_start_params_from_config(
         sandbox: sandbox.flatten(),
         permissions,
         config: thread_config_overrides_from_config(config),
+        // Fresh threads need the current caller-provided identity and policy
+        // instructions before their first turn, just like resumed threads.
+        base_instructions: config.base_instructions.clone(),
+        developer_instructions: config.developer_instructions.clone(),
         ephemeral: Some(config.ephemeral),
         daybreak_enabled: (config.daybreak_enabled && !config.ephemeral).then_some(true),
         history_mode: (!config.ephemeral).then_some(ThreadHistoryMode::Paginated),
