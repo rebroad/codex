@@ -51,6 +51,7 @@ codex-worktree = { workspace = true }
 owo-colors = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 supports-color = { workspace = true }
 futures = { workspace = true }
 tokio = { workspace = true, features = [

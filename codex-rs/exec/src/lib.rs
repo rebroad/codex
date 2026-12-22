@@ -151,6 +151,8 @@ pub use exec_events::TurnStartedEvent;
 pub use exec_events::Usage;
 pub use exec_events::WebSearchItem;
 use serde_json::Value;
+use sha2::Digest;
+use sha2::Sha256;
 use std::collections::HashMap;
 use std::future::Future;
 use std::io::IsTerminal;
@@ -1049,15 +1051,24 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
         if let Some(thread_id) =
             resolve_resume_thread_id(&client, &config, state_db.as_ref(), args).await?
         {
+            let current_instruction_fingerprint = instruction_overrides_fingerprint(&config);
+            let previous_instruction_fingerprint =
+                read_instruction_overrides_fingerprint(&config.codex_home, &thread_id).await?;
+            let mut resume_params = thread_resume_params_from_config(
+                &config,
+                thread_id,
+                resume_approvals_reviewer_override,
+            );
+            omit_unchanged_instruction_overrides(
+                &mut resume_params,
+                previous_instruction_fingerprint.as_deref(),
+                &current_instruction_fingerprint,
+            );
             let response: ThreadResumeResponse = send_request_with_response(
                 &client,
                 ClientRequest::ThreadResume {
                     request_id: request_ids.next(),
-                    params: thread_resume_params_from_config(
-                        &config,
-                        thread_id,
-                        resume_approvals_reviewer_override,
-                    ),
+                    params: resume_params,
                 },
                 "thread/resume",
             )
@@ -1174,6 +1185,13 @@ async fn run_exec_session(args: ExecRunArgs) -> anyhow::Result<()> {
             .map_err(anyhow::Error::msg)?;
         (session_configured.thread_id, session_configured)
     };
+
+    write_instruction_overrides_fingerprint(
+        &config.codex_home,
+        primary_thread_id,
+        &instruction_overrides_fingerprint(&config),
+    )
+    .await?;
 
     if let Some(worktree) = managed_worktree.as_ref() {
         worktree
@@ -1526,6 +1544,76 @@ fn thread_config_overrides_from_config(config: &Config) -> Option<HashMap<String
         overrides.insert("bare_prompt".to_string(), Value::Bool(true));
     }
     (!overrides.is_empty()).then_some(overrides)
+}
+
+fn instruction_overrides_fingerprint(config: &Config) -> String {
+    instruction_override_fingerprint(
+        config.base_instructions.as_deref(),
+        config.developer_instructions.as_deref(),
+    )
+}
+
+fn instruction_override_fingerprint(
+    base_instructions: Option<&str>,
+    developer_instructions: Option<&str>,
+) -> String {
+    let serialized = serde_json::to_vec(&(base_instructions, developer_instructions))
+        .expect("serializing instruction overrides cannot fail");
+    format!("{:x}", Sha256::digest(serialized))
+}
+
+fn omit_unchanged_instruction_overrides(
+    params: &mut ThreadResumeParams,
+    previous_fingerprint: Option<&str>,
+    current_fingerprint: &str,
+) {
+    if previous_fingerprint == Some(current_fingerprint) {
+        params.base_instructions = None;
+        params.developer_instructions = None;
+    }
+}
+
+fn instruction_overrides_fingerprint_path(codex_home: &Path, thread_id: ThreadId) -> PathBuf {
+    codex_home
+        .join("thread-instruction-overrides")
+        .join(format!("{thread_id}.sha256"))
+}
+
+async fn read_instruction_overrides_fingerprint(
+    codex_home: &Path,
+    thread_id: &str,
+) -> anyhow::Result<Option<String>> {
+    let thread_id = ThreadId::from_string(thread_id)
+        .map_err(|error| anyhow::anyhow!("invalid thread id for instruction state: {error}"))?;
+    let path = instruction_overrides_fingerprint_path(codex_home, thread_id);
+    match tokio::fs::read_to_string(path).await {
+        Ok(fingerprint) => {
+            let fingerprint = fingerprint.trim();
+            if fingerprint.len() == 64 && fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                Ok(Some(fingerprint.to_ascii_lowercase()))
+            } else {
+                Ok(None)
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+async fn write_instruction_overrides_fingerprint(
+    codex_home: &Path,
+    thread_id: ThreadId,
+    fingerprint: &str,
+) -> anyhow::Result<()> {
+    let path = instruction_overrides_fingerprint_path(codex_home, thread_id);
+    let parent = path
+        .parent()
+        .expect("instruction fingerprint path has a parent")
+        .to_path_buf();
+    tokio::fs::create_dir_all(&parent).await?;
+    let contents = fingerprint.to_string();
+    tokio::task::spawn_blocking(move || path_utils::write_atomically(&path, &contents)).await??;
+    Ok(())
 }
 
 fn permissions_selection_from_config(config: &Config) -> Option<String> {

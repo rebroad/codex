@@ -24,6 +24,94 @@ fn test_tracing_subscriber() -> impl tracing::Subscriber + Send + Sync {
     tracing_subscriber::registry().with(tracing_opentelemetry::layer().with_tracer(tracer))
 }
 
+#[test]
+fn instruction_override_fingerprint_tracks_both_values_and_absence() {
+    let original = instruction_override_fingerprint(Some("base"), Some("developer"));
+
+    assert_eq!(
+        original,
+        instruction_override_fingerprint(Some("base"), Some("developer"))
+    );
+    assert_ne!(
+        original,
+        instruction_override_fingerprint(Some("changed base"), Some("developer"))
+    );
+    assert_ne!(
+        original,
+        instruction_override_fingerprint(Some("base"), Some("changed developer"))
+    );
+    assert_ne!(
+        original,
+        instruction_override_fingerprint(Some("base"), None)
+    );
+}
+
+#[test]
+fn resume_instruction_overrides_are_sent_only_when_the_fingerprint_changes() {
+    let unchanged_fingerprint = instruction_override_fingerprint(Some("base"), Some("dev"));
+    let mut params = ThreadResumeParams {
+        base_instructions: Some("base".to_string()),
+        developer_instructions: Some("dev".to_string()),
+        ..ThreadResumeParams::default()
+    };
+
+    omit_unchanged_instruction_overrides(
+        &mut params,
+        Some(&unchanged_fingerprint),
+        &unchanged_fingerprint,
+    );
+    assert_eq!(params.base_instructions, None);
+    assert_eq!(params.developer_instructions, None);
+
+    let changed_fingerprint = instruction_override_fingerprint(Some("new base"), Some("dev"));
+    params.base_instructions = Some("new base".to_string());
+    params.developer_instructions = Some("dev".to_string());
+    omit_unchanged_instruction_overrides(
+        &mut params,
+        Some(&unchanged_fingerprint),
+        &changed_fingerprint,
+    );
+    assert_eq!(params.base_instructions.as_deref(), Some("new base"));
+    assert_eq!(params.developer_instructions.as_deref(), Some("dev"));
+}
+
+#[tokio::test]
+async fn instruction_override_fingerprint_is_kept_in_one_per_thread_side_file() {
+    let codex_home = tempdir().expect("create temporary Codex home");
+    let thread_id = ThreadId::new();
+    let fingerprint = instruction_override_fingerprint(Some("private base"), Some("private dev"));
+
+    assert_eq!(
+        read_instruction_overrides_fingerprint(codex_home.path(), &thread_id.to_string())
+            .await
+            .expect("read missing instruction state"),
+        None
+    );
+    write_instruction_overrides_fingerprint(codex_home.path(), thread_id, &fingerprint)
+        .await
+        .expect("write instruction state");
+    let updated_fingerprint = instruction_override_fingerprint(Some("new private base"), None);
+    write_instruction_overrides_fingerprint(codex_home.path(), thread_id, &updated_fingerprint)
+        .await
+        .expect("update instruction state");
+    assert_eq!(
+        read_instruction_overrides_fingerprint(codex_home.path(), &thread_id.to_string())
+            .await
+            .expect("read instruction state"),
+        Some(updated_fingerprint.clone())
+    );
+
+    let directory = codex_home.path().join("thread-instruction-overrides");
+    let entries = std::fs::read_dir(&directory)
+        .expect("read per-thread instruction directory")
+        .collect::<Result<Vec<_>, _>>()
+        .expect("list per-thread instruction files");
+    assert_eq!(entries.len(), 1);
+    let contents = std::fs::read_to_string(entries[0].path()).expect("read side file");
+    assert_eq!(contents, updated_fingerprint);
+    assert!(!contents.contains("private"));
+}
+
 #[derive(Clone)]
 struct TestLogWriter {
     buffer: Arc<Mutex<Vec<u8>>>,
