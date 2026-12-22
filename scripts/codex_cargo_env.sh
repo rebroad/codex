@@ -491,9 +491,10 @@ if [[ -n "${ZCCACHE_BIN}" ]]; then
       CODEX_ZCCACHE_ENDPOINT_OWNED=0
     elif [[ "${CODEX_ZCCACHE_ENDPOINT_OWNED:-0}" == 1 && -n "${ZCCACHE_ENDPOINT:-}" ]]; then
       CODEX_ZCCACHE_ENDPOINT_OWNED=1
-    elif [[ -n "${ZCCACHE_ENDPOINT:-}" ]]; then
-      CODEX_ZCCACHE_ENDPOINT_OWNED=0
     else
+      # Do not inherit ZCCACHE_ENDPOINT from the caller: it may refer to a
+      # dead daemon or another build's cache. CODEX_ZCCACHE_ENDPOINT is the
+      # explicit override; otherwise keep the endpoint paired with this cache.
       ZCCACHE_ENDPOINT="${ZCCACHE_CACHE_DIR%/}/daemon.sock"
       CODEX_ZCCACHE_ENDPOINT_OWNED=0
     fi
