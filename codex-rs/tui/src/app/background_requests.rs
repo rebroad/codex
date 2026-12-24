@@ -1116,6 +1116,24 @@ async fn request_plugin_list_with_marketplace_kinds(
         .wrap_err("plugin/list failed in TUI")
 }
 
+pub(super) async fn request_plugin_installed(
+    request_handle: AppServerRequestHandle,
+    cwd: PathBuf,
+) -> Result<PluginInstalledResponse> {
+    let cwd = AbsolutePathBuf::try_from(cwd).wrap_err("plugin installed cwd must be absolute")?;
+    let request_id = RequestId::String(format!("plugin-installed-{}", Uuid::new_v4()));
+    request_handle
+        .request_typed(ClientRequest::PluginInstalled {
+            request_id,
+            params: PluginInstalledParams {
+                cwds: Some(vec![cwd]),
+                install_suggestion_plugin_names: None,
+            },
+        })
+        .await
+        .wrap_err("plugin/installed failed in TUI")
+}
+
 pub(super) async fn fetch_plugin_detail(
     request_handle: AppServerRequestHandle,
     params: PluginReadParams,

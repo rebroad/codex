@@ -4,9 +4,10 @@
 //! client. The current API exposes plugin-level mention metadata there, but not
 //! effective per-session capability summaries.
 
-use super::background_requests::request_plugin_list;
+use super::background_requests::request_plugin_installed;
 use super::*;
 use codex_app_server_protocol::PluginAvailability;
+use codex_app_server_protocol::PluginInstalledResponse;
 use codex_app_server_protocol::PluginListResponse;
 use codex_app_server_protocol::PluginSummary;
 use codex_plugin::PluginCapabilitySummary;
@@ -15,15 +16,26 @@ pub(super) async fn fetch_plugin_mentions(
     request_handle: AppServerRequestHandle,
     cwd: PathBuf,
 ) -> Result<Vec<PluginCapabilitySummary>> {
-    let response = request_plugin_list(request_handle, cwd).await?;
-    Ok(plugin_mentions_from_list_response(response))
+    let response = request_plugin_installed(request_handle, cwd).await?;
+    Ok(plugin_mentions_from_installed_response(response))
+}
+
+fn plugin_mentions_from_installed_response(
+    response: PluginInstalledResponse,
+) -> Vec<PluginCapabilitySummary> {
+    plugin_mentions_from_marketplaces(response.marketplaces)
 }
 
 fn plugin_mentions_from_list_response(
     response: PluginListResponse,
 ) -> Vec<PluginCapabilitySummary> {
-    response
-        .marketplaces
+    plugin_mentions_from_marketplaces(response.marketplaces)
+}
+
+fn plugin_mentions_from_marketplaces(
+    marketplaces: Vec<codex_app_server_protocol::PluginMarketplaceEntry>,
+) -> Vec<PluginCapabilitySummary> {
+    marketplaces
         .into_iter()
         .flat_map(|marketplace| {
             let marketplace_name = marketplace.name;
@@ -146,6 +158,32 @@ mod tests {
                     app_connector_ids: Vec::new(),
                 }
             ]
+        );
+    }
+
+    #[test]
+    fn plugin_mentions_use_installed_plugin_summaries() {
+        let response = PluginInstalledResponse {
+            marketplaces: vec![PluginMarketplaceEntry {
+                name: "installed-marketplace".to_string(),
+                path: None,
+                interface: None,
+                plugins: vec![plugin_summary("installed")],
+            }],
+            marketplace_load_errors: Vec::new(),
+        };
+
+        assert_eq!(
+            plugin_mentions_from_installed_response(response),
+            vec![PluginCapabilitySummary {
+                config_name: "installed@installed-marketplace".to_string(),
+                display_name: "installed".to_string(),
+                plugin_namespace: Some("installed".to_string()),
+                description: Some("installed-marketplace".to_string()),
+                has_skills: false,
+                mcp_server_names: Vec::new(),
+                app_connector_ids: Vec::new(),
+            }]
         );
     }
 
