@@ -40,11 +40,12 @@ pub(super) async fn resolve_and_materialize_rollout_lineage(
     for (index, segment) in segments.iter().enumerate() {
         // The requested thread lock above protects the live rollout. Ancestor rollouts can
         // still be live too, so serialize each ancestor projection with its writer.
-        let _ancestor_writer_guard = if index < last_segment_index {
-            Some(store.live_writer_locks.lock(segment.rollout_id).await)
-        } else {
-            None
-        };
+        let _ancestor_writer_guard =
+            if index < last_segment_index && segment.rollout_id != thread_id {
+                Some(store.live_writer_locks.lock(segment.rollout_id).await)
+            } else {
+                None
+            };
         super::thread_history_materialization::materialize_to_sqlite(
             store,
             segment.rollout_id,
