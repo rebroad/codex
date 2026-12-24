@@ -990,15 +990,7 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let mut list_task = tokio::spawn(async move {
         let _ = started_tx.send(());
-        task_store
-            .list_turns(ListTurnsParams {
-                thread_id: child_id,
-                include_archived: false,
-                cursor: None,
-                page_size: 10,
-                sort_direction: SortDirection::Asc,
-                items_view: StoredTurnItemsView::NotLoaded,
-            })
+        super::super::thread_history::resolve_and_materialize_rollout_lineage(&task_store, child_id)
             .await
     });
     started_rx.await.expect("list task started");
@@ -1034,8 +1026,8 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
     let page = list_task
         .await
         .expect("join list task")
-        .expect("list inherited turns after the ancestor writer finished");
-    assert_eq!(page.turns.len(), 1);
+        .expect("resolve lineage after the ancestor writer finished");
+    assert_eq!(page.segments().len(), 2);
     let pool = codex_state::open_thread_history_db(&codex_state::SqliteConfig::new_for_testing(
         home.path().abs(),
     ))
