@@ -1027,7 +1027,11 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
         .expect("join list task")
         .expect("list inherited turns after the ancestor writer finished");
     assert_eq!(page.turns.len(), 1);
-    let pool = history_db(&store).await;
+    let pool = codex_state::open_thread_history_db(&codex_state::SqliteConfig::new_for_testing(
+        home.path().abs(),
+    ))
+    .await
+    .expect("open thread history db");
     assert_eq!(projection_state(&pool, source_id).await.1, 5);
 }
 
