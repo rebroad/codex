@@ -39,20 +39,20 @@ pub(super) async fn repair_duplicate_ordinals(
     ordinals.clear();
 
     let backup_path = backup_path(thread_id, rollout_path)?;
-    tokio::fs::copy(rollout_path, backup_path.as_path())
-        .await
-        .map_err(io_error)?;
+    let backup_temporary_path = temporary_path(&backup_path, "backup")?;
+    let backup_result = async {
+        tokio::fs::copy(rollout_path, backup_temporary_path.as_path())
+            .await
+            .map_err(io_error)?;
+        replace_rollout(&backup_temporary_path, backup_path.as_path()).await
+    }
+    .await;
+    if backup_result.is_err() {
+        let _ = tokio::fs::remove_file(&backup_temporary_path).await;
+    }
+    backup_result?;
 
-    let temporary_path = rollout_path.with_extension(format!(
-        "jsonl.repair-{}-{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|err| ThreadStoreError::Internal {
-                message: format!("failed to generate rollout repair timestamp: {err}"),
-            })?
-            .as_nanos()
-    ));
+    let temporary_path = temporary_path(rollout_path, "repair")?;
     let result = async {
         let file = tokio::fs::File::open(rollout_path)
             .await
@@ -107,19 +107,30 @@ fn is_duplicate(line: &[u8], ordinals: &mut HashSet<u64>) -> bool {
         .is_some_and(|ordinal| !ordinals.insert(ordinal))
 }
 
+/// Retain one recoverable pre-repair copy per rollout; a later repair replaces that rollout's
+/// previous backup instead of accumulating timestamped full-size copies.
 fn backup_path(thread_id: ThreadId, rollout_path: &Path) -> ThreadStoreResult<PathBuf> {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|err| ThreadStoreError::Internal {
-            message: format!("failed to generate rollout backup timestamp: {err}"),
-        })?
-        .as_nanos();
     let file_name = rollout_path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("rollout.jsonl");
-    Ok(std::env::temp_dir().join(format!(
-        "codex-rollout-repair-{thread_id}-{timestamp}-{file_name}.bak"
+    Ok(std::env::temp_dir().join(format!("codex-rollout-repair-{thread_id}-{file_name}.bak")))
+}
+
+fn temporary_path(path: &Path, purpose: &str) -> ThreadStoreResult<PathBuf> {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|err| ThreadStoreError::Internal {
+            message: format!("failed to generate rollout temporary path: {err}"),
+        })?
+        .as_nanos();
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("rollout.jsonl");
+    Ok(path.with_file_name(format!(
+        ".{file_name}.{purpose}-{}-{timestamp}",
+        std::process::id()
     )))
 }
 

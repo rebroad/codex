@@ -934,6 +934,104 @@ async fn referenced_paginated_rollout_projects_inherited_ordinal_range() {
 }
 
 #[tokio::test]
+async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
+    let home = TempDir::new().expect("temp dir");
+    let store = projection_store(home.path()).await;
+    let source_id = ThreadId::new();
+    let child_id = ThreadId::new();
+    create_paginated_thread(&store, source_id).await;
+    store
+        .append_items(AppendThreadItemsParams {
+            thread_id: source_id,
+            items: vec![
+                turn_started("source-turn"),
+                user_message("source message"),
+                turn_completed("source-turn"),
+            ],
+        })
+        .await
+        .expect("append source history");
+    let history_base = prepare_paginated_fork(&store, source_id, ForkBoundary::Latest)
+        .await
+        .history_base
+        .expect("source history base");
+    create_paginated_subagent_thread(
+        &store,
+        child_id,
+        Some(history_base),
+        /*subagent_history_start_ordinal*/ None,
+    )
+    .await;
+    store
+        .persist_thread(child_id, PersistContext::Standard)
+        .await
+        .expect("persist child metadata");
+
+    let source_path = store
+        .live_rollout_path(source_id)
+        .await
+        .expect("source rollout path");
+    append_suffix(
+        source_path.as_path(),
+        format!(
+            "{}\n",
+            serde_json::to_string(&RolloutLine {
+                timestamp: "2026-07-16T00:00:01.000Z".to_string(),
+                ordinal: Some(4),
+                item: RolloutItem::EventMsg(EventMsg::ShutdownComplete),
+            })
+            .expect("serialize appended rollout line")
+        )
+        .as_str(),
+    );
+
+    let source_writer_guard = store.live_writer_locks.lock(source_id).await;
+    let task_store = store.clone();
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+    let mut list_task = tokio::spawn(async move {
+        let _ = started_tx.send(());
+        task_store
+            .list_turns(ListTurnsParams {
+                thread_id: child_id,
+                include_archived: false,
+                cursor: None,
+                page_size: 10,
+                sort_direction: SortDirection::Asc,
+                items_view: StoredTurnItemsView::NotLoaded,
+            })
+            .await
+    });
+    started_rx.await.expect("list task started");
+
+    let child_coordination = store.live_writer_locks.coordination(child_id).await;
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if child_coordination.writer.try_lock().is_err() {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("list task should acquire its thread lock");
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut list_task)
+            .await
+            .is_err(),
+        "list should wait while an ancestor writer lock is held"
+    );
+
+    drop(source_writer_guard);
+    let page = list_task
+        .await
+        .expect("join list task")
+        .expect("list inherited turns after the ancestor writer finished");
+    assert_eq!(page.turns.len(), 1);
+    let pool = history_db(&store).await;
+    assert_eq!(projection_state(&pool, source_id).await.1, 5);
+}
+
+#[tokio::test]
 async fn named_fork_boundaries_reject_invisible_and_noncanonical_turns() {
     let home = TempDir::new().expect("temp dir");
     let store = projection_store(home.path()).await;

@@ -10,6 +10,7 @@ use super::*;
 async fn backs_up_and_removes_later_duplicate_ordinals() {
     let temp_dir = TempDir::new().expect("temp dir");
     let rollout_path = temp_dir.path().join("rollout.jsonl");
+    let thread_id = ThreadId::new();
     let original = concat!(
         "{\"ordinal\":0,\"value\":\"meta\"}\n",
         "{\"ordinal\":1,\"value\":\"first\"}\n",
@@ -18,7 +19,7 @@ async fn backs_up_and_removes_later_duplicate_ordinals() {
     );
     fs::write(&rollout_path, original).expect("write rollout");
 
-    let backup_path = repair_duplicate_ordinals(ThreadId::default(), &rollout_path)
+    let backup_path = repair_duplicate_ordinals(thread_id, &rollout_path)
         .await
         .expect("repair rollout")
         .expect("backup path");
@@ -32,9 +33,45 @@ async fn backs_up_and_removes_later_duplicate_ordinals() {
         )
     );
     assert_eq!(
-        fs::read_to_string(backup_path).expect("read backup"),
+        fs::read_to_string(backup_path.as_path()).expect("read backup"),
         original
     );
+    fs::remove_file(backup_path).expect("remove test backup");
+}
+
+#[tokio::test]
+async fn keeps_only_the_latest_backup_for_a_rollout() {
+    let temp_dir = TempDir::new().expect("temp dir");
+    let rollout_path = temp_dir.path().join("rollout.jsonl");
+    let thread_id = ThreadId::new();
+    let first = concat!(
+        "{\"ordinal\":0}\n",
+        "{\"ordinal\":1,\"value\":\"first\"}\n",
+        "{\"ordinal\":1,\"value\":\"duplicate\"}\n",
+    );
+    fs::write(&rollout_path, first).expect("write first rollout");
+    let first_backup = repair_duplicate_ordinals(thread_id, &rollout_path)
+        .await
+        .expect("repair first rollout")
+        .expect("first backup path");
+
+    let second = concat!(
+        "{\"ordinal\":0}\n",
+        "{\"ordinal\":1,\"value\":\"second\"}\n",
+        "{\"ordinal\":1,\"value\":\"duplicate\"}\n",
+    );
+    fs::write(&rollout_path, second).expect("write second rollout");
+    let second_backup = repair_duplicate_ordinals(thread_id, &rollout_path)
+        .await
+        .expect("repair second rollout")
+        .expect("second backup path");
+
+    assert_eq!(first_backup, second_backup);
+    assert_eq!(
+        fs::read_to_string(second_backup.as_path()).expect("read latest backup"),
+        second
+    );
+    fs::remove_file(second_backup).expect("remove test backup");
 }
 
 #[tokio::test]

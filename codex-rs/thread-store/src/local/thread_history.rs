@@ -35,7 +35,16 @@ pub(super) async fn resolve_and_materialize_rollout_lineage(
     let lineage = store
         .resolve_rollout_lineage(thread_id, /*initial_path*/ None)
         .await?;
-    for segment in lineage.segments() {
+    let segments = lineage.segments();
+    let last_segment_index = segments.len().saturating_sub(1);
+    for (index, segment) in segments.iter().enumerate() {
+        // The requested thread lock above protects the live rollout. Ancestor rollouts can
+        // still be live too, so serialize each ancestor projection with its writer.
+        let _ancestor_writer_guard = if index < last_segment_index {
+            Some(store.live_writer_locks.lock(segment.rollout_id).await)
+        } else {
+            None
+        };
         super::thread_history_materialization::materialize_to_sqlite(
             store,
             segment.rollout_id,
