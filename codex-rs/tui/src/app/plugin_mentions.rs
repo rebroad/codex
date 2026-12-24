@@ -8,7 +8,6 @@ use super::background_requests::request_plugin_installed;
 use super::*;
 use codex_app_server_protocol::PluginAvailability;
 use codex_app_server_protocol::PluginInstalledResponse;
-use codex_app_server_protocol::PluginListResponse;
 use codex_app_server_protocol::PluginSummary;
 use codex_plugin::PluginCapabilitySummary;
 
@@ -22,12 +21,6 @@ pub(super) async fn fetch_plugin_mentions(
 
 fn plugin_mentions_from_installed_response(
     response: PluginInstalledResponse,
-) -> Vec<PluginCapabilitySummary> {
-    plugin_mentions_from_marketplaces(response.marketplaces)
-}
-
-fn plugin_mentions_from_list_response(
-    response: PluginListResponse,
 ) -> Vec<PluginCapabilitySummary> {
     plugin_mentions_from_marketplaces(response.marketplaces)
 }
@@ -101,7 +94,6 @@ mod tests {
     use codex_app_server_protocol::PluginAuthPolicy;
     use codex_app_server_protocol::PluginAvailability;
     use codex_app_server_protocol::PluginInstallPolicy;
-    use codex_app_server_protocol::PluginListResponse;
     use codex_app_server_protocol::PluginMarketplaceEntry;
     use codex_app_server_protocol::PluginShareContext;
     use codex_app_server_protocol::PluginShareDiscoverability;
@@ -109,7 +101,7 @@ mod tests {
     use pretty_assertions::assert_eq;
 
     #[test]
-    fn plugin_mentions_use_plugin_list_summaries_and_gui_eligibility() {
+    fn plugin_mentions_use_marketplace_summaries_and_gui_eligibility() {
         let active = plugin_summary("active");
         let active_shared = shared_plugin_summary("active-shared");
         let mut disabled_by_admin = plugin_summary("disabled-by-admin");
@@ -119,25 +111,21 @@ mod tests {
         let mut uninstalled = plugin_summary("uninstalled");
         uninstalled.installed = false;
 
-        let response = PluginListResponse {
-            marketplaces: vec![PluginMarketplaceEntry {
-                name: "server-marketplace".to_string(),
-                path: None,
-                interface: None,
-                plugins: vec![
-                    active,
-                    active_shared,
-                    disabled_by_admin,
-                    disabled,
-                    uninstalled,
-                ],
-            }],
-            marketplace_load_errors: Vec::new(),
-            featured_plugin_ids: Vec::new(),
-        };
+        let marketplaces = vec![PluginMarketplaceEntry {
+            name: "server-marketplace".to_string(),
+            path: None,
+            interface: None,
+            plugins: vec![
+                active,
+                active_shared,
+                disabled_by_admin,
+                disabled,
+                uninstalled,
+            ],
+        }];
 
         assert_eq!(
-            plugin_mentions_from_list_response(response),
+            plugin_mentions_from_marketplaces(marketplaces),
             vec![
                 PluginCapabilitySummary {
                     config_name: "active@server-marketplace".to_string(),
