@@ -1006,6 +1006,9 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
     let child_coordination = store.live_writer_locks.coordination(child_id).await;
     tokio::time::timeout(Duration::from_secs(1), async {
         loop {
+            if list_task.is_finished() {
+                break;
+            }
             if child_coordination.writer.try_lock().is_err() {
                 break;
             }
@@ -1014,6 +1017,10 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
     })
     .await
     .expect("list task should acquire its thread lock");
+    assert!(
+        !list_task.is_finished(),
+        "list should remain blocked on the held ancestor writer lock"
+    );
     assert!(
         tokio::time::timeout(Duration::from_millis(50), &mut list_task)
             .await
