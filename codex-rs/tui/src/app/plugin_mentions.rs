@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(
             plugin_mentions_from_installed_response(response),
             vec![PluginCapabilitySummary {
-                config_name: "installed@installed-marketplace".to_string(),
+                config_name: "installed@server-marketplace".to_string(),
                 display_name: "installed".to_string(),
                 plugin_namespace: Some("installed".to_string()),
                 description: Some("installed-marketplace".to_string()),
