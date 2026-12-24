@@ -4,7 +4,7 @@ This file is the durable authority for intentional behavioral and operational di
 
 - `scripts/build_codex.sh --keep-debug-symbols` preserves symbols in installed binaries for local profiling; default installs remain stripped.
 - Cache the decoded projection used for remote plugin suggestions once per global catalog file version. Keep the in-memory cache bounded to one catalog and invalidate it when the disk cache changes; do not deserialize the full remote catalog for every tool build. `codex-rs/core-plugins/src/remote/catalog_cache.rs`.
-- TUI plugin mention refreshes use `plugin/installed`, not the full `plugin/list` catalog. The global catalog can contain tens of thousands of entries and exceed the app-server WebSocket message limit; keep the plugin browser on `plugin/list`. `codex-rs/tui/src/app/plugin_mentions.rs`.
+- TUI plugin mention refreshes use `plugin/installed`, not the full `plugin/list` catalog. The global catalog can contain tens of thousands of entries and exceed the app-server WebSocket message limit; keep the plugin browser on `plugin/list`. This follows upstream fix `f5f1d59856` in PR #57855. `codex-rs/tui/src/app/plugin_mentions.rs`.
 
 - Keep `remoteControl/pairing/start` and `codex-pairing-code` bounded to 10 seconds. The remote-control transport's 30-second backend deadline is longer than this client budget, so a response that exceeds 10 seconds must be diagnosed as a backend/network delay rather than hidden by increasing the user-facing timeout.
 - Context compaction transcript notices include the known context-used percentages before and after compaction. Preserve the before value captured at compaction start, and omit the percentage transition when either value is unknown. `codex-rs/tui/src/chatwidget/compaction.rs`.
