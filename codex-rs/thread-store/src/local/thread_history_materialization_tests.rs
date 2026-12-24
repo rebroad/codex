@@ -1017,10 +1017,12 @@ async fn paginated_read_waits_for_live_ancestor_writer_before_projection() {
     })
     .await
     .expect("list task should acquire its thread lock");
-    assert!(
-        !list_task.is_finished(),
-        "list should remain blocked on the held ancestor writer lock"
-    );
+    if list_task.is_finished() {
+        panic!(
+            "list returned before the ancestor writer lock was released: {:?}",
+            list_task.await
+        );
+    }
     assert!(
         tokio::time::timeout(Duration::from_millis(50), &mut list_task)
             .await
